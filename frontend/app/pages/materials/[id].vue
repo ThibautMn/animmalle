@@ -7,6 +7,7 @@ import {
   outilFields,
   outilPayload
 } from '../../../lib/forms.mjs'
+import { guessMediaType } from '../../../lib/mediatype.mjs'
 const route = useRoute()
 // Même identifiant possible pour un média et un outil : recharger la page quand le type change.
 definePageMeta({ key: (route) => route.fullPath })
@@ -80,6 +81,14 @@ async function loadNeighbors() {
   } catch {
     neighbors.value = null
   }
+}
+// Le type est proposé d'après le format du fichier choisi ; il reste modifiable.
+function onFile(event) {
+  file.value = event.target.files[0] || null
+  // En modification d'un média existant, le type enregistré est conservé.
+  if (!file.value || (!tool && !creating)) return
+  const key = tool ? 'fk_type_mat_outil_id' : typeKey
+  draft.value[key] = guessMediaType(file.value.name, catalog.family('ref.type_mat')) ?? draft.value[key]
 }
 async function save() {
   busy.value = true
@@ -283,7 +292,7 @@ onMounted(load)
         /><label
           >Pièce jointe<input
             type="file"
-            @change="file = $event.target.files[0] || null"
+            @change="onFile"
         /></label>
         <p v-if="!creating && file">
           La notice est enregistrée avant le remplacement du fichier ; vous

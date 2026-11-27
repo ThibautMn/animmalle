@@ -1,4 +1,6 @@
 <script setup>
+import { AUDIOS, IMAGES, VIDEOS, guessMediaType } from '../../lib/mediatype.mjs'
+
 // Mode « outil » : une seule pièce jointe locale, sans nom ni thématiques ; le fichier
 // et son type sont renvoyés à la fiche, qui les enregistre avec l'outil.
 const props = defineProps({
@@ -75,28 +77,12 @@ const fileSize = computed(() => {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1).replace('.', ',')} Ko`
   return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} Mo`
 })
-const IMAGES = ['jpg', 'jpeg', 'png', 'gif', 'webp']
-const AUDIOS = ['mp3', 'wma', 'wav', 'ogg', 'm4a', 'aac', 'flac']
-const VIDEOS = ['mp4', 'm4v', 'mov', 'avi', 'wmv', 'mpg', 'mpeg', 'mkv', 'webm', 'flv', '3gp']
-const normalize = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-// Type de pièce jointe proposé d'après le format : photo, bande-son, vidéo, sinon support.
-function guessType(filename) {
-  const extension = filename.split('.').pop().toLowerCase()
-  const wanted = IMAGES.includes(extension)
-    ? 'photo'
-    : AUDIOS.includes(extension)
-      ? 'bande-son'
-      : VIDEOS.includes(extension)
-        ? 'video'
-        : 'support'
-  return catalog.family('ref.type_mat').find((type) => normalize(type.label) === wanted)?.id ?? null
-}
 // Aperçu local du fichier choisi, avant tout envoi.
 const previewUrl = ref('')
 const previewKind = computed(() => {
   if (!file.value) return ''
   const extension = file.value.name.split('.').pop().toLowerCase()
-  if (IMAGES.includes(extension)) return 'image'
+  if (IMAGES.includes(extension) && !['tif', 'tiff', 'heic', 'heif'].includes(extension)) return 'image'
   if (AUDIOS.includes(extension)) return 'audio'
   if (VIDEOS.includes(extension)) return 'video'
   if (extension === 'pdf') return 'pdf'
@@ -109,7 +95,7 @@ watch(file, (value) => {
 onBeforeUnmount(() => previewUrl.value && URL.revokeObjectURL(previewUrl.value))
 function onFile(event) {
   file.value = event.target.files[0] || null
-  if (props.tool && file.value) typeId.value = guessType(file.value.name) ?? typeId.value
+  if (file.value) typeId.value = guessMediaType(file.value.name, catalog.family('ref.type_mat')) ?? typeId.value
   if (file.value && !name.value) name.value = file.value.name.replace(/\.[^.]+$/, '').slice(0, 100)
 }
 async function upload() {
