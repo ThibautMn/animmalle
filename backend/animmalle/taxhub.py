@@ -1,6 +1,7 @@
 """Client minimal de l'API TaxHub du PNC : recherche Taxref, médias d'un taxon, import d'un média."""
 import io
 import json
+import threading
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -43,12 +44,37 @@ def _json(path, params=None):
         abort(502, description='Réponse TaxHub invalide.')
 
 
-# Taxons dont TaxHub publie au moins un média : conservés en base (table taxon_media), car ces médias disparaissent
-# très rarement. Seuls les taxons sans média sont revérifiés (mémoire, quelques minutes).
+# Taxons dont TaxHub publie au moins un média. La liste complète des médias TaxHub (/tmedias/, quelques Mo) est
+# relue une fois par jour ; les taxons déjà enregistrés en base (table taxon_media) restent proposés même si
+# leur média disparaît. Si cette liste est indisponible, seuls les premiers candidats sont vérifiés un par un.
 _NO_MEDIA = {}
 _CACHE_SECONDS = 600
-# TaxHub n'en renvoie que 20 par défaut : on en examine davantage pour ne pas perdre de taxons illustrés.
-MAX_CANDIDATES = 100
+_ILLUSTRATED_SECONDS = 24 * 3600
+_ILLUSTRATED = {'refs': None, 'at': 0.0}
+_ILLUSTRATED_LOCK = threading.Lock()
+# TaxHub cherche aussi dans les noms d'auteurs et ne trie pas par pertinence : tous ses résultats sont demandés,
+# sans quoi un taxon illustré peut être coupé (« blai » : le blaireau n'est que le 176e résultat).
+MAX_CANDIDATES = 20000
+MAX_CHECKED = 100
+MAX_RESULTS = 50
+
+
+def _illustrated(base):
+    """cd_ref ayant au moins un média selon TaxHub ; dernière liste connue, ou None, si TaxHub ne répond pas."""
+    with _ILLUSTRATED_LOCK:
+        if _ILLUSTRATED['refs'] is not None and time.monotonic() - _ILLUSTRATED['at'] < _ILLUSTRATED_SECONDS:
+            return _ILLUSTRATED['refs']
+        try:
+            rows = json.loads(_get(f'{base}/tmedias/', 100 * 1024 * 1024))
+            if not isinstance(rows, list):
+                raise ValueError
+        except Exception:
+            # Nouvel essai à la prochaine recherche ; la liste périmée reste plus utile qu'aucune.
+            return _ILLUSTRATED['refs']
+        _ILLUSTRATED['refs'] = frozenset(row['cd_ref'] for row in rows
+                                         if isinstance(row, dict) and type(row.get('cd_ref')) is int)
+        _ILLUSTRATED['at'] = time.monotonic()
+        return _ILLUSTRATED['refs']
 
 
 def _known(cd_refs):
@@ -97,6 +123,11 @@ def _plain(text):
     return unicodedata.normalize('NFD', text).encode('ascii', 'ignore').decode().casefold()
 
 
+def _matches(item, term):
+    """Saisie présente dans un nom vernaculaire ou scientifique ; écarte les taxons trouvés par le seul auteur."""
+    return term in _plain(item.get('nom_vern') or '') or term in _plain(item.get('lb_nom') or '')
+
+
 def _sort_key(item, term=''):
     """Classement : nom vernaculaire commençant par la saisie, puis le contenant, puis les autres noms
     vernaculaires, enfin les taxons sans nom vernaculaire (ceux dont le nom scientifique commence par la saisie
@@ -115,19 +146,31 @@ def search_taxa(term):
     rows = _json('taxref/allnamebylist', {'search_name': term, 'limit': MAX_CANDIDATES})
     if not isinstance(rows, list):
         abort(502, description='Réponse TaxHub invalide.')
+    plain = _plain(term.strip())
     candidates = [{key: row.get(key) for key in ('cd_ref', 'lb_nom', 'nom_vern', 'nom_valide', 'group2_inpn')}
                   for row in rows[:MAX_CANDIDATES] if isinstance(row, dict) and type(row.get('cd_ref')) is int]
+    candidates = [item for item in candidates if _matches(item, plain)]
     # Les synonymes partagent le cd_ref de leur taxon de référence : une seule entrée par cd_ref.
     seen = set()
     candidates = [item for item in candidates if item['cd_ref'] not in seen and not seen.add(item['cd_ref'])]
-    # Seuls les taxons ayant au moins un média sont proposés ; un échec ponctuel de TaxHub ne masque pas le taxon.
+    # Seuls les taxons ayant au moins un média sont proposés.
     base = api_url()
     known = _known([item['cd_ref'] for item in candidates])
-    with ThreadPoolExecutor(max_workers=20) as pool:
-        flags = list(pool.map(lambda item: _has_media(base, item['cd_ref'], known), candidates))
-    _remember([item for item, flag in zip(candidates, flags) if flag and item['cd_ref'] not in known])
-    result = [item for item, flag in zip(candidates, flags) if flag is not False]
+    illustrated = _illustrated(base)
+    if illustrated is not None:
+        result = [item for item in candidates if item['cd_ref'] in known or item['cd_ref'] in illustrated]
+        confirmed = illustrated
+    else:
+        # Repli : vérification un par un des premiers candidats ; un échec ponctuel ne masque pas le taxon.
+        candidates.sort(key=lambda item: _sort_key(item, term))
+        candidates = candidates[:MAX_CHECKED]
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            flags = list(pool.map(lambda item: _has_media(base, item['cd_ref'], known), candidates))
+        result = [item for item, flag in zip(candidates, flags) if flag is not False]
+        confirmed = {item['cd_ref'] for item, flag in zip(candidates, flags) if flag}
     result.sort(key=lambda item: _sort_key(item, term))
+    result = result[:MAX_RESULTS]
+    _remember([item for item in result if item['cd_ref'] in confirmed and item['cd_ref'] not in known])
     return result
 
 

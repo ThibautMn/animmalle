@@ -379,3 +379,24 @@ avec la migration appliquée dans une transaction annulée : 30 à 86 ms par rec
 contre 310 à 1 420 ms avant, totaux identiques. Migration : environ 0,5 s.
 Migration appliquée sur la base locale le 27 novembre 2026 (`alembic upgrade head`, colonnes remplies et
 index présents, recherches mesurées entre 31 et 95 ms). Reste à faire : l’appliquer en production.
+
+## Autocomplétion de la médiathèque du PNC — 27 novembre 2026
+
+Constat : « bla » et « blair » proposaient le blaireau, mais pas « blai ». `taxref/allnamebylist` cherche
+aussi dans les noms d’auteurs (*Blainville*, *Blair*) sans trier par pertinence. La limite de 100
+candidats coupait donc le blaireau (176e résultat sur 590 pour « blai »). Ensuite, seuls les candidats
+illustrés étaient gardés, et chacun était vérifié par un appel `tmedias/bycdref`.
+
+Changements (`animmalle/taxhub.py`) :
+- tous les résultats Taxref sont demandés (`MAX_CANDIDATES` = 20 000 ; environ 2 Mo pour « bla ») ;
+- on écarte les taxons dont ni le nom vernaculaire ni `lb_nom` ne contient la saisie (correspondance sur
+  l’auteur seul) ;
+- les taxons illustrés viennent de la liste globale `tmedias/` (environ 5 Mo, 5 600 taxons), gardée en
+  mémoire 24 heures (`_ILLUSTRATED_SECONDS`), avec les taxons déjà enregistrés dans `taxon_media` ;
+- si cette liste n’a jamais pu être lue, on revient à l’ancienne vérification taxon par taxon, limitée
+  aux 100 premiers candidats triés ;
+- au plus 50 suggestions (`MAX_RESULTS`), après le tri existant.
+
+Validation : 48 tests backend réussis, dont le nouveau `test_taxhub_search_uses_media_list`. Appel réel à
+TaxHub hors Flask (base simulée) : « blai » et « blair » renvoient le blaireau (0,2 à 0,3 s), « bla »
+50 suggestions dont le blaireau (1,4 s avec le premier téléchargement de `tmedias/`).
