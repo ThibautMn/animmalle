@@ -38,6 +38,11 @@ SOURCE_TABLES = (set(HISTORICAL) - DERIVED) | set(SOURCE_ONLY)
 HISTORICAL_SORTED = [table for table in Base.metadata.sorted_tables if table.name in HISTORICAL]
 
 
+def stored(table):
+    """Colonnes reçues à l'import : les colonnes générées (`recherche`) sont calculées par PostgreSQL."""
+    return [column for column in table.c if column.computed is None]
+
+
 def statements(source):
     """Découper hors chaînes/commentaires, y compris les commentaires exécutables."""
     position = 0
@@ -157,7 +162,7 @@ def read_dump(path):
             columns[name] = re.findall(r'^\s*`([^`]+)`', body, re.M)
             expected = set(SOURCE_ONLY[name]) if name in SOURCE_ONLY else {
                 RENAMED[name][0] if name in RENAMED and key == RENAMED[name][1] else key
-                for key in HISTORICAL[name].c.keys() if key not in ADDED.get(name, ())}
+                for key in (column.name for column in stored(HISTORICAL[name])) if key not in ADDED.get(name, ())}
             if set(columns[name]) != expected or len(set(columns[name])) != len(columns[name]):
                 raise ValueError('Colonnes source incompatibles.')
             tables[name] = []
@@ -236,7 +241,7 @@ def validate(tables):
     for table in HISTORICAL_SORTED:
         rows = tables[table.name]
         for row in rows:
-            for column in table.c:
+            for column in stored(table):
                 value = row[column.name]
                 if value is None:
                     if not column.nullable:
@@ -290,7 +295,7 @@ def restore(connection, tables, next_ids):
         rows = tables[table.name]
         if rows:
             connection.execute(table.insert(), rows)
-        actual = {row['id']: dict(row) for row in connection.execute(select(table)).mappings()}
+        actual = {row['id']: dict(row) for row in connection.execute(select(*stored(table))).mappings()}
         if actual != {row['id']: row for row in rows}:
             raise ValueError('Vérification des données importées échouée.')
     # ALTER SEQUENCE RESTART est transactionnel contrairement à setval().

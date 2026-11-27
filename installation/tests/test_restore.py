@@ -2,11 +2,13 @@
 
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'backend'))
-from restore import convert_materials, head_revisions, statements, values, validate
+from restore import (ADDED, HISTORICAL, RENAMED, SOURCE_ONLY, SOURCE_TABLES, convert_materials, head_revisions, read_dump,
+                     statements, stored, values, validate)
 
 
 class ConversionTests(unittest.TestCase):
@@ -17,6 +19,25 @@ class ConversionTests(unittest.TestCase):
     def test_comments_and_quoted_semicolon(self):
         self.assertEqual(list(statements("-- commentaire\n/*!40101 SET NAMES utf8 */; INSERT INTO `x` VALUES ('a; b');")),
                          ["INSERT INTO `x` VALUES ('a; b')"])
+
+    def test_dump_without_generated_columns_is_accepted(self):
+        """L'ancien dump n'a pas les colonnes `recherche`, calculées par PostgreSQL."""
+        source = ''
+        for name in sorted(SOURCE_TABLES):
+            columns = SOURCE_ONLY.get(name) or [
+                RENAMED[name][0] if name in RENAMED and column.name == RENAMED[name][1] else column.name
+                for column in stored(HISTORICAL[name]) if column.name not in ADDED.get(name, ())]
+            self.assertFalse([column for column in columns if column.startswith('recherche')])
+            body = ',\n'.join(f'  `{column}` text' for column in columns)
+            source += f'CREATE TABLE `{name}` (\n{body}\n) ENGINE=InnoDB;\n'
+        # Une ligne par table à colonne générée : la validation ne doit pas l'exiger.
+        source += "INSERT INTO `thesaurus` VALUES (1,'ref.type_mat','Photo','');\n"
+        source += "INSERT INTO `mat_peda` VALUES (1,1,'n','','','',NULL,'','',NULL,NULL);\n"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'bdd.dump'
+            path.write_text(source, encoding='utf-8')
+            tables, _ = read_dump(path)
+        self.assertEqual([row['id'] for row in tables['media']], [1])
 
     def test_target_revision_is_the_latest_migration(self):
         heads = head_revisions()
