@@ -88,6 +88,37 @@ En attente de validation</p>
     return send_later(recipients, f'[Animmalle] Animation en attente de validation : {title}', body, html)
 
 
+def animation_commented(recipients, key, title, author, comment):
+    """Signale au créateur d'une animation un nouveau commentaire."""
+    frontend = current_app.extensions['settings']['public']['frontend_url'].rstrip('/')
+    link = f'{frontend}/animations/{key}'
+    title = ' '.join(title.split())
+    author = ' '.join(author.split())
+    body = ('Bonjour,\n\n'
+            'Un nouveau commentaire a été laissé sur votre animation dans Anim’Malle.\n\n'
+            f'Animation : {title}\n'
+            f'Auteur du commentaire : {author}\n\n'
+            f'Commentaire :\n{comment}\n\n'
+            f'Consulter la fiche : {link}\n')
+    # Le commentaire est un texte brut : échappé, sauts de ligne conservés.
+    formatted = '<br>'.join(escape(line) for line in comment.splitlines())
+    html = f"""<!doctype html>
+<html lang="fr">
+<body style="font-family: Arial, sans-serif; color: #222; line-height: 1.5;">
+<p>Bonjour,</p>
+<p>Un nouveau commentaire a été laissé sur votre animation dans Anim’Malle.</p>
+<h2 style="margin-bottom: 4px;">{escape(title)}</h2>
+<p style="margin-top: 0; color: #555;">Commentaire de <strong>{escape(author)}</strong></p>
+<div style="padding: 10px 14px; background: #f2f5f2; border-left: 4px solid #2f6b3a; overflow-wrap: anywhere;">{formatted}</div>
+<p style="margin-top: 24px;">
+<a href="{escape(link)}" style="display: inline-block; padding: 12px 22px; background: #2f6b3a; color: #fff; text-decoration: none; border-radius: 6px; font-weight: bold;">Consulter la fiche</a>
+</p>
+</body>
+</html>
+"""
+    return send_later(recipients, f'[Animmalle] Nouveau commentaire : {title}', body, html)
+
+
 def page_changed(name):
     settings = current_app.extensions['settings'].get('mail', {})
     return send(settings.get('recipients'), f'[Animmalle] Page modifiée : {name}',

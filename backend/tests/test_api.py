@@ -1067,6 +1067,30 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/health').json['status'], 'ok')
         self.assertEqual(self.client.get('/installation/config_principal.yaml').status_code, 404)
 
+    def test_comment_notifies_animation_creator(self):
+        with self.db() as db:
+            db.get(Utilisateur, self.account_id('alice')).email = 'alice@test.org'
+            db.commit()
+        key = self.mutate('post', '/api/animations', {**self.animation_data(), 'titre': 'Les <loups>'}).json['id']
+        with patch('animmalle.notifications.send_later') as send:
+            path = f'/api/animations/{key}/comments'
+            self.assertEqual(self.mutate('post', path, {'commentaire': 'Note personnelle'}).status_code, 201)
+            send.assert_not_called()  # commentaire du créateur
+            self.login('admin')
+            self.assertEqual(self.mutate('post', path, {'commentaire': 'Très <bien>\nMerci'}).status_code, 201)
+            send.assert_called_once()
+            recipients, subject, body, html = send.call_args.args
+            self.assertEqual(recipients, ['alice@test.org'])
+            self.assertIn('Les <loups>', subject)
+            self.assertIn('Animation : Les <loups>', body)
+            self.assertIn('Auteur du commentaire : admin', body)
+            self.assertIn('Très <bien>\nMerci', body)
+            self.assertIn(f'/animations/{key}', body)
+            self.assertIn('Les &lt;loups&gt;', html)
+            self.assertIn('<strong>admin</strong>', html)
+            self.assertIn('Très &lt;bien&gt;<br>Merci', html)
+            self.assertIn(f'/animations/{key}"', html)
+
     def test_pending_animation_notifies_administrators(self):
         self.login('bob')
         # Un administrateur désigné ici et un administrateur de l'annuaire (connecté à la création du premier).

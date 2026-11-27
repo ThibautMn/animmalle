@@ -42,6 +42,13 @@ def admin_emails():
                              .order_by(Utilisateur.email)))
 
 
+def emails_by_name(nom):
+    """Adresses des comptes portant ce nom, par lequel les animations sont attribuées."""
+    return list(g.db.scalars(select(Utilisateur.email)
+                             .where(Utilisateur.nom == nom, Utilisateur.email.is_not(None))
+                             .order_by(Utilisateur.email)))
+
+
 def by_email(email):
     return g.db.scalar(select(Utilisateur).where(Utilisateur.email == email))
 

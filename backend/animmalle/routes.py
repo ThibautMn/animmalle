@@ -535,11 +535,16 @@ def comments(key):
 
 @api.post('/animations/<key>/comments')
 def add_comment(key):
-    svc.read_animation(key)
+    animation = svc.read_animation(key)
     item = Commentaire(fk_id_anim_id=key, auteur=g.user['name'], date=date.today(), **payload(CommentSchema()))
     g.db.add(item)
     g.db.commit()
-    return CommentSchema().dump(item), 201
+    result = CommentSchema().dump(item)
+    # Le créateur n'est pas prévenu de ses propres commentaires.
+    if animation.auteurs != item.auteur:
+        notifications.animation_commented(acc.emails_by_name(animation.auteurs), animation.id, animation.titre,
+                                          item.auteur, item.commentaire)
+    return result, 201
 
 
 @api.delete('/animations/<key>/comments/<int:comment_id>')
