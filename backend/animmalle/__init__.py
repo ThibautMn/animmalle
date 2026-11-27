@@ -85,7 +85,9 @@ def create_app(config_path=CONFIG_PATH, *, engine=None):
         return response
 
     from .auth import install_auth
+    from .account_routes import accounts_api
     from .routes import api
     install_auth(app)
     app.register_blueprint(api, url_prefix='/api')
+    app.register_blueprint(accounts_api, url_prefix='/api')
     return app

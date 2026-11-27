@@ -1,5 +1,6 @@
 """Workflows réels via client Flask, SQLite éphémère ou schéma PostgreSQL annulé."""
 import copy
+from datetime import datetime
 import hashlib
 import importlib.util
 import io
@@ -22,7 +23,7 @@ from werkzeug.security import generate_password_hash
 
 from animmalle import create_app, search
 from animmalle.config import CONFIG_PATH, load_database_url, load_settings
-from animmalle.models import APPLICATION_TABLES, Base, TaxonMedia, Thesaurus, Sequence, Animation
+from animmalle.models import APPLICATION_TABLES, Base, TaxonMedia, Thesaurus, Sequence, Animation, Utilisateur
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -143,6 +144,189 @@ class ApiTests(unittest.TestCase):
 
     def material_data(self):
         return {'nom': 'Un média', 'fk_type_mat_id': 6, 'thematiques': [5, 5]}
+
+    def account_id(self, name):
+        with self.db() as db:
+            return db.scalar(select(Utilisateur.id).where(Utilisateur.nom == name))
+
+    def external_account(self, email='ext@exemple.org', role='animateur', nom='Eva Externe', password='mot-de-passe-solide'):
+        """Crée un compte depuis l'administration et définit son mot de passe via le lien envoyé."""
+        self.login('admin')
+        with patch('animmalle.notifications.send', return_value='sent') as send:
+            response = self.mutate('post', '/api/accounts', {'nom': nom, 'email': email, 'role': role})
+        self.assertEqual(response.status_code, 201, response.json)
+        token = send.call_args.args[2].split('/mot-de-passe#')[1].split()[0]
+        if password:
+            self.assertEqual(self.mutate('post', '/api/auth/password/reset', {'token': token, 'password': password}).status_code, 204)
+        return response.json, token
+
+    def test_directory_users_start_as_animators_and_roles_apply_immediately(self):
+        session_data = self.client.get('/api/auth/session').json
+        self.assertEqual((session_data['role'], session_data['is_admin']), ('animateur', False))
+        self.assertEqual(self.client.get('/api/accounts').status_code, 403)
+        self.assertEqual(self.mutate('put', f'/api/accounts/{self.account_id("alice")}/role', {'role': 'administrateur'}).status_code, 403)
+        self.login('admin')
+        items = {item['nom']: item for item in self.client.get('/api/accounts').json['items']}
+        self.assertEqual((items['alice']['organisme'], items['alice']['role'], items['alice']['externe']), ('PNC', 'animateur', False))
+        self.assertTrue(items['admin']['role_impose'])
+        alice, admin = items['alice']['id'], items['admin']['id']
+        self.assertEqual(self.mutate('put', f'/api/accounts/{admin}/role', {'role': 'visiteur'}).status_code, 409)
+        self.assertEqual(self.mutate('delete', f'/api/accounts/{alice}').status_code, 409)
+        self.assertEqual(self.mutate('put', f'/api/accounts/{alice}', {'nom': 'x', 'email': 'x@y.fr', 'role': 'visiteur'}).status_code, 409)
+        self.assertEqual(self.mutate('post', f'/api/accounts/{alice}/password-reset').status_code, 409)
+        other = self.client.application.test_client()
+        token = other.get('/api/auth/session').json['csrf_token']
+        token = other.post('/api/auth/login', json={'login': 'alice', 'password': 'test-password'},
+                           headers={'X-CSRF-Token': token}).json['csrf_token']
+        self.assertEqual(self.mutate('put', f'/api/accounts/{alice}/role', {'role': 'administrateur'}).status_code, 200)
+        promoted = other.get('/api/auth/session').json
+        self.assertEqual((promoted['is_admin'], promoted['can_edit_thesaurus']), (True, True))
+        self.assertEqual(other.get('/api/accounts').status_code, 200)
+        self.mutate('put', f'/api/accounts/{alice}/role', {'role': 'visiteur'})
+        self.assertEqual(other.post('/api/animations', json=self.animation_data(), headers={'X-CSRF-Token': token}).status_code, 403)
+        # Les droits sont conservés d'une connexion à l'autre.
+        self.login('alice')
+        self.assertEqual(self.client.get('/api/auth/session').json['role'], 'visiteur')
+
+    def test_visitor_can_only_read_and_download(self):
+        key = self.create_animation()['id']
+        self.login('admin')
+        self.mutate('post', f'/api/animations/{key}/validate')
+        self.external_account(role='visiteur')
+        self.login_with('ext@exemple.org', 'mot-de-passe-solide')
+        self.assertEqual(self.client.get('/api/animations').json['total'], 1)
+        self.assertEqual(self.client.get(f'/api/animations/{key}/download').status_code, 200)
+        for method, path in (('post', '/api/animations'), ('post', f'/api/animations/{key}/comments'),
+                             ('post', '/api/outils'), ('post', '/api/media'), ('post', '/api/taxhub/import'),
+                             ('put', f'/api/animations/{key}'), ('delete', f'/api/animations/{key}')):
+            self.assertEqual(self.mutate(method, path, {}).status_code, 403, path)
+        self.assertEqual(self.mutate('post', '/api/auth/logout').status_code, 204)
+
+    def test_animator_edits_only_own_media_and_tools(self):
+        media = self.mutate('post', '/api/media', {'nom': 'Photo', 'fk_type_mat_id': 6})
+        self.assertEqual(media.status_code, 201, media.json)
+        outil = self.mutate('post', '/api/outils', {'nom': 'Jeu', 'fk_type_outil_id': 7})
+        self.assertEqual(outil.status_code, 201, outil.json)
+        self.assertTrue(media.json['can_edit'] and outil.json['can_edit'])
+        for kind, item, body in (('media', media.json, {'nom': 'Photo 2', 'fk_type_mat_id': 6}),
+                                 ('outils', outil.json, {'nom': 'Jeu 2', 'fk_type_outil_id': 7})):
+            path = f'/api/{kind}/{item["id"]}'
+            self.login('bob')
+            self.assertFalse(self.client.get(path).json['can_edit'])
+            self.assertEqual(self.mutate('put', path, body).status_code, 403)
+            self.login('alice')
+            self.assertEqual(self.mutate('put', path, body).status_code, 200)
+            self.assertEqual(self.mutate('delete', path).status_code, 403)
+            self.login('admin')
+            self.assertEqual(self.mutate('delete', path).status_code, 204)
+
+    def login_with(self, login, password, expected=200):
+        self.token = self.client.get('/api/auth/session').json['csrf_token']
+        response = self.mutate('post', '/api/auth/login', {'login': login, 'password': password})
+        self.assertEqual(response.status_code, expected, response.json)
+        if expected == 200:
+            self.token = response.json['csrf_token']
+        return response
+
+    def test_external_account_creation_and_password_links(self):
+        self.settings['auth']['users'][1]['email'] = 'Alice@pnc.fr'
+        self.app.extensions['settings']['auth']['users'][1]['email'] = 'Alice@pnc.fr'
+        self.login('admin')
+        check = self.client.get('/api/accounts/check-email?email=alice@PNC.fr').json
+        self.assertFalse(check['available'])
+        self.assertIn('LDAP', check['message'])
+        data = {'nom': 'Autre', 'email': 'alice@pnc.fr', 'role': 'animateur'}
+        self.assertIn('email', self.mutate('post', '/api/accounts', data).json['error']['fields'])
+        self.assertIn('nom', self.mutate('post', '/api/accounts', {**data, 'nom': 'Alice', 'email': 'a@b.fr'}).json['error']['fields'])
+        self.assertFalse(self.client.get('/api/accounts/check-email?email=faux').json['available'])
+        self.assertEqual(self.mutate('post', '/api/accounts', {**data, 'mot_de_passe': 'x'}).status_code, 422)
+        account, token = self.external_account(email='Ext@Exemple.org', password=None)
+        self.assertEqual((account['organisme'], account['email'], account['mail'], account['actif']),
+                         ('Extérieur', 'ext@exemple.org', 'sent', False))
+        self.assertNotIn('mot_de_passe', account)
+        self.assertFalse(self.client.get('/api/accounts/check-email?email=ext@exemple.org').json['available'])
+        self.assertTrue(self.client.get(f'/api/accounts/check-email?email=ext@exemple.org&id={account["id"]}').json['available'])
+        self.assertEqual(self.mutate('post', '/api/accounts', {**data, 'nom': 'Doublon', 'email': 'EXT@exemple.org'}).status_code, 422)
+        self.assertEqual(self.mutate('post', '/api/auth/password/reset', {'token': token, 'password': 'court'}).status_code, 422)
+        body = {'token': token, 'password': 'mot-de-passe-solide'}
+        self.assertEqual(self.mutate('post', '/api/auth/password/reset', body).status_code, 204)
+        self.assertEqual(self.mutate('post', '/api/auth/password/reset', body).status_code, 400)
+        self.login_with('ext@exemple.org', 'mauvais', 401)
+        self.assertEqual(self.login_with('EXT@exemple.org', 'mot-de-passe-solide').json['role'], 'animateur')
+        key = self.create_animation()['id']
+        external = self.client
+        # Modification : le nom suit les animations ; la réinitialisation ferme les sessions ouvertes.
+        self.client = self.app.test_client()
+        self.login('admin')
+        update = {'nom': 'Eva Nouveau', 'email': 'eva@exemple.org', 'role': 'animateur'}
+        self.assertEqual(self.mutate('put', f'/api/accounts/{account["id"]}', update).status_code, 200)
+        self.assertEqual(external.get(f'/api/animations/{key}').json['auteurs'], 'Eva Nouveau')
+        self.assertIn('Eva Nouveau', self.client.get('/api/users?q=eva').json['items'])
+        with patch('animmalle.notifications.send', return_value='sent') as send:
+            self.assertEqual(self.mutate('post', f'/api/accounts/{account["id"]}/password-reset').json, {'mail': 'sent'})
+        self.assertEqual(send.call_args.args[0], ['eva@exemple.org'])
+        token = send.call_args.args[2].split('/mot-de-passe#')[1].split()[0]
+        self.assertEqual(external.get('/api/animations').status_code, 200)
+        self.assertEqual(self.mutate('post', '/api/auth/password/reset',
+                                     {'token': token, 'password': 'un-autre-mot-de-passe'}).status_code, 204)
+        self.assertEqual(external.get('/api/animations').status_code, 401)
+        self.assertEqual(self.mutate('delete', f'/api/accounts/{account["id"]}').status_code, 204)
+        self.login_with('eva@exemple.org', 'un-autre-mot-de-passe', 401)
+
+    def test_forgot_password_and_expired_link(self):
+        account, token = self.external_account(password=None)
+        with self.db() as db:
+            item = db.get(Utilisateur, account['id'])
+            item.jeton_expiration = item.jeton_envoi = datetime(2000, 1, 1)
+            db.commit()
+        self.assertEqual(self.mutate('post', '/api/auth/password/reset',
+                                     {'token': token, 'password': 'mot-de-passe-solide'}).status_code, 400)
+        self.mutate('post', '/api/auth/logout')
+        self.token = self.client.get('/api/auth/session').json['csrf_token']
+        with patch('animmalle.accounts.Thread') as thread:
+            known = self.mutate('post', '/api/auth/password/forgot', {'email': 'EXT@exemple.org'})
+            again = self.mutate('post', '/api/auth/password/forgot', {'email': 'ext@exemple.org'})
+            unknown = self.mutate('post', '/api/auth/password/forgot', {'email': 'inconnu@exemple.org'})
+            directory = self.mutate('post', '/api/auth/password/forgot', {'email': 'alice'})
+        self.assertEqual({(r.status_code, r.json['mail_enabled']) for r in (known, again, unknown, directory)}, {(200, False)})
+        thread.assert_called_once()
+
+    def test_external_login_in_only_oidc_mode_and_directory_takeover(self):
+        self.external_account(role='visiteur')
+        self.enable_oidc(only=True)
+        self.login_with('ext@exemple.org', 'mot-de-passe-solide')
+        from unittest import mock
+        with mock.patch('animmalle.oidc.exchange_code', return_value={'preferred_username': 'bob'}), \
+                mock.patch('animmalle.routes.lookup_user', return_value={'name': 'Eva Externe', 'groups': [], 'email': 'ext@exemple.org'}):
+            self.token = self.client.get('/api/auth/session').json['csrf_token']
+            response = self.mutate('post', '/api/auth/oidc/callback', {'code': 'c', 'code_verifier': 'v' * 43})
+        # Même adresse : le compte extérieur devient un compte de l'annuaire, animateur, sans mot de passe local.
+        self.assertEqual(response.json['role'], 'animateur')
+        with self.db() as db:
+            item = db.scalar(select(Utilisateur).where(Utilisateur.email == 'ext@exemple.org'))
+            self.assertEqual((item.origine, item.identifiant, item.mot_de_passe), ('annuaire', 'bob', None))
+
+    def test_ldap_email_lookup_for_external_accounts(self):
+        from animmalle.auth import directory_has
+        from werkzeug.exceptions import ServiceUnavailable
+        config = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())['auth']
+        with self.app.app_context(), patch('ldap3.Connection') as factory, patch('ldap3.Server'), patch('ldap3.Tls'):
+            self.app.extensions['settings']['auth'] = config
+            with self.assertRaises(ServiceUnavailable):
+                directory_has('email', 'a@b.fr')
+            config['ldap'].update(service_bind_dn='reader', service_password='test')
+            connection = factory.return_value
+            connection.bind.return_value = True
+            connection.search.return_value = True
+            connection.entries = [MagicMock()]
+            self.assertTrue(directory_has('email', 'a*@b.fr'))
+            self.assertEqual(connection.search.call_args.args[1], r'(mail=a\2a@b.fr)')
+            connection.search.return_value = False
+            connection.result = {'result': 0}
+            self.assertFalse(directory_has('email', 'a@b.fr'))
+            connection.result = {'result': 1}
+            with self.assertRaises(ServiceUnavailable):
+                directory_has('email', 'a@b.fr')
 
     def test_session_csrf_cors_and_logout(self):
         self.assertEqual(self.client.post('/api/animations', json=self.animation_data()).status_code, 403)

@@ -43,7 +43,9 @@ function pickFile({ file: picked, typeId }) {
   file.value = picked
   draft.value.fk_type_mat_outil_id = typeId
 }
-const editing = ref(creating || (session.is_admin && route.query.edit === '1'))
+const editing = ref(creating)
+// Administrateur, ou animateur sur ses propres créations (indiqué par le serveur).
+const canEdit = computed(() => session.is_admin || Boolean(item.value.can_edit))
 const busy = ref(true)
 const error = ref('')
 const path = `${base}/${route.params.id}`
@@ -54,6 +56,7 @@ async function load() {
     await catalog.load()
     if (!creating) {
       item.value = await api(path)
+      if (route.query.edit === '1' && canEdit.value) editing.value = true
     }
     draft.value = structuredClone(toRaw(item.value))
     if (tool && !creating) loadNeighbors()
@@ -308,7 +311,7 @@ onMounted(load)
         ]"
       >
         <PButton
-          v-if="session.is_admin"
+          v-if="canEdit"
           label="Modifier"
           data-tooltip="Passe la fiche en mode modification"
           @click="editing = true"

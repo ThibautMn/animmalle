@@ -145,7 +145,7 @@ async function fixture(page, admin = true) {
   await page.goto('/')
   expect(await page.content()).not.toContain('centralConfigPath')
   expect(await page.content()).not.toContain('postgresql')
-  await page.getByLabel('Identifiant', { exact: true }).fill('alice')
+  await page.getByLabel('Identifiant ou adresse mail', { exact: true }).fill('alice')
   await page.getByLabel('Mot de passe', { exact: true }).fill('secret')
   await page.getByRole('button', { name: 'Se connecter', exact: true }).click()
   await expect(page.getByRole('navigation')).toBeVisible()

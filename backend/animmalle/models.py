@@ -1,6 +1,7 @@
 """Schéma métier historique adapté à PostgreSQL, sans connexion implicite."""
 
-from sqlalchemy import Computed, Date, Index, DateTime, ForeignKey, Integer, MetaData, String, Text, UniqueConstraint, text
+from sqlalchemy import (Boolean, CheckConstraint, Computed, Date, Index, DateTime, ForeignKey, Integer, MetaData, String, Text,
+                        UniqueConstraint, false, text)
 from sqlalchemy.orm import DeclarativeBase, mapped_column, relationship
 
 from .search import searchable
@@ -178,7 +179,9 @@ class RelMediaThematique(Base):
 
 
 # Tables propres à la nouvelle application : absentes du dump historique, donc ignorées par la restauration.
-APPLICATION_TABLES = frozenset({'taxon_media', 'evenement_usage', 'rel_outil_sequence'})
+APPLICATION_TABLES = frozenset({'taxon_media', 'evenement_usage', 'rel_outil_sequence', 'utilisateur', 'proprietaire'})
+
+ROLES = ('administrateur', 'animateur', 'visiteur')
 
 
 class TaxonMedia(Base):
@@ -215,3 +218,44 @@ class RelOutilSequence(Base):
     fk_sequence_id = mapped_column(Integer, ForeignKey('sequence.id'), index=True, nullable=False)
     fk_outil = relationship('OutilFacilitateur', foreign_keys=[fk_outil_id])
     fk_sequence = relationship('Sequence', foreign_keys=[fk_sequence_id])
+
+
+class Utilisateur(Base):
+    """Compte connu de l'application : personne de l'annuaire déjà connectée, ou compte extérieur."""
+    __tablename__ = 'utilisateur'
+    __table_args__ = (
+        UniqueConstraint('origine', 'identifiant', name='uq_utilisateur_origine_identifiant'),
+        UniqueConstraint('email'),
+        UniqueConstraint('jeton_hash'),
+        CheckConstraint("origine IN ('annuaire', 'externe')", name='ck_utilisateur_origine'),
+        CheckConstraint("role IN ('administrateur', 'animateur', 'visiteur')", name='ck_utilisateur_role'),
+    )
+
+    id = mapped_column(Integer, primary_key=True)
+    origine = mapped_column(String(10), nullable=False)  # annuaire (organisme PNC) | externe
+    identifiant = mapped_column(String(254), nullable=False)  # login de l'annuaire, ou e-mail du compte extérieur
+    nom = mapped_column(String(100), nullable=False)
+    email = mapped_column(String(254), nullable=True)  # en minuscules ; absent si l'annuaire n'en fournit pas
+    role = mapped_column(String(20), nullable=False, default='animateur', server_default=text("'animateur'"))
+    # Membre d'un groupe `auth.admin_groups` à sa dernière connexion : administrateur quel que soit `role`.
+    admin_annuaire = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # Comptes extérieurs uniquement : mot de passe haché et lien à usage unique (empreinte seule) pour le définir.
+    mot_de_passe = mapped_column(String(255), nullable=True)
+    jeton_hash = mapped_column(String(64), nullable=True)
+    jeton_expiration = mapped_column(DateTime, nullable=True)
+    jeton_envoi = mapped_column(DateTime, nullable=True)
+    # Incrémentée à chaque changement de mot de passe : les sessions antérieures sont refusées.
+    version_session = mapped_column(Integer, nullable=False, default=0, server_default=text('0'))
+    date_creation = mapped_column(DateTime, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    derniere_connexion = mapped_column(DateTime, nullable=True)
+
+
+class Proprietaire(Base):
+    """Compte ayant créé un média ou un outil facilitateur ; sans ligne, seul un administrateur le modifie."""
+    __tablename__ = 'proprietaire'
+    __table_args__ = (UniqueConstraint('ressource', 'ressource_id', name='uq_proprietaire_ressource'),)
+
+    id = mapped_column(Integer, primary_key=True)
+    fk_utilisateur_id = mapped_column(Integer, ForeignKey('utilisateur.id', ondelete='CASCADE'), index=True, nullable=False)
+    ressource = mapped_column(String(20), nullable=False)  # media | outil
+    ressource_id = mapped_column(Integer, nullable=False)

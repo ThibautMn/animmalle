@@ -10,11 +10,13 @@ from sqlalchemy import select, delete, text, or_, func, String
 from sqlalchemy.orm import aliased, load_only, selectinload
 from werkzeug.utils import secure_filename
 
-from .auth import authenticate, can_edit_thesaurus, is_admin, login_user, lookup_user, require_admin, require_thesaurus_editor
+from .auth import authenticate, load_user, login_user, lookup_user, require_admin, require_thesaurus_editor
 from .models import (Animation, Media, OutilFacilitateur, Thesaurus, Commentaire,
-                     RelMediaSequence, RelMediaThematique, RelAnimTag, RelAnimSequence, RelOutilSequence, Sequence, EvenementUsage)
+                     RelMediaSequence, RelMediaThematique, RelAnimTag, RelAnimSequence, RelOutilSequence, Sequence, EvenementUsage,
+                     Utilisateur)
 from .schemas import (LoginSchema, AnimationSchema, SequenceSchema, MediaSchema, OutilSchema, ThesaurusSchema,
                       CommentSchema, PageSchema, AuthorSchema)
+from . import accounts as acc
 from . import oidc
 from . import services as svc
 from . import files
@@ -174,20 +176,32 @@ def delete_banner(name):
 
 @api.get('/auth/session')
 def auth_session():
-    user = session.get('user')
-    return {'user': user, 'is_admin': is_admin(user), 'can_edit_thesaurus': can_edit_thesaurus(user),
+    if not load_user():
+        return {'user': None, 'role': None, 'is_admin': False, 'can_edit_thesaurus': False,
+                'csrf_token': session['csrf_token']}
+    return {'user': g.user, 'role': g.role, 'is_admin': g.is_admin, 'can_edit_thesaurus': g.can_edit_thesaurus,
             'csrf_token': session['csrf_token']}
 
 
 @api.post('/auth/login')
 def login():
-    if oidc.only_oidc():
-        abort(403, description='Connexion par mot de passe désactivée.')
     data = payload(LoginSchema())
-    user = authenticate(data['login'].strip(), data['password'])
-    if not user:
-        abort(401, description='Identifiants invalides.')
-    login_user(user)
+    login = data['login'].strip()
+    # Les comptes extérieurs (identifiés par leur adresse) ne passent jamais par l'annuaire ni par OpenID.
+    account = acc.external_by_email(login)
+    if account is not None:
+        if not acc.check_external(account, data['password']):
+            abort(401, description='Identifiants invalides.')
+        login_user(account)
+    else:
+        if oidc.only_oidc():
+            if '@' in login:
+                abort(401, description='Identifiants invalides.')
+            abort(403, description='Connexion par mot de passe désactivée.')
+        user = authenticate(login, data['password'])
+        if not user:
+            abort(401, description='Identifiants invalides.')
+        login_user(acc.sync_directory(login, user), user['groups'])
     track('connexion')
     return auth_session()
 
@@ -230,7 +244,7 @@ def oidc_callback():
     if not user:
         current_app.logger.warning('Connexion OpenID refusée : aucun compte pour le login reçu.')
         abort(403, description='Votre compte n’a pas été trouvé.')
-    login_user(user)
+    login_user(acc.sync_directory(login, user), user['groups'])
     track('connexion')
     return auth_session()
 
@@ -629,6 +643,7 @@ def create_media():
     item = svc.save_media(multipart_data(MediaSchema()))
     if file := request.files.get('file'):
         item.url = files.store_upload(file)
+    svc.claim('media', item.id)
     result = svc.media_dict(item)
     g.db.commit()
     return result, 201
@@ -636,7 +651,7 @@ def create_media():
 
 @api.put('/media/<int:key>')
 def update_media(key):
-    require_admin()
+    svc.require_owner('media', key)
     item = svc.save_media(payload(MediaSchema()), svc.get(Media, key))
     result = svc.media_dict(item)
     g.db.commit()
@@ -649,6 +664,7 @@ def remove_media(key):
     item = svc.get(Media, key)
     for model in (RelMediaSequence, RelMediaThematique):
         g.db.execute(delete(model).where(model.fk_media_id == key))
+    svc.release('media', key)
     g.db.delete(item)
     g.db.commit()
     # Garder les fichiers : d'autres notices peuvent les référencer.
@@ -657,7 +673,7 @@ def remove_media(key):
 
 @api.post('/media/<int:key>/file')
 def upload_media(key):
-    require_admin()
+    svc.require_owner('media', key)
     return svc.media_dict(upload_file(svc.get(Media, key)))
 
 
@@ -850,6 +866,7 @@ def create_outil():
     item = svc.save_outil(multipart_data(OutilSchema()))
     if file := request.files.get('file'):
         item.url = files.store_upload(file)
+    svc.claim('outil', item.id)
     result = svc.outil_dict(item)
     g.db.commit()
     return result, 201
@@ -857,7 +874,7 @@ def create_outil():
 
 @api.put('/outils/<int:key>')
 def update_outil(key):
-    require_admin()
+    svc.require_owner('outil', key)
     item = svc.save_outil(payload(OutilSchema()), svc.get(OutilFacilitateur, key))
     result = svc.outil_dict(item)
     g.db.commit()
@@ -869,6 +886,7 @@ def remove_outil(key):
     require_admin()
     item = svc.get(OutilFacilitateur, key)
     g.db.execute(delete(RelOutilSequence).where(RelOutilSequence.fk_outil_id == key))
+    svc.release('outil', key)
     g.db.delete(item)
     g.db.commit()
     # Garder les fichiers : d'autres notices peuvent les référencer.
@@ -877,7 +895,7 @@ def remove_outil(key):
 
 @api.post('/outils/<int:key>/file')
 def upload_outil(key):
-    require_admin()
+    svc.require_owner('outil', key)
     return svc.outil_dict(upload_file(svc.get(OutilFacilitateur, key)))
 
 
@@ -945,6 +963,7 @@ def taxhub_import():
                                     'thematiques': data.get('thematiques', [])})
     item = svc.save_media(fields)
     item.url = files.store_upload(file)
+    svc.claim('media', item.id)
     result = svc.media_dict(item)
     g.db.commit()
     return result, 201
@@ -1137,5 +1156,10 @@ def users():
         raise ValidationError({'q': ['Saisir entre 2 et 100 caractères.']})
     result = directory_users(prefix)
     if result is None:
-        return {'items': authors()['items'], 'source': 'authors'}
-    return {'items': result, 'source': 'directory'}
+        result, source = authors()['items'], 'authors'
+    else:
+        source = 'directory'
+    # Les comptes extérieurs peuvent aussi se voir attribuer une fiche.
+    externals = [name for name in g.db.scalars(select(Utilisateur.nom).where(Utilisateur.origine == 'externe'))
+                 if finder.fold(name).startswith(finder.fold(prefix))]
+    return {'items': sorted({*result, *externals}), 'source': source}

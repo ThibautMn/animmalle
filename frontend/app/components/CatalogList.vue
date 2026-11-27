@@ -249,6 +249,7 @@ onMounted(async () => {
   <div v-if="!picker" class="toolbar">
     <h1>{{ heading }}</h1>
     <NuxtLink
+      v-if="session.canWrite"
       class="button"
       :to="animations ? '/animations/nouveau' : `/materials/nouveau?kind=${kind}`"
       >{{
@@ -342,6 +343,7 @@ onMounted(async () => {
           >
         </label>
         <PButton
+          v-if="session.canWrite"
           type="button"
           class="secondary"
           label="Mes animations"
@@ -613,7 +615,7 @@ onMounted(async () => {
                     icon="pi-box"
                   />
                   <NuxtLink
-                    v-if="session.is_admin"
+                    v-if="session.is_admin || item.can_edit"
                     class="button icon-button"
                     :to="`/materials/${item.id}?kind=${kind}&edit=1`"
                     data-tooltip="Ouvre la fiche en mode modification"

@@ -8,7 +8,7 @@ from marshmallow import ValidationError
 from sqlalchemy import select, delete, or_
 
 from .models import (Animation, Sequence, Media, OutilFacilitateur, Thesaurus, Commentaire,
-                     RelAnimSequence, RelAnimTag, RelMediaSequence, RelMediaThematique, RelOutilSequence)
+                     RelAnimSequence, RelAnimTag, RelMediaSequence, RelMediaThematique, RelOutilSequence, Proprietaire)
 
 
 def get(model, key):
@@ -16,6 +16,34 @@ def get(model, key):
     if item is None:
         abort(404, description='Élément introuvable.')
     return item
+
+
+def claim(resource, key):
+    """Attribue un média ou un outil qui vient d'être créé au compte connecté."""
+    g.db.add(Proprietaire(fk_utilisateur_id=g.account.id, ressource=resource, ressource_id=key))
+    g.pop('owned', None)
+
+
+def release(resource, key):
+    g.db.execute(delete(Proprietaire).where(Proprietaire.ressource == resource, Proprietaire.ressource_id == key))
+    g.pop('owned', None)
+
+
+def can_edit_resource(resource, key):
+    """Administrateur, ou animateur sur ses propres créations."""
+    if g.is_admin:
+        return True
+    if g.role == 'visiteur':
+        return False
+    if 'owned' not in g:
+        g.owned = {tuple(row) for row in g.db.execute(
+            select(Proprietaire.ressource, Proprietaire.ressource_id).where(Proprietaire.fk_utilisateur_id == g.account.id))}
+    return (resource, key) in g.owned
+
+
+def require_owner(resource, key):
+    if not can_edit_resource(resource, key):
+        abort(403, description='Vous ne pouvez modifier que vos propres créations.')
 
 
 def visible_animations():
@@ -186,9 +214,12 @@ def media_dict(item):
     from .schemas import MediaSchema
     result = file_info(MediaSchema(exclude=['thematiques', 'url']).dump(item), item)
     result['thematiques'] = [tag.id for tag in item.thematiques]
+    result['can_edit'] = can_edit_resource('media', item.id)
     return result
 
 
 def outil_dict(item):
     from .schemas import OutilSchema
-    return file_info(OutilSchema(exclude=['url']).dump(item), item)
+    result = file_info(OutilSchema(exclude=['url']).dump(item), item)
+    result['can_edit'] = can_edit_resource('outil', item.id)
+    return result

@@ -39,7 +39,10 @@ onMounted(async () => {
   />
   <div class="home-actions">
     <NuxtLink class="button" to="/animations">Parcourir la pédathèque</NuxtLink>
-    <NuxtLink class="button secondary" to="/animations/nouveau"
+    <NuxtLink
+      v-if="session.canWrite"
+      class="button secondary"
+      to="/animations/nouveau"
       >Créer une animation</NuxtLink
     >
   </div>
@@ -99,7 +102,7 @@ onMounted(async () => {
       </ul>
     </section>
     <section
-      v-else
+      v-else-if="session.canWrite"
       class="home-panel home-panel--alert"
       aria-labelledby="home-mine"
     >

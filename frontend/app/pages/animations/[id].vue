@@ -46,9 +46,10 @@ const menu = ref(null)
 const editing = ref(creating)
 const canEdit = computed(
   () =>
-    creating ||
-    session.is_admin ||
-    (item.value.auteurs === session.user?.name && item.value.statut !== 1),
+    session.canWrite &&
+    (creating ||
+      session.is_admin ||
+      (item.value.auteurs === session.user?.name && item.value.statut !== 1)),
 )
 const path = `/animations/${route.params.id}`
 async function load() {
@@ -690,7 +691,10 @@ onMounted(load)
                 <strong>{{ entry.auteur }}</strong>
                 <span class="muted">{{ entry.date }}</span>
                 <PButton
-                  v-if="session.is_admin || entry.auteur === session.user.name"
+                  v-if="
+                    session.canWrite &&
+                    (session.is_admin || entry.auteur === session.user.name)
+                  "
                   class="icon-button comment-delete"
                   aria-label="Supprimer le commentaire"
                   title="Supprimer le commentaire"
@@ -702,7 +706,7 @@ onMounted(load)
               <p class="prose">{{ entry.commentaire }}</p>
             </article>
             <p v-if="!comments.length" class="muted">Aucun commentaire.</p>
-            <form @submit.prevent="publishComment">
+            <form v-if="session.canWrite" @submit.prevent="publishComment">
               <label
                 >Votre commentaire<textarea
                   v-model="comment"

@@ -110,7 +110,8 @@ def load_settings(path=CONFIG_PATH):
             if not isinstance(ldap.get(key), str) or not ldap[key]:
                 raise ValueError(f'auth.ldap.{key} requis.')
         import re
-        if not all(re.fullmatch(r'[A-Za-z][A-Za-z0-9-]*', ldap[k]) for k in ('login_attribute', 'name_attribute', 'group_attribute')):
+        names = [ldap[k] for k in ('login_attribute', 'name_attribute', 'group_attribute')] + [ldap.get('mail_attribute') or 'mail']
+        if not all(isinstance(name, str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9-]*', name) for name in names):
             raise ValueError('Attribut LDAP invalide.')
         if '{login}' not in ldap['user_dn'] or type(ldap.get('port')) is not int or not 1 <= ldap['port'] <= 65535 or type(ldap.get('ssl')) is not bool or type(ldap.get('timeout')) is not int or not 1 <= ldap['timeout'] <= 60:
             raise ValueError('Configuration LDAP invalide.')
@@ -159,6 +160,8 @@ def load_settings(path=CONFIG_PATH):
     if mail.get('enabled'):
         if not all(isinstance(mail.get(k), str) and mail[k] and '\n' not in mail[k] and '\r' not in mail[k] for k in ('host', 'sender')) or type(mail.get('port')) is not int or not 1 <= mail['port'] <= 65535 or type(mail.get('starttls')) is not bool:
             raise ValueError('Configuration SMTP invalide.')
-        if not isinstance(mail.get('recipients'), list) or not mail['recipients'] or not all(isinstance(x, str) and '@' in x and '\n' not in x and '\r' not in x for x in mail['recipients']):
-            raise ValueError('mail.recipients requis.')
+        # Destinataires des notifications de pages ; les mails de compte vont à l'utilisateur concerné.
+        recipients = mail.get('recipients') or []
+        if not isinstance(recipients, list) or not all(isinstance(x, str) and '@' in x and '\n' not in x and '\r' not in x for x in recipients):
+            raise ValueError('mail.recipients invalide.')
     return data

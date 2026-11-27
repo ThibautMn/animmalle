@@ -30,9 +30,7 @@ const current = computed(
       >
     </nav>
     <AdminThesaurus v-if="current.id === 'thesaurus'" />
-    <p v-else-if="current.id === 'utilisateurs'" class="muted">
-      La gestion des utilisateurs sera ajoutée prochainement.
-    </p>
+    <AdminUsers v-else-if="current.id === 'utilisateurs'" />
     <AdminBanners v-else />
   </template>
 </template>

@@ -213,3 +213,15 @@ API : `GET/POST /api/banners`, `PUT/DELETE /api/banners/{nom}` (administrateurs)
 Vérifié : `npm test`, `npm run build` et le test backend
 `test_banners_admin_crud_and_random` ; les tests Playwright et l’affichage réel
 n’ont pas été exécutés.
+
+## Comptes et droits
+
+Onglet « Utilisateurs » de l’administration (`AdminUsers.vue`, `AccountFields.vue`),
+pages `/mot-de-passe-oublie` et `/mot-de-passe#<jeton>` accessibles sans session,
+lien et contact d’accès sur la page de connexion. `session.canWrite` masque les
+actions de création pour un visiteur ; le serveur contrôle les droits.
+
+Validation du 27 novembre 2026 : construction réussie, 13 tests unitaires et les
+3 tests de `tests/browser/accounts.spec.js` (API simulée) réussis. Les 3 scénarios
+de `workflows.spec.js` échouent, avant comme après ces changements (libellés
+attendus qui ne correspondent plus à l’interface).

@@ -59,6 +59,8 @@ auth:
   # Méthode active : ldap pour l’annuaire, local pour les comptes définis dans users.
   mode: ldap
   # Noms des groupes donnant les droits administrateur ; doivent correspondre aux groupes des utilisateurs.
+  # Les autres personnes de l’annuaire sont animateurs à leur première connexion ; un administrateur peut ensuite
+  # changer leurs droits dans l’application (au moins un groupe ici pour désigner le premier administrateur).
   admin_groups: [admin-pedaparc, Administrateurs]
   # Groupes autorisés à modifier le thésaurus ; si absent, admin_groups s’applique.
   # thesaurus_groups: [admin-pedaparc]
@@ -88,6 +90,9 @@ auth:
     name_attribute: cn
     # Attribut contenant les DN des groupes ; le premier composant de chaque DN fournit le nom du groupe.
     group_attribute: memberOf
+    # Facultatif (mail par défaut) : attribut contenant l’adresse mail. Sert à la liste des utilisateurs et à
+    # refuser un compte extérieur dont l’adresse existe dans l’annuaire (service_bind_dn requis pour en créer).
+    mail_attribute: mail
     # Facultatif : compte de lecture pour l’autocomplétion /api/users.
     # Identité complète du compte de lecture pour l’autocomplétion ; vide pour ne pas utiliser ce compte.
     service_bind_dn: ''
@@ -109,7 +114,8 @@ auth:
     scope: openid profile email
     # Adresse de retour du frontend, à déclarer à l’identique chez le fournisseur ; vide : <public.frontend_url>/oidc.
     redirect_uri: ''
-    # true : seul le bouton OpenID est affiché et POST /api/auth/login est refusé. Sans effet si OpenID est désactivé.
+    # true : la connexion par mot de passe de l’annuaire est refusée ; seuls le bouton OpenID et la connexion des
+    # comptes extérieurs restent proposés. Sans effet si OpenID est désactivé.
     only_oidc_connexion: false
   # Alternative explicite mode: local ; aucun compte fourni par défaut.
   # Comptes du mode local : liste obligatoire et non vide dans ce mode ; ignorée en mode ldap.
@@ -137,7 +143,7 @@ paths:
 taxhub:
   # Adresse de base de l'API TaxHub, sans barre finale.
   api_url: https://appli.cevennes-parcnational.net/geonature/api/taxhub/api
-# Notifications SMTP ; les destinataires doivent être renseignés explicitement avant activation.
+# Envois SMTP : mots de passe des comptes extérieurs (indispensable pour eux) et notifications de pages.
 mail:
   # true active l’envoi ; false le désactive sans supprimer les paramètres SMTP.
   enabled: false
@@ -153,7 +159,7 @@ mail:
   password: ''
   # Adresse d’expédition, éventuellement avec un nom sous la forme Nom <adresse@domaine>.
   sender: animmalle@example.org
-  # Liste des adresses destinataires des notifications ; au moins une adresse est requise si enabled vaut true.
+  # Destinataires des notifications de modification de pages ; liste vide pour ne pas les envoyer.
   recipients: []
 
 # Nuxt CSR avec serveur Node ; le serveur lit le YAML au démarrage.

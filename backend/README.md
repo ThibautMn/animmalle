@@ -68,8 +68,8 @@ PostgreSQL restauré. Le YAML reste privé avec des permissions 600.
 - `proxy` : nombres exacts de relais de confiance par en-tête, zéro par défaut.
   Gunicorn doit être isolé derrière Nginx avant d’augmenter ces valeurs.
 - `gunicorn` : bind, workers et timeout ; lecture directe du YAML.
-- `mail` : notification des éditions de pages, désactivée par défaut ; destinataires
-  administrateurs explicites. Une panne SMTP ne fait pas perdre l’édition et la
+- `mail` : liens de mot de passe des comptes extérieurs et notification des éditions
+  de pages (destinataires explicites), désactivé par défaut. Une panne SMTP ne fait pas perdre l’édition et la
   réponse indique `notification: failed`.
 
 Pour des domaines de sites différents, configurer `cookie_samesite: 'None'` et
@@ -87,6 +87,62 @@ Commandes depuis la racine, une fois le YAML complété :
 La deuxième commande démarre un serveur : elle est fournie pour l’exploitation,
 **elle n’a pas été exécutée**. Aucun service système ni Nginx n’a été installé ou
 rechargé à l’étape 5 ; le déploiement complet attend les choix Nuxt de l’étape 6.
+
+## Comptes et droits
+
+Migration `0014_utilisateurs` : tables `utilisateur` (comptes) et `proprietaire`
+(créateur d’un média ou d’un outil facilitateur). Elles sont propres à la nouvelle
+application et ignorées par la reprise du dump. Mise à jour d’une installation :
+sauvegarder la base, lancer `./installation/install.sh schema`, puis redémarrer le
+backend (`./installation/install.sh deploy` le fait). Les sessions ouvertes avant
+la mise à jour sont refusées : chacun se reconnecte.
+
+| Droit | Possibilités |
+|---|---|
+| Administrateur | Tout, dont le thésaurus et la gestion des comptes. |
+| Animateur | Créer animations, médias, outils facilitateurs et commentaires ; modifier ses créations. |
+| Visiteur | Consulter et télécharger. Toute écriture est refusée (403), hors déconnexion. |
+
+- Une personne authentifiée par LDAP ou OpenID (« Échange ») est enregistrée à sa
+  première connexion comme **animateur** (organisme « PNC »). Les membres de
+  `auth.admin_groups` sont administrateurs, droit non modifiable dans l’application :
+  c’est ainsi qu’on désigne le premier administrateur. `thesaurus_groups` reste
+  appliqué aux personnes qui ne sont pas désignées administrateur dans l’application.
+- Les droits sont relus à chaque requête. L’appartenance aux groupes LDAP reste celle
+  de la dernière connexion.
+- Un animateur modifie ses animations tant qu’elles ne sont pas validées (règle
+  antérieure). Il modifie les médias et outils qu’il a créés **depuis cette mise à
+  jour** ; les anciens n’ont pas de créateur connu. La suppression d’un média ou
+  d’un outil reste réservée aux administrateurs.
+- Comptes extérieurs (organisme « Extérieur ») : identifiant = adresse mail, unique.
+  La création et le changement d’adresse sont refusés si l’adresse existe dans
+  l’annuaire (attribut `auth.ldap.mail_attribute`, `mail` par défaut, tout objet sous
+  `base_dn`). Ce contrôle exige `service_bind_dn` et `service_password` ; sans réponse
+  de l’annuaire, rien n’est créé. Les alias de messagerie ne sont pas examinés.
+  Le nom doit aussi être unique, car les animations sont attribuées par le nom.
+  Si la personne rejoint ensuite l’annuaire avec la même adresse, son compte devient
+  un compte « PNC » à sa première connexion.
+- Aucun administrateur ne saisit de mot de passe. Un lien à usage unique est envoyé
+  (72 h à la création, 2 h pour une réinitialisation) ; seule son empreinte est
+  stockée. Changer le mot de passe ferme les sessions du compte. « Mot de passe
+  oublié » répond de la même façon que le compte existe ou non, et n’envoie pas
+  plus d’un message toutes les deux minutes.
+- **L’envoi des liens exige `mail.enabled: true`** et un SMTP fonctionnel.
+  `mail.recipients` ne concerne que les notifications de pages et peut rester vide.
+- Avec `only_oidc_connexion: true`, les comptes extérieurs gardent la connexion par
+  mot de passe.
+- Aucun blocage après des échecs répétés n’est implémenté pour les comptes
+  extérieurs : prévoir au besoin une limitation sur `/api/auth/` dans Nginx.
+
+Routes : `GET|POST /accounts`, `GET /accounts/check-email`, `PUT|DELETE /accounts/<id>`,
+`PUT /accounts/<id>/role`, `POST /accounts/<id>/password-reset` (administrateurs) ;
+`POST /auth/password/forgot` et `/auth/password/reset` (sans session). La session
+expose `role` ; médias et outils exposent `can_edit`.
+
+Validation du 27 novembre 2026 : 55 tests backend et 25 tests d’installation réussis ;
+migration `0014` appliquée, annulée puis réappliquée sur un PostgreSQL 17 temporaire,
+sans écart avec les modèles. LDAP et SMTP simulés : un essai avec l’annuaire et le
+relais réels reste à faire. La base applicative n’a pas été migrée.
 
 ## Certificat LDAP interne
 

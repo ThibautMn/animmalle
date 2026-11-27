@@ -4,6 +4,8 @@ import re
 import nh3
 from marshmallow import Schema, fields, validate
 
+from .models import ROLES
+
 RICH_TAGS = {'span', 'i', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'colgroup', 'col', 'p', 'br', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'a', 'h1', 'h2', 'h3', 'blockquote'}
 
 
@@ -43,7 +45,7 @@ def identifier(**kwargs):
 
 
 class LoginSchema(Schema):
-    login = fields.String(required=True, validate=validate.Length(min=1, max=200))
+    login = fields.String(required=True, validate=validate.Length(min=1, max=254))
     password = fields.String(required=True, validate=validate.Length(min=1, max=1000), load_only=True)
 
 
@@ -127,3 +129,23 @@ class PageSchema(Schema):
 
 class AuthorSchema(Schema):
     auteurs = fields.String(required=True, validate=validate.Length(min=1, max=200))
+
+
+class RoleSchema(Schema):
+    role = fields.String(required=True, validate=validate.OneOf(ROLES))
+
+
+class AccountSchema(RoleSchema):
+    """Compte extérieur : l'organisme est déduit et le mot de passe n'est jamais saisi par un administrateur."""
+    nom = fields.String(required=True, validate=validate.Length(min=1, max=100))
+    email = fields.String(required=True, validate=validate.Length(min=3, max=254))
+
+
+class ForgotPasswordSchema(Schema):
+    email = fields.String(required=True, validate=validate.Length(min=1, max=254))
+
+
+class NewPasswordSchema(Schema):
+    token = fields.String(required=True, validate=validate.Length(min=20, max=100))
+    password = fields.String(required=True, load_only=True, validate=validate.Length(
+        min=10, max=128, error='Le mot de passe doit contenir entre {min} et {max} caractères.'))

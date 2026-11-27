@@ -6,7 +6,7 @@ const props = defineProps({
   // Ressource de l'API : '/media' ou '/outils'.
   base: { type: String, default: '/media' },
   icon: Boolean,
-  // Affiche à droite du média ses informations, modifiables par un administrateur.
+  // Affiche à droite du média ses informations, modifiables par un administrateur ou son créateur.
   details: Boolean,
   // Critères de la liste affichée : active les flèches précédent/suivant.
   query: { type: Object, default: null }
@@ -272,7 +272,7 @@ onBeforeUnmount(() => {
         <h3>Informations sur le média</h3>
         <p v-if="form_error" role="alert" class="error">{{ form_error }}</p>
         <p v-if="saved" role="status">Modifications enregistrées.</p>
-        <fieldset :disabled="saving || !session.is_admin">
+        <fieldset :disabled="saving || !(session.is_admin || draft.can_edit)">
           <label
             >Nom *<input v-model="draft.nom" required maxlength="100"
           /></label>
@@ -289,7 +289,7 @@ onBeforeUnmount(() => {
             legend="Thématiques"
           />
           <PButton
-            v-if="session.is_admin"
+            v-if="session.is_admin || draft.can_edit"
             type="submit"
             label="Modifier"
             :disabled="saving"

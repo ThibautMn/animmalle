@@ -181,6 +181,9 @@ L’API Flask, Marshmallow et le point d’entrée Gunicorn sont implémentés ;
 les validations. Python 3.11 minimum est désormais requis par les versions stables
 retenues. La phase `dependencies` installe également les dépendances API.
 
+Les comptes extérieurs exigent la section `mail` activée et le compte de lecture
+LDAP (voir `backend/README.md`, « Comptes et droits »).
+
 Le YAML exemple est enrichi (backend, public, auth, proxy, gunicorn, paths et mail).
 Compléter les sections du YAML réel existant avant exploitation, en préservant
 ses identifiants PostgreSQL ; aucun secret réel n’a été modifié par l’étape 5.

@@ -7,6 +7,17 @@ const error = ref('')
 const busy = ref(true)
 const login = ref('')
 const password = ref('')
+// `route` n'est mis à jour que par une page affichée : ces deux contrôles, qui décident
+// de l'afficher, lisent l'adresse courante du routeur.
+const router = useRouter()
+const current = router.currentRoute
+// Pages accessibles sans session : définition et demande d'un nouveau mot de passe.
+const isPublic = computed(() => current.value.path.startsWith('/mot-de-passe'))
+// Quand seule la connexion OpenID est proposée, les comptes extérieurs gardent leur formulaire.
+const externalForm = ref(false)
+const forbidden = computed(
+  () => current.value.params.id === 'nouveau' && !session.canWrite,
+)
 async function connect() {
   busy.value = true
   error.value = ''
@@ -73,7 +84,7 @@ async function connectOidc(silent = false) {
     })
     sessionStorage.setItem(
       KEY,
-      JSON.stringify({ state, verifier, back: route.fullPath, silent }),
+      JSON.stringify({ state, verifier, back: current.value.fullPath, silent }),
     )
     window.location.assign(url)
     return true
@@ -163,7 +174,13 @@ onMounted(async () => {
     if (!session.user) {
       oidc.value = await api('/auth/oidc/config').catch(() => oidc.value)
       // le navigateur part chez le fournisseur : on garde l'écran de chargement
-      if (oidc.value.enabled && !returning && (await trySilentOidc())) return
+      if (
+        oidc.value.enabled &&
+        !returning &&
+        !isPublic.value &&
+        (await trySilentOidc())
+      )
+        return
     }
   } catch (e) {
     error.value = e.message
@@ -220,6 +237,7 @@ onMounted(async () => {
   <main id="content">
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="busy" role="status">Chargement de la session…</p>
+    <NuxtPage v-else-if="isPublic" :key="route.path" />
     <section v-else-if="!session.user" class="login card">
       <p class="eyebrow">Bienvenue dans la malle pédagogique</p>
       <h1>Content de vous revoir.</h1>
@@ -234,9 +252,18 @@ onMounted(async () => {
         @click="connectOidc()"
       />
       <p v-if="oidc.enabled && !oidc.only" class="muted">ou</p>
-      <form v-if="!oidc.only" @submit.prevent="connect">
+      <button
+        v-if="oidc.only && !externalForm"
+        type="button"
+        class="linkbtn"
+        @click="externalForm = true"
+      >
+        Se connecter avec un compte extérieur
+      </button>
+      <form v-if="!oidc.only || externalForm" @submit.prevent="connect">
         <label
-          >Identifiant<input
+          >{{ oidc.only ? 'Adresse mail' : 'Identifiant ou adresse mail'
+          }}<input
             v-model="login"
             autocomplete="username"
             required /></label
@@ -248,7 +275,19 @@ onMounted(async () => {
             required /></label
         ><PButton type="submit" label="Se connecter" :disabled="busy" />
       </form>
+      <p>
+        <NuxtLink to="/mot-de-passe-oublie">Mot de passe oublié ?</NuxtLink>
+      </p>
+      <p class="muted access-request">
+        Pour demander un accès, contactez Éléonore Solier :
+        <a href="mailto:eleonore.solier@cevennes-parcnational.fr"
+          >eleonore.solier@cevennes-parcnational.fr</a
+        >
+      </p>
     </section>
+    <p v-else-if="forbidden" role="alert" class="error">
+      Votre compte permet uniquement de consulter et de télécharger.
+    </p>
     <NuxtPage v-else :key="route.path" />
   </main>
   <ConfirmDeleteDialog />
