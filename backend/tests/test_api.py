@@ -19,7 +19,7 @@ from sqlalchemy import create_engine, event, select, func, text
 from sqlalchemy.orm import Session, sessionmaker
 from werkzeug.security import generate_password_hash
 
-from animmalle import create_app
+from animmalle import create_app, search
 from animmalle.config import CONFIG_PATH, load_database_url, load_settings
 from animmalle.models import APPLICATION_TABLES, Base, TaxonMedia, Thesaurus, Sequence, Animation
 
@@ -99,6 +99,7 @@ class ApiTests(unittest.TestCase):
             @event.listens_for(engine, 'connect')
             def foreign_keys(connection, _):
                 connection.execute('PRAGMA foreign_keys=ON')
+            search.install(engine)  # `fold`, utilisée par les colonnes générées `recherche`.
             Base.metadata.create_all(engine)  # Uniquement base jetable de test.
             self.bind = engine
         self.app = create_app(self.config_path, engine=self.bind)

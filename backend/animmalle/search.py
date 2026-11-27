@@ -1,10 +1,12 @@
 """Recherche générale : découpage en mots (ET) et extraits entourant les termes trouvés."""
+from functools import reduce
 import html
+import operator
 import re
 import unicodedata
 
 from marshmallow import ValidationError
-from sqlalchemy import String, event
+from sqlalchemy import String, Text, column, event, func, literal_column
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.sql.expression import FunctionElement
 
@@ -40,6 +42,27 @@ class folded(FunctionElement):
     name = 'folded'
 
 
+def searchable(*names):
+    """Texte de recherche d'une table : colonnes `names` séparées par une espace, puis repliées.
+
+    Sert d'expression aux colonnes générées `recherche` (calculées à l'écriture, indexées en trigrammes sur
+    PostgreSQL) : la recherche compare le motif replié à ce texte sans recalculer `translate` à chaque requête.
+    Un mot recherché ne contenant pas d'espace, il n'est jamais trouvé à cheval sur deux champs.
+    Modifier ces colonnes ou `fold` exige une migration (le test du schéma compare au SQL figé).
+    """
+    parts = []
+    for name in names:
+        if parts:
+            parts.append(literal_column("' '", Text))
+        parts.append(func.coalesce(column(name, Text), literal_column("''", Text)))
+    return folded(reduce(operator.add, parts))
+
+
+def contains(column_, pattern):
+    """`column_` (texte déjà replié, comme une colonne `recherche`) contient le motif de `like_pattern`."""
+    return column_.like(pattern, escape='\\')
+
+
 @compiles(folded)
 def _folded_default(element, compiler, **kw):
     column = compiler.process(element.clauses, **kw)
@@ -51,14 +74,17 @@ def _folded_sqlite(element, compiler, **kw):
     return f'fold({compiler.process(element.clauses, **kw)})'
 
 
-def install(engine):
-    """SQLite (développement, tests) : déclare `fold`, absente du moteur ; sans effet sur PostgreSQL."""
-    if engine.dialect.name != 'sqlite':
-        return
+def _register_fold(connection, _record, _proxy):
+    connection.create_function('fold', 1, lambda value: None if value is None else fold(value), deterministic=True)
 
-    @event.listens_for(engine, 'checkout')
-    def register(connection, _record, _proxy):
-        connection.create_function('fold', 1, lambda value: None if value is None else fold(value), deterministic=True)
+
+def install(engine):
+    """SQLite (développement, tests) : déclare `fold`, absente du moteur ; sans effet sur PostgreSQL.
+
+    À appeler avant de créer les tables : leurs colonnes `recherche` utilisent `fold`.
+    """
+    if engine.dialect.name == 'sqlite' and not event.contains(engine, 'checkout', _register_fold):
+        event.listen(engine, 'checkout', _register_fold)
 
 
 def split_terms(values):

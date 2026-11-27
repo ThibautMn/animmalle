@@ -350,3 +350,32 @@ Validation : 24 tests backend réussis via
 dont aperçu PDF natif, conversion simulée et erreurs de conversion/disponibilité.
 Une conversion réelle ODT vers PDF avec LibreOffice a également réussi sur un
 document temporaire, hors du bac à sable qui empêchait son démarrage.
+
+## Performance de la recherche — 27 novembre 2026
+
+Constat (base locale : 108 animations, 578 séquences, 444 médias) : `/api/search` prenait 0,3 à 1,4 s.
+Les index trigrammes 0002, 0006 et 0009 portaient sur les colonnes brutes, alors que la recherche filtre
+sur `lower(translate(…))` : inutilisables, avec `translate` recalculé sur chaque ligne (≈ 0,3 ms par
+séquence). Les compteurs des onglets chargeaient et sérialisaient tous les outils et médias, avec une
+requête par média pour ses thématiques (jusqu’à 438 requêtes SQL par recherche).
+
+Changements :
+- migration `0013_index_recherche_replie` : colonnes générées stockées `recherche` (animation, séquence,
+  outil facilitateur, média) et `animation.recherche_liste` (titre, description, objectifs : recherche des
+  listes), contenant le texte replié des champs séparés par une espace, chacune avec un index GIN
+  trigramme ; suppression des 9 index sur colonnes brutes. Les requêtes comparent le motif à ces colonnes
+  (`search.contains`) au lieu de replier chaque champ. Les libellés du thésaurus et l’extension des
+  fichiers restent repliés à la volée (textes courts).
+- l’expression est définie une fois (`search.searchable`) ; le test du schéma vérifie que le SQL figé de
+  la migration reste identique à celui des modèles. Modifier les champs recherchés ou `fold` exige une
+  nouvelle migration.
+- compteurs de `/search` en `SELECT count(*)` ; thématiques des médias préchargées (`selectinload`) ;
+  seule la page demandée est sérialisée (`paginate(items, dump)`) pour `/media`, `/outils` et `/search`.
+- SQLite (tests) : `search.install(engine)` doit précéder `create_all`, les colonnes générées utilisant `fold`.
+
+Validation : 47 tests backend et 25 tests d’installation réussis (le test
+`test_frozen_migration_matches_models`, en échec avant ce changement, passe). Mesure sur la base locale
+avec la migration appliquée dans une transaction annulée : 30 à 86 ms par recherche (6 à 12 requêtes),
+contre 310 à 1 420 ms avant, totaux identiques. Migration : environ 0,5 s.
+Migration appliquée sur la base locale le 27 novembre 2026 (`alembic upgrade head`, colonnes remplies et
+index présents, recherches mesurées entre 31 et 95 ms). Reste à faire : l’appliquer en production.

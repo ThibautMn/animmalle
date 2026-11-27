@@ -1,7 +1,14 @@
 """Schéma métier historique adapté à PostgreSQL, sans connexion implicite."""
 
-from sqlalchemy import Date, Index, DateTime, ForeignKey, Integer, MetaData, String, Text, UniqueConstraint, text
+from sqlalchemy import Computed, Date, Index, DateTime, ForeignKey, Integer, MetaData, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, mapped_column, relationship
+
+from .search import searchable
+
+
+def search_column(*names):
+    """Colonne générée (stockée) du texte replié des colonnes `names`, pour la recherche ; jamais chargée d'office."""
+    return mapped_column(Text, Computed(searchable(*names), persisted=True), deferred=True)
 
 
 class Base(DeclarativeBase):
@@ -28,9 +35,8 @@ class Thesaurus(Base):
 class Animation(Base):
     __tablename__ = 'animation'
     __table_args__ = (
-        Index('ix_animation_titre_trgm', 'titre', postgresql_using='gin', postgresql_ops={'titre': 'gin_trgm_ops'}),
-        Index('ix_animation_description_trgm', 'description', postgresql_using='gin', postgresql_ops={'description': 'gin_trgm_ops'}),
-        Index('ix_animation_objectifs_trgm', 'objectifs', postgresql_using='gin', postgresql_ops={'objectifs': 'gin_trgm_ops'}),
+        Index('ix_animation_recherche_trgm', 'recherche', postgresql_using='gin', postgresql_ops={'recherche': 'gin_trgm_ops'}),
+        Index('ix_animation_recherche_liste_trgm', 'recherche_liste', postgresql_using='gin', postgresql_ops={'recherche_liste': 'gin_trgm_ops'}),
     )
 
     id = mapped_column(String(40), primary_key=True)
@@ -49,10 +55,15 @@ class Animation(Base):
     sequences = relationship('Sequence', secondary='rel_anim_sequence', viewonly=True, order_by='RelAnimSequence.id')
     tags = relationship('Thesaurus', secondary='rel_anim_tag', viewonly=True)
     commentaires = relationship('Commentaire', back_populates='fk_id_anim', passive_deletes='all')
+    # Textes repliés de la recherche générale (tout le contenu) et de la liste (titre, description, objectifs).
+    recherche = search_column('titre', 'description', 'objectifs', 'pre_anim', 'post_anim', 'lieu',
+                              'public_specifique', 'auteurs')
+    recherche_liste = search_column('titre', 'description', 'objectifs')
 
 
 class Sequence(Base):
     __tablename__ = 'sequence'
+    __table_args__ = (Index('ix_sequence_recherche_trgm', 'recherche', postgresql_using='gin', postgresql_ops={'recherche': 'gin_trgm_ops'}),)
 
     id = mapped_column(Integer, primary_key=True)
     titre = mapped_column(String(100), nullable=False)
@@ -68,15 +79,13 @@ class Sequence(Base):
     fk_type_seq = relationship('Thesaurus', foreign_keys=[fk_type_seq_id])
     materiel = relationship('Media', secondary='rel_media_sequence', viewonly=True)
     outils = relationship('OutilFacilitateur', secondary='rel_outil_sequence', viewonly=True, order_by='RelOutilSequence.id')
+    recherche = search_column('titre', 'objectifs', 'description', 'materiel_div')
 
 
 class Media(Base):
     """Média de la médiathèque (image, vidéo, document…), issu des lignes `ref.type_mat` de `mat_peda`."""
     __tablename__ = 'media'
-    __table_args__ = (
-        Index('ix_media_nom_trgm', 'nom', postgresql_using='gin', postgresql_ops={'nom': 'gin_trgm_ops'}),
-        Index('ix_media_description_trgm', 'description', postgresql_using='gin', postgresql_ops={'description': 'gin_trgm_ops'}),
-    )
+    __table_args__ = (Index('ix_media_recherche_trgm', 'recherche', postgresql_using='gin', postgresql_ops={'recherche': 'gin_trgm_ops'}),)
 
     id = mapped_column(Integer, primary_key=True)
     fk_type_mat_id = mapped_column(Integer, ForeignKey('thesaurus.id'), index=True, nullable=False)
@@ -87,17 +96,14 @@ class Media(Base):
     fk_type_mat = relationship('Thesaurus', foreign_keys=[fk_type_mat_id])
     sequence = relationship('Sequence', secondary='rel_media_sequence', viewonly=True)
     thematiques = relationship('Thesaurus', secondary='rel_media_thematique', viewonly=True)
+    recherche = search_column('nom', 'description')
 
 
 class OutilFacilitateur(Base):
     """Outil facilitateur, issu des lignes `ref.type_outil` de `mat_peda`."""
     __tablename__ = 'outil_facilitateur'
-    __table_args__ = (
-        Index('ix_outil_facilitateur_nom_trgm', 'nom', postgresql_using='gin', postgresql_ops={'nom': 'gin_trgm_ops'}),
-        Index('ix_outil_facilitateur_description_trgm', 'description', postgresql_using='gin', postgresql_ops={'description': 'gin_trgm_ops'}),
-        Index('ix_outil_facilitateur_variante_trgm', 'variante', postgresql_using='gin', postgresql_ops={'variante': 'gin_trgm_ops'}),
-        Index('ix_outil_facilitateur_materiel_trgm', 'materiel', postgresql_using='gin', postgresql_ops={'materiel': 'gin_trgm_ops'}),
-    )
+    __table_args__ = (Index('ix_outil_facilitateur_recherche_trgm', 'recherche', postgresql_using='gin',
+                            postgresql_ops={'recherche': 'gin_trgm_ops'}),)
 
     id = mapped_column(Integer, primary_key=True)
     fk_type_outil_id = mapped_column(Integer, ForeignKey('thesaurus.id'), index=True, nullable=False)
@@ -113,6 +119,7 @@ class OutilFacilitateur(Base):
     fk_type_outil = relationship('Thesaurus', foreign_keys=[fk_type_outil_id])
     difficulte = relationship('Thesaurus', foreign_keys=[difficulte_id])
     fk_type_mat_outil = relationship('Thesaurus', foreign_keys=[fk_type_mat_outil_id])
+    recherche = search_column('nom', 'description', 'variante', 'materiel')
 
 
 class Commentaire(Base):

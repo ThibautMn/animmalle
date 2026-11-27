@@ -89,10 +89,17 @@ def id_args(name):
     return set(result)
 
 
-def paginate(items):
+def paginate(items, dump=None):
+    """Page demandée de `items` ; `dump` ne sérialise que les éléments de cette page."""
     page = integer_arg('page', 1)
     size = integer_arg('page_size', 50, maximum=200)
-    return {'items': items[(page - 1) * size:page * size], 'total': len(items), 'page': page, 'page_size': size}
+    chunk = items[(page - 1) * size:page * size]
+    return {'items': [dump(item) for item in chunk] if dump else chunk, 'total': len(items), 'page': page,
+            'page_size': size}
+
+
+def count_rows(query):
+    return g.db.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
 
 
 @api.get('/health')
@@ -238,25 +245,16 @@ def animation_content_matches(pattern):
     """Le motif figure dans les informations générales, une séquence, un outil ou un média de l'animation."""
     in_sequence = (select(RelAnimSequence.id)
                    .join(Sequence, Sequence.id == RelAnimSequence.fk_sequence_id)
-                   .where(RelAnimSequence.fk_anim_id == Animation.id,
-                          or_(like(Sequence.titre, pattern), like(Sequence.objectifs, pattern),
-                              like(Sequence.description, pattern), like(Sequence.materiel_div, pattern))))
+                   .where(RelAnimSequence.fk_anim_id == Animation.id, finder.contains(Sequence.recherche, pattern)))
     in_outil = (select(RelOutilSequence.id)
                 .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == RelOutilSequence.fk_sequence_id)
                 .join(OutilFacilitateur, OutilFacilitateur.id == RelOutilSequence.fk_outil_id)
-                .where(RelAnimSequence.fk_anim_id == Animation.id,
-                       or_(like(OutilFacilitateur.nom, pattern), like(OutilFacilitateur.description, pattern),
-                           like(OutilFacilitateur.variante, pattern), like(OutilFacilitateur.materiel, pattern))))
+                .where(RelAnimSequence.fk_anim_id == Animation.id, finder.contains(OutilFacilitateur.recherche, pattern)))
     in_media = (select(RelMediaSequence.id)
                 .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == RelMediaSequence.fk_sequence_id)
                 .join(Media, Media.id == RelMediaSequence.fk_media_id)
-                .where(RelAnimSequence.fk_anim_id == Animation.id,
-                       or_(like(Media.nom, pattern), like(Media.description, pattern))))
-    return or_(like(Animation.titre, pattern), like(Animation.description, pattern),
-               like(Animation.objectifs, pattern), like(Animation.pre_anim, pattern),
-               like(Animation.post_anim, pattern), like(Animation.lieu, pattern),
-               like(Animation.public_specifique, pattern), like(Animation.auteurs, pattern),
-               in_sequence.exists(), in_outil.exists(), in_media.exists())
+                .where(RelAnimSequence.fk_anim_id == Animation.id, finder.contains(Media.recherche, pattern)))
+    return or_(finder.contains(Animation.recherche, pattern), in_sequence.exists(), in_outil.exists(), in_media.exists())
 
 
 def animation_query(deep=False, filtered=True):
@@ -291,8 +289,7 @@ def animation_query(deep=False, filtered=True):
         if deep:
             query = query.where(animation_content_matches(pattern))
         else:
-            query = query.where(or_(like(Animation.titre, pattern), like(Animation.description, pattern),
-                                    like(Animation.objectifs, pattern)))
+            query = query.where(finder.contains(Animation.recherche_liste, pattern))
     # Durée cumulée des séquences comprise entre duree_min et duree_max (bornes incluses, en minutes).
     if filtered and ('duree_min' in request.args or 'duree_max' in request.args):
         total = (select(func.coalesce(func.sum(Sequence.duree_minutes), 0))
@@ -406,8 +403,7 @@ def sequences_list():
             query = query.where(column.in_(values))
     for pattern, _ in search_terms():
         query = query.where(or_(
-            like(Sequence.titre, pattern), like(Sequence.objectifs, pattern),
-            like(Sequence.description, pattern), like(Sequence.materiel_div, pattern),
+            finder.contains(Sequence.recherche, pattern),
             like(Animation.titre, pattern), like(type_alias.label, pattern),
             like(approach_alias.label, pattern), like(modality_alias.label, pattern)))
     # Les séquences au contenu identique (copies non modifiées) ne sont listées qu'une fois : la plus ancienne.
@@ -563,7 +559,8 @@ def upload_file(item):
     return item
 
 
-def filtered_media(filtered=True):
+def media_query(filtered=True):
+    """Requête des médias filtrés en SQL (types, recherche texte) et triés ; les thématiques sont filtrées ensuite."""
     type_alias = aliased(Thesaurus)
     query = select(Media).outerjoin(type_alias, type_alias.id == Media.fk_type_mat_id).order_by(Media.nom, Media.id)
     types = id_args('type') if filtered else []
@@ -577,36 +574,43 @@ def filtered_media(filtered=True):
         theme = (select(RelMediaThematique.id)
                  .join(theme_alias, theme_alias.id == RelMediaThematique.fk_thes_id)
                  .where(RelMediaThematique.fk_media_id == Media.id, like(theme_alias.label, pattern)))
-        query = query.where(or_(like(Media.nom, pattern), like(Media.description, pattern),
-                                like(Media.url, extension), like(type_alias.label, pattern), theme.exists()))
+        query = query.where(or_(finder.contains(Media.recherche, pattern), like(Media.url, extension),
+                                like(type_alias.label, pattern), theme.exists()))
+    return apply_sort(query, Media, Media.nom)
+
+
+def filtered_media(filtered=True):
+    """Médias de la liste filtrée, dans l'ordre : couples (média, pertinence des thématiques demandées)."""
     tags = set(id_args('tag')) if filtered else set()
     excluded_tags = id_args('non_tag') if filtered else set()
     result = []
-    query = apply_sort(query, Media, Media.nom)
-    for item in g.db.scalars(query):
+    for item in g.db.scalars(media_query(filtered).options(selectinload(Media.thematiques))):
         item_tags = {tag.id for tag in item.thematiques}
         if excluded_tags & item_tags:
             continue
         matched = len(tags & item_tags)
         if tags and not matched:
             continue
-        value = svc.media_dict(item)
-        value['pertinence'] = {'matched': matched, 'requested': len(tags)}
-        result.append(value)
+        result.append((item, {'matched': matched, 'requested': len(tags)}))
     if tags and sort_args() is None:
-        result.sort(key=lambda item: -item['pertinence']['matched'])
+        result.sort(key=lambda row: -row[1]['matched'])
     return result
+
+
+def media_value(row):
+    item, pertinence = row
+    return {**svc.media_dict(item), 'pertinence': pertinence}
 
 
 @api.get('/media')
 def media_list():
-    return paginate(filtered_media())
+    return paginate(filtered_media(), media_value)
 
 
 @api.get('/media/<int:key>/neighbors')
 def media_neighbors(key):
     """Médias voisins de `key` dans la liste filtrée (mêmes paramètres que /media)."""
-    rows = [item['id'] for item in filtered_media()]
+    rows = [item.id for item, _ in filtered_media()]
     if key not in rows:
         return {'found': False, 'previous': None, 'next': None, 'position': None, 'total': len(rows)}
     position = rows.index(key)
@@ -687,7 +691,7 @@ def export_media(key):
                      download_name=kit.safe_name(item.nom, 'media') + '.zip')
 
 
-def filtered_outils(filtered=True):
+def outil_query(filtered=True):
     type_alias, difficulty_alias, media_alias = (aliased(Thesaurus) for _ in range(3))
     query = (select(OutilFacilitateur)
              .outerjoin(type_alias, type_alias.id == OutilFacilitateur.fk_type_outil_id)
@@ -710,17 +714,19 @@ def filtered_outils(filtered=True):
                                 OutilFacilitateur.difficulte_id.not_in(excluded_difficulties)))
     for pattern, extension in search_terms():
         query = query.where(or_(
-            like(OutilFacilitateur.nom, pattern), like(OutilFacilitateur.description, pattern),
-            like(OutilFacilitateur.variante, pattern), like(OutilFacilitateur.materiel, pattern),
-            like(OutilFacilitateur.url, extension), like(type_alias.label, pattern),
-            like(difficulty_alias.label, pattern), like(media_alias.label, pattern)))
-    query = apply_sort(query, OutilFacilitateur, OutilFacilitateur.nom)
-    return [svc.outil_dict(item) for item in g.db.scalars(query)]
+            finder.contains(OutilFacilitateur.recherche, pattern), like(OutilFacilitateur.url, extension),
+            like(type_alias.label, pattern), like(difficulty_alias.label, pattern), like(media_alias.label, pattern)))
+    return apply_sort(query, OutilFacilitateur, OutilFacilitateur.nom)
+
+
+def filtered_outils(filtered=True):
+    """Outils facilitateurs de la liste filtrée, dans l'ordre (objets non sérialisés)."""
+    return list(g.db.scalars(outil_query(filtered)))
 
 
 @api.get('/outils')
 def outils_list():
-    return paginate(filtered_outils())
+    return paginate(filtered_outils(), svc.outil_dict)
 
 
 SEARCH_KINDS = ('animations', 'outils', 'media')
@@ -775,9 +781,12 @@ def search_animations(terms):
     return {'items': items, 'total': total, 'page': page, 'page_size': size}
 
 
-def search_listed(items, fields, terms, start=False):
-    """Pagine une liste déjà filtrée et y joint les extraits : `fields(item)` donne les (source, contenu)."""
-    result = paginate(items)
+def search_listed(items, dump, fields, terms, start=False):
+    """Pagine une liste déjà filtrée, sérialise la page (`dump`) et y joint les extraits.
+
+    `fields(item)` donne les (source, contenu) d'un élément sérialisé.
+    """
+    result = paginate(items, dump)
     for item in result['items']:
         if start:  # `debut` : premières lignes de la description, toujours affichées
             item['debut'] = finder.first_lines(item['description'])
@@ -799,24 +808,24 @@ def general_search():
     if not terms:
         return {'terms': [], 'kind': kind, 'items': [], 'total': 0, 'page': 1, 'page_size': 20,
                 'counts': dict.fromkeys(SEARCH_KINDS, 0)}
-    unfiltered, _ = animation_query(deep=True, filtered=False)
-    counts = {'animations': g.db.scalar(select(func.count()).select_from(unfiltered.order_by(None).subquery())),
-              'outils': len(filtered_outils(filtered=False)), 'media': len(filtered_media(filtered=False))}
+    # Compteurs en SQL : aucun élément n'est chargé ni sérialisé pour les onglets non affichés.
+    counts = {'animations': count_rows(animation_query(deep=True, filtered=False)[0]),
+              'outils': count_rows(outil_query(filtered=False)), 'media': count_rows(media_query(filtered=False))}
     if kind == 'animations':
         result = search_animations(terms)
     elif kind == 'outils':
-        result = search_listed(filtered_outils(), lambda item: [
+        result = search_listed(filtered_outils(), svc.outil_dict, lambda item: [
             ('Description', finder.after_start(item['description'], item['debut'])),
             ('Variante', item['variante']), ('Matériel', item['materiel'])], terms, start=True)
     else:
-        result = search_listed(filtered_media(), lambda item: [('Description', item['description'])], terms)
+        result = search_listed(filtered_media(), media_value, lambda item: [('Description', item['description'])], terms)
     return {**result, 'terms': terms, 'kind': kind, 'counts': counts}
 
 
 @api.get('/outils/<int:key>/neighbors')
 def outil_neighbors(key):
     """Outils voisins de `key` dans la liste filtrée (mêmes paramètres que /outils)."""
-    rows = [(item['id'], item['nom']) for item in filtered_outils()]
+    rows = [(item.id, item.nom) for item in filtered_outils()]
     position = next((index for index, row in enumerate(rows) if row[0] == key), None)
     if position is None:
         return {'found': False, 'previous': None, 'next': None, 'position': None, 'total': len(rows)}

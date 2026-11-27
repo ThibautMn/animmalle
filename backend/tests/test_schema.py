@@ -9,13 +9,15 @@ from unittest.mock import Mock, patch
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import MetaData, Table
+from sqlalchemy import MetaData, Table, create_engine, select
+from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateTable, conv
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import configure_mappers
 
 from animmalle.config import CONFIG_PATH, load_database_url
-from animmalle.models import APPLICATION_TABLES, Animation, Base, Commentaire, Media, OutilFacilitateur
+from animmalle import search
+from animmalle.models import APPLICATION_TABLES, Animation, Base, Commentaire, Media, OutilFacilitateur, Thesaurus
 
 BACKEND = Path(__file__).resolve().parents[1]
 
@@ -48,6 +50,7 @@ class SchemaTests(unittest.TestCase):
         self.apply_duration_migration(metadata, indexes)
         self.apply_position_migration(metadata)
         self.apply_media_migration(metadata, indexes)
+        self.apply_search_migration(metadata, indexes)
         dialect = postgresql.dialect()
         self.assertEqual(set(metadata.tables), set(Base.metadata.tables) - APPLICATION_TABLES)
         for name, table in Base.metadata.tables.items():
@@ -111,6 +114,30 @@ class SchemaTests(unittest.TestCase):
                 patch.object(migration.op, 'drop_table', side_effect=drop_table), \
                 patch.object(migration.op, 'execute'):
             migration.upgrade()
+
+    def apply_search_migration(self, metadata, indexes):
+        """Rejoue la migration 0013 (colonnes générées `recherche`) : leur SQL doit être celui des modèles."""
+        spec = importlib.util.spec_from_file_location(
+            'recherche', BACKEND / 'migrations/versions/0013_index_recherche_replie.py')
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        with patch.object(migration.op, 'add_column', side_effect=lambda t, column: metadata.tables[t].append_column(column)), \
+                patch.object(migration.op, 'create_index', side_effect=lambda *a, **k: indexes.append(a)), \
+                patch.object(migration.op, 'execute'):
+            migration.upgrade()
+        self.assertEqual((migration.ACCENTED, migration.PLAIN), (search._ACCENTED, search._PLAIN))
+
+    def test_search_columns_fold_like_python(self):
+        """Sur SQLite (fonction `fold` Python), la colonne générée contient le texte replié des champs."""
+        engine = create_engine('sqlite://')
+        search.install(engine)
+        Base.metadata.create_all(engine)
+        with Session(engine) as db:
+            db.add(Thesaurus(id=1, label='Type', reference='ref.type_mat', code=''))
+            db.add(Media(id=1, fk_type_mat_id=1, nom='Élan', description='Œuf de CHOUETTE', url=''))
+            db.commit()
+            self.assertEqual(db.scalar(select(Media.recherche)), 'elan œuf de chouette')
+        engine.dispose()
 
     def test_offline_upgrade_and_downgrade_without_configuration(self):
         output = io.StringIO()
