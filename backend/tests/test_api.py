@@ -283,7 +283,7 @@ class ApiTests(unittest.TestCase):
                                      {'token': token, 'password': 'mot-de-passe-solide'}).status_code, 400)
         self.mutate('post', '/api/auth/logout')
         self.token = self.client.get('/api/auth/session').json['csrf_token']
-        with patch('animmalle.accounts.Thread') as thread:
+        with patch('animmalle.notifications.Thread') as thread:
             known = self.mutate('post', '/api/auth/password/forgot', {'email': 'EXT@exemple.org'})
             again = self.mutate('post', '/api/auth/password/forgot', {'email': 'ext@exemple.org'})
             unknown = self.mutate('post', '/api/auth/password/forgot', {'email': 'inconnu@exemple.org'})
@@ -1065,6 +1065,60 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/media/999').status_code, 404)
         self.assertEqual(self.client.get('/api/health').json['status'], 'ok')
         self.assertEqual(self.client.get('/installation/config_principal.yaml').status_code, 404)
+
+    def test_pending_animation_notifies_administrators(self):
+        self.login('bob')
+        # Un administrateur désigné ici et un administrateur de l'annuaire (connecté à la création du premier).
+        self.external_account(email='chef@exemple.org', role='administrateur', nom='Chef')
+        with self.db() as db:
+            for name in ('admin', 'bob'):  # bob, animateur, ne doit rien recevoir
+                db.get(Utilisateur, self.account_id(name)).email = f'{name}@test.org'
+            db.commit()
+        self.login('alice')
+        data = {**self.animation_data(), 'titre': 'Les <loups>', 'description': '<p>Première</p><p>Seconde &amp; fin</p>'}
+        with patch('animmalle.notifications.send_later') as send:
+            key = self.mutate('post', '/api/animations', data).json['id']
+            send.assert_not_called()  # Brouillon
+            pending = {**data, 'statut': 2}
+            self.assertEqual(self.mutate('put', f'/api/animations/{key}', pending).status_code, 200)
+            send.assert_called_once()
+            recipients, subject, body, html = send.call_args.args
+            self.assertEqual(recipients, ['admin@test.org', 'chef@exemple.org'])
+            self.assertIn('en attente de validation', subject)
+            self.assertIn('EN ATTENTE DE VALIDATION', body)
+            self.assertIn('Première\nSeconde & fin', body)
+            self.assertIn('Les &lt;loups&gt;', html)
+            self.assertIn('Seconde &amp; fin', html)
+            self.assertIn(f'href="http://front.test/animations/{key}"', html)
+            self.assertIn('>Consulter la fiche</a>', html)
+            self.mutate('put', f'/api/animations/{key}', pending)
+            send.assert_called_once()  # déjà « À valider »
+            send.reset_mock()
+            self.assertEqual(self.mutate('post', '/api/animations', pending).status_code, 201)
+            send.assert_called_once()  # créée directement « À valider »
+            send.reset_mock()
+            self.login('admin')
+            self.mutate('post', '/api/animations', {**data, 'statut': 1})
+            send.assert_not_called()
+
+    def test_pending_animation_mail_content_and_failure(self):
+        with self.db() as db:
+            account = db.get(Utilisateur, self.account_id('alice'))
+            account.email, account.role = 'alice@test.org', 'administrateur'
+            db.commit()
+        self.app.extensions['settings']['mail'] = {
+            'enabled': True, 'host': 'smtp.test', 'port': 587, 'starttls': True, 'sender': 'app@test.org'}
+        with patch('animmalle.notifications.Thread') as thread, patch('animmalle.notifications.smtplib.SMTP') as smtp:
+            response = self.mutate('post', '/api/animations', {**self.animation_data(), 'statut': 2})
+            self.assertEqual(response.status_code, 201)
+            smtp.assert_not_called()  # hors requête
+            thread.call_args.kwargs['target']()
+            message = smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
+            self.assertEqual(message['To'], 'alice@test.org')
+            self.assertIn('Consulter la fiche', message.get_body(('html',)).get_content())
+            self.assertIn('Consulter la fiche', message.get_body(('plain',)).get_content())
+            smtp.side_effect = OSError
+            thread.call_args.kwargs['target']()  # panne SMTP journalisée, sans erreur
 
     def test_notification_and_proxy(self):
         self.login('admin')

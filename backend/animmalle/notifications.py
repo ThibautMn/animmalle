@@ -1,12 +1,16 @@
 """Envoi SMTP facultatif ; aucun secret ni contenu de message dans les erreurs."""
 from email.message import EmailMessage
+from html import escape
 import smtplib
 import ssl
+from threading import Thread
 
 from flask import current_app
 
+from . import search
 
-def send(recipients, subject, body):
+
+def send(recipients, subject, body, html=None):
     """Renvoie 'sent', 'failed', ou 'disabled' si le mail est désactivé ou sans destinataire."""
     settings = current_app.extensions['settings'].get('mail', {})
     if not settings.get('enabled', False) or not recipients:
@@ -16,6 +20,8 @@ def send(recipients, subject, body):
     message['From'] = settings['sender']
     message['To'] = ', '.join(recipients)
     message.set_content(body)
+    if html:
+        message.add_alternative(html, subtype='html')
     try:
         with smtplib.SMTP(settings['host'], settings['port'], timeout=5) as client:
             if settings['starttls']:
@@ -27,6 +33,49 @@ def send(recipients, subject, body):
     except (OSError, smtplib.SMTPException):
         current_app.logger.warning('Message électronique non envoyé.')
         return 'failed'
+
+
+def send_later(recipients, subject, body, html=None):
+    """Envoi hors requête : la réponse n'attend pas le serveur SMTP. Renvoie 'queued'."""
+    app = current_app._get_current_object()
+
+    def deliver():
+        with app.app_context():
+            send(recipients, subject, body, html)
+    Thread(target=deliver, daemon=True).start()
+    return 'queued'
+
+
+def animation_pending(recipients, key, title, description):
+    """Signale aux administrateurs une animation en attente de validation."""
+    frontend = current_app.extensions['settings']['public']['frontend_url'].rstrip('/')
+    link = f'{frontend}/animations/{key}'
+    title = ' '.join(title.split())
+    # Texte brut : la mise en forme de l'éditeur riche n'est pas reprise dans le message.
+    description = search.first_lines(description, lines=200, limit=5000) or 'Aucune description.'
+    body = ('Bonjour,\n\n'
+            'Une animation est EN ATTENTE DE VALIDATION dans Anim’Malle.\n\n'
+            f'Titre : {title}\n\n'
+            f'Description :\n{description}\n\n'
+            f'Consulter la fiche : {link}\n')
+    paragraphs = escape(description).replace('\n', '<br>')
+    # Styles en ligne : beaucoup de messageries ignorent les feuilles de style.
+    html = f"""<!doctype html>
+<html lang="fr">
+<body style="font-family: Arial, sans-serif; color: #222; line-height: 1.5;">
+<p>Bonjour,</p>
+<p>Une animation a été proposée dans Anim’Malle.</p>
+<p style="padding: 10px 14px; background: #fff3cd; border-left: 4px solid #e0a800; font-weight: bold;">
+En attente de validation</p>
+<h2 style="margin-bottom: 4px;">{escape(title)}</h2>
+<p>{paragraphs}</p>
+<p style="margin-top: 24px;">
+<a href="{escape(link)}" style="display: inline-block; padding: 12px 22px; background: #2f6b3a; color: #fff; text-decoration: none; border-radius: 6px; font-weight: bold;">Consulter la fiche</a>
+</p>
+</body>
+</html>
+"""
+    return send_later(recipients, f'[Animmalle] Animation en attente de validation : {title}', body, html)
 
 
 def page_changed(name):

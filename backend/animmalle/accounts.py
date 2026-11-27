@@ -3,11 +3,10 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import re
 import secrets
-from threading import Thread
 
 from flask import abort, current_app, g
 from marshmallow import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import notifications, search
@@ -33,6 +32,14 @@ def normalize_email(value):
     """Adresse en minuscules, ou None si elle n'est pas valide."""
     value = value.strip().lower() if isinstance(value, str) else ''
     return value if len(value) <= 254 and RE_EMAIL.match(value) else None
+
+
+def admin_emails():
+    """Adresses de tous les comptes administrateurs (désignés ici ou par l'annuaire)."""
+    return list(g.db.scalars(select(Utilisateur.email)
+                             .where(or_(Utilisateur.admin_annuaire, Utilisateur.role == ADMIN),
+                                    Utilisateur.email.is_not(None))
+                             .order_by(Utilisateur.email)))
 
 
 def by_email(email):
@@ -157,17 +164,9 @@ def send_password_link(account, invitation=False, background=False):
             f'Pour choisir votre mot de passe, suivez ce lien, valable {hours} heures et utilisable une seule fois :\n\n'
             f'{link}\n\n'
             'Passé ce délai, utilisez « Mot de passe oublié » sur la page de connexion.\n')
-    if not background:
-        return notifications.send([account.email], subject, body)
-    app = current_app._get_current_object()
-    recipient = account.email
-
-    def deliver():
-        with app.app_context():
-            notifications.send([recipient], subject, body)
-    # Envoi hors requête : la durée de la réponse ne révèle pas l'existence du compte.
-    Thread(target=deliver, daemon=True).start()
-    return 'queued'
+    deliver = notifications.send_later if background else notifications.send
+    # En arrière-plan, la durée de la réponse ne révèle pas l'existence du compte.
+    return deliver([account.email], subject, body)
 
 
 def token_hash(token):

@@ -143,7 +143,8 @@ paths:
 taxhub:
   # Adresse de base de l'API TaxHub, sans barre finale.
   api_url: https://appli.cevennes-parcnational.net/geonature/api/taxhub/api
-# Envois SMTP : mots de passe des comptes extérieurs (indispensable pour eux) et notifications de pages.
+# Envois SMTP : mots de passe des comptes extérieurs (indispensable pour eux), animations à valider
+# (envoyées à tous les comptes administrateurs) et notifications de pages.
 mail:
   # true active l’envoi ; false le désactive sans supprimer les paramètres SMTP.
   enabled: false

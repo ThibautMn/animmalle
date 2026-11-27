@@ -68,8 +68,13 @@ PostgreSQL restauré. Le YAML reste privé avec des permissions 600.
 - `proxy` : nombres exacts de relais de confiance par en-tête, zéro par défaut.
   Gunicorn doit être isolé derrière Nginx avant d’augmenter ces valeurs.
 - `gunicorn` : bind, workers et timeout ; lecture directe du YAML.
-- `mail` : liens de mot de passe des comptes extérieurs et notification des éditions
-  de pages (destinataires explicites), désactivé par défaut. Une panne SMTP ne fait pas perdre l’édition et la
+- `mail` : liens de mot de passe des comptes extérieurs, animations à valider et
+  notification des éditions de pages (destinataires explicites), désactivé par défaut.
+  Lorsqu’une animation est créée « À valider » ou passe de « Brouillon » à « À valider »,
+  tous les comptes administrateurs ayant une adresse connue reçoivent son titre, sa
+  description (en texte, 5000 caractères au plus) et un bouton « Consulter la fiche »
+  vers `public.frontend_url`. L’envoi a lieu après l’enregistrement, hors requête ; un
+  échec est seulement journalisé. Une panne SMTP ne fait pas perdre l’édition et la
   réponse indique `notification: failed`.
 
 Pour des domaines de sites différents, configurer `cookie_samesite: 'None'` et

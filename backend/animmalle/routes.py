@@ -21,6 +21,7 @@ from . import oidc
 from . import services as svc
 from . import files
 from . import banners
+from . import notifications
 from . import kit
 from . import taxhub
 from . import search as finder
@@ -469,19 +470,31 @@ def animation(key):
     return result
 
 
+def notify_pending(item):
+    """Après enregistrement : prévient les administrateurs si l'animation est « À valider »."""
+    if item.statut == 2:
+        notifications.animation_pending(acc.admin_emails(), item.id, item.titre, item.description)
+
+
 @api.post('/animations')
 def create_animation():
     item = svc.save_animation(payload(AnimationSchema()))
     result = svc.animation_dict(item)
     g.db.commit()
+    notify_pending(item)
     return result, 201
 
 
 @api.put('/animations/<key>')
 def update_animation(key):
-    item = svc.save_animation(payload(AnimationSchema()), svc.get(Animation, key))
+    item = svc.get(Animation, key)
+    previous = item.statut
+    item = svc.save_animation(payload(AnimationSchema()), item)
     result = svc.animation_dict(item)
     g.db.commit()
+    # Seul le passage de « Brouillon » à « À valider » est signalé, pas les modifications suivantes.
+    if previous == 3:
+        notify_pending(item)
     return result
 
 
