@@ -19,17 +19,21 @@ def rich_attribute(tag, attribute, value):
     return value
 
 
+def clean_rich(value):
+    """HTML réduit aux éléments et attributs que produit l'éditeur WYSIWYG."""
+    return nh3.clean(value, tags=RICH_TAGS, attributes={'a': {'href'}, 'i': {'class'}, 'table': {'style'}, 'col': {'style'},
+                                 'th': {'colspan', 'rowspan', 'data-colwidth'},
+                                 'td': {'colspan', 'rowspan', 'data-colwidth'}, 'span': {'style'}, 'p': {'style'},
+                                 'h1': {'style'}, 'h2': {'style'}, 'h3': {'style'}},
+                     filter_style_properties={'color', 'text-align', 'font-size', 'width', 'min-width'}, attribute_filter=rich_attribute,
+                     url_schemes={'http', 'https', 'mailto'}, link_rel='noopener noreferrer')
+
+
 class RichText(fields.String):
     """Texte issu de l'éditeur WYSIWYG : HTML nettoyé ; le texte brut reste inchangé."""
 
     def _deserialize(self, value, attr, data, **kwargs):
-        value = super()._deserialize(value, attr, data, **kwargs)
-        return nh3.clean(value, tags=RICH_TAGS, attributes={'a': {'href'}, 'i': {'class'}, 'table': {'style'}, 'col': {'style'},
-                                     'th': {'colspan', 'rowspan', 'data-colwidth'},
-                                     'td': {'colspan', 'rowspan', 'data-colwidth'}, 'span': {'style'}, 'p': {'style'},
-                                     'h1': {'style'}, 'h2': {'style'}, 'h3': {'style'}},
-                         filter_style_properties={'color', 'text-align', 'font-size', 'width', 'min-width'}, attribute_filter=rich_attribute,
-                         url_schemes={'http', 'https', 'mailto'}, link_rel='noopener noreferrer')
+        return clean_rich(super()._deserialize(value, attr, data, **kwargs))
 
 
 def text_field(limit=100000, **kwargs):

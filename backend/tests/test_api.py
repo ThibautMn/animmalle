@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -21,7 +22,7 @@ from sqlalchemy import create_engine, event, select, func, text
 from sqlalchemy.orm import Session, sessionmaker
 from werkzeug.security import generate_password_hash
 
-from animmalle import create_app, search
+from animmalle import create_app, richmail, search
 from animmalle.config import CONFIG_PATH, load_database_url, load_settings
 from animmalle.models import APPLICATION_TABLES, Base, TaxonMedia, Thesaurus, Sequence, Animation, Utilisateur
 
@@ -1088,7 +1089,29 @@ class ApiTests(unittest.TestCase):
             self.assertIn('EN ATTENTE DE VALIDATION', body)
             self.assertIn('Première\nSeconde & fin', body)
             self.assertIn('Les &lt;loups&gt;', html)
+            self.assertIn('Créateur : alice', body)
+            self.assertIn('Créateur : <strong>alice</strong>', html)
             self.assertIn('Seconde &amp; fin', html)
+            rich = ('<p style="text-align: center"><strong>Gras</strong> <em>italique</em> <i class="pi pi-star"></i></p>'
+                    '<blockquote><p>Cité</p></blockquote><table><tbody><tr><th><p>Titre</p></th></tr>'
+                    '<tr><td colspan="2"><p>Case</p></td></tr></tbody></table><ul><li><p>Puce</p></li></ul>')
+            formatted = richmail.render(rich + '<script>alert(1)</script>')
+            for expected in ('<strong>Gras</strong>', '<em>italique</em>', 'margin: 0 0 0.5em; text-align:center',
+                             '<blockquote style="', '“', '”', '<table style="border-collapse: collapse',
+                             '<th style="border: 1px solid', '<td colspan="2" style="border', '<p style="margin: 0">Case',
+                             '<ul style="', 'Puce'):
+                self.assertIn(expected, formatted)
+            self.assertNotIn('<script', formatted)
+            self.assertNotIn('pi-star', formatted)
+            self.assertIn('<i style="font-style: normal">⭐</i>', formatted)
+            # Chaque icône proposée par l'éditeur a son émoji.
+            editor = (ROOT / 'frontend/app/components/RichEditor.vue').read_text()
+            icons = re.findall(r"'([a-z0-9-]+)'", editor.split('const icons = [')[1].split(']')[0])
+            self.assertEqual(set(icons), set(richmail.EMOJIS))
+            self.assertIn('a &lt; b<br>suite</p>', richmail.render('a < b\nsuite'))
+            send.reset_mock()
+            self.mutate('post', '/api/animations', {**pending, 'description': rich})
+            self.assertIn('<table style="', send.call_args.args[3])
             self.assertIn(f'href="http://front.test/animations/{key}"', html)
             self.assertIn('>Consulter la fiche</a>', html)
             self.mutate('put', f'/api/animations/{key}', pending)

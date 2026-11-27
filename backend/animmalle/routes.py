@@ -473,7 +473,8 @@ def animation(key):
 def notify_pending(item):
     """Après enregistrement : prévient les administrateurs si l'animation est « À valider »."""
     if item.statut == 2:
-        notifications.animation_pending(acc.admin_emails(), item.id, item.titre, item.description)
+        notifications.animation_pending(acc.admin_emails(), item.id, item.titre, item.auteurs,
+                                        item.description)
 
 
 @api.post('/animations')

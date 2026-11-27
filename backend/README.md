@@ -71,9 +71,13 @@ PostgreSQL restauré. Le YAML reste privé avec des permissions 600.
 - `mail` : liens de mot de passe des comptes extérieurs, animations à valider et
   notification des éditions de pages (destinataires explicites), désactivé par défaut.
   Lorsqu’une animation est créée « À valider » ou passe de « Brouillon » à « À valider »,
-  tous les comptes administrateurs ayant une adresse connue reçoivent son titre, sa
-  description (en texte, 5000 caractères au plus) et un bouton « Consulter la fiche »
-  vers `public.frontend_url`. L’envoi a lieu après l’enregistrement, hors requête ; un
+  tous les comptes administrateurs ayant une adresse connue reçoivent son titre, le
+  nom de son créateur, sa
+  description et un bouton « Consulter la fiche »
+  vers `public.frontend_url`. La version HTML reprend la mise en forme de la
+  description par des styles en ligne (`richmail.py`), les icônes étant remplacées
+  par des émojis ; la version
+  texte est limitée à 5000 caractères. L’envoi a lieu après l’enregistrement, hors requête ; un
   échec est seulement journalisé.
   Chiffrement : `starttls: true` (souvent port 587), ou `use_ssl: true` avec
   `starttls: false` pour TLS dès la connexion (port 465). `use_ssl` est facultatif

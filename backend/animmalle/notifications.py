@@ -7,7 +7,7 @@ from threading import Thread
 
 from flask import current_app
 
-from . import search
+from . import richmail, search
 
 
 def send(recipients, subject, body, html=None):
@@ -52,19 +52,22 @@ def send_later(recipients, subject, body, html=None):
     return 'queued'
 
 
-def animation_pending(recipients, key, title, description):
+def animation_pending(recipients, key, title, author, description):
     """Signale aux administrateurs une animation en attente de validation."""
     frontend = current_app.extensions['settings']['public']['frontend_url'].rstrip('/')
     link = f'{frontend}/animations/{key}'
     title = ' '.join(title.split())
-    # Texte brut : la mise en forme de l'éditeur riche n'est pas reprise dans le message.
-    description = search.first_lines(description, lines=200, limit=5000) or 'Aucune description.'
+    author = ' '.join(author.split())
+    # La version texte est abrégée ; la version HTML conserve la mise en forme de la description.
+    text = search.first_lines(description, lines=200, limit=5000)
+    formatted = richmail.render(description) if text else '<p>Aucune description.</p>'
+    text = text or 'Aucune description.'
     body = ('Bonjour,\n\n'
             'Une animation est EN ATTENTE DE VALIDATION dans Anim’Malle.\n\n'
-            f'Titre : {title}\n\n'
-            f'Description :\n{description}\n\n'
+            f'Titre : {title}\n'
+            f'Créateur : {author}\n\n'
+            f'Description :\n{text}\n\n'
             f'Consulter la fiche : {link}\n')
-    paragraphs = escape(description).replace('\n', '<br>')
     # Styles en ligne : beaucoup de messageries ignorent les feuilles de style.
     html = f"""<!doctype html>
 <html lang="fr">
@@ -74,7 +77,8 @@ def animation_pending(recipients, key, title, description):
 <p style="padding: 10px 14px; background: #fff3cd; border-left: 4px solid #e0a800; font-weight: bold;">
 En attente de validation</p>
 <h2 style="margin-bottom: 4px;">{escape(title)}</h2>
-<p>{paragraphs}</p>
+<p style="margin-top: 0; color: #555;">Créateur : <strong>{escape(author)}</strong></p>
+<div style="overflow-wrap: anywhere;">{formatted}</div>
 <p style="margin-top: 24px;">
 <a href="{escape(link)}" style="display: inline-block; padding: 12px 22px; background: #2f6b3a; color: #fff; text-decoration: none; border-radius: 6px; font-weight: bold;">Consulter la fiche</a>
 </p>
