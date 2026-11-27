@@ -1133,6 +1133,21 @@ class ApiTests(unittest.TestCase):
             response = self.mutate('put', '/api/pages/notice', {'contenu': 'Autre notice'})
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json['notification'], 'failed')
+        self.app.extensions['settings']['mail'].update(use_ssl=True, starttls=False, port=465)
+        with patch('animmalle.notifications.smtplib.SMTP') as plain, patch('animmalle.notifications.smtplib.SMTP_SSL') as secure:
+            response = self.mutate('put', '/api/pages/notice', {'contenu': 'Notice chiffrée'})
+            self.assertEqual(response.json['notification'], 'sent')
+            plain.assert_not_called()
+            self.assertEqual(secure.call_args.args, ('smtp.test', 465))
+            secure.return_value.__enter__.return_value.starttls.assert_not_called()
+            secure.return_value.__enter__.return_value.send_message.assert_called_once()
+        self.settings['mail'] = {**self.app.extensions['settings']['mail'], 'recipients': []}
+        for invalid in ({'starttls': True}, {'use_ssl': 'oui'}):
+            self.config_path.write_text(yaml.safe_dump({**self.settings, 'mail': {**self.settings['mail'], **invalid}}))
+            with self.assertRaisesRegex(ValueError, 'use_ssl'):
+                load_settings(self.config_path)
+        self.config_path.write_text(yaml.safe_dump(self.settings))
+        self.assertTrue(load_settings(self.config_path)['mail']['use_ssl'])
         self.assertEqual(self.app.wsgi_app.x_for, 0)
         self.assertEqual(self.app.wsgi_app.x_host, 0)
 

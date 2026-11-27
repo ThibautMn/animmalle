@@ -23,7 +23,13 @@ def send(recipients, subject, body, html=None):
     if html:
         message.add_alternative(html, subtype='html')
     try:
-        with smtplib.SMTP(settings['host'], settings['port'], timeout=5) as client:
+        if settings.get('use_ssl', False):
+            # TLS dès la connexion (port 465 en général), certificat vérifié.
+            connection = smtplib.SMTP_SSL(settings['host'], settings['port'], timeout=5,
+                                          context=ssl.create_default_context())
+        else:
+            connection = smtplib.SMTP(settings['host'], settings['port'], timeout=5)
+        with connection as client:
             if settings['starttls']:
                 client.starttls(context=ssl.create_default_context())
             if settings.get('username'):

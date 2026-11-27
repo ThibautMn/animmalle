@@ -160,6 +160,10 @@ def load_settings(path=CONFIG_PATH):
     if mail.get('enabled'):
         if not all(isinstance(mail.get(k), str) and mail[k] and '\n' not in mail[k] and '\r' not in mail[k] for k in ('host', 'sender')) or type(mail.get('port')) is not int or not 1 <= mail['port'] <= 65535 or type(mail.get('starttls')) is not bool:
             raise ValueError('Configuration SMTP invalide.')
+        if type(mail.get('use_ssl', False)) is not bool:
+            raise ValueError('mail.use_ssl doit être un booléen.')
+        if mail.get('use_ssl') and mail['starttls']:
+            raise ValueError('mail.use_ssl et mail.starttls ne peuvent pas être activés ensemble.')
         # Destinataires des notifications de pages ; les mails de compte vont à l'utilisateur concerné.
         recipients = mail.get('recipients') or []
         if not isinstance(recipients, list) or not all(isinstance(x, str) and '@' in x and '\n' not in x and '\r' not in x for x in recipients):

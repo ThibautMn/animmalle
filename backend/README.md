@@ -74,7 +74,10 @@ PostgreSQL restauré. Le YAML reste privé avec des permissions 600.
   tous les comptes administrateurs ayant une adresse connue reçoivent son titre, sa
   description (en texte, 5000 caractères au plus) et un bouton « Consulter la fiche »
   vers `public.frontend_url`. L’envoi a lieu après l’enregistrement, hors requête ; un
-  échec est seulement journalisé. Une panne SMTP ne fait pas perdre l’édition et la
+  échec est seulement journalisé.
+  Chiffrement : `starttls: true` (souvent port 587), ou `use_ssl: true` avec
+  `starttls: false` pour TLS dès la connexion (port 465). `use_ssl` est facultatif
+  (`false` par défaut) ; activer les deux est refusé au démarrage. Une panne SMTP ne fait pas perdre l’édition et la
   réponse indique `notification: failed`.
 
 Pour des domaines de sites différents, configurer `cookie_samesite: 'None'` et

@@ -150,10 +150,12 @@ mail:
   enabled: false
   # Nom DNS ou adresse IP du relais SMTP.
   host: smtp.example.org
-  # Port TCP SMTP, généralement 587 avec StartTLS ou 25 pour un relais interne ; TLS implicite sur 465 non pris en charge.
+  # Port TCP SMTP, généralement 587 avec StartTLS, 465 avec use_ssl ou 25 pour un relais interne.
   port: 587
-  # true négocie TLS avant l’authentification SMTP ; false conserve une connexion sans chiffrement TLS.
+  # true négocie TLS après la connexion, avant l’authentification SMTP ; avec starttls et use_ssl à false, rien n’est chiffré.
   starttls: true
+  # true chiffre dès la connexion (TLS implicite, port 465) ; mettre alors starttls à false. Facultatif, false par défaut.
+  use_ssl: false
   # Identifiant SMTP ; laisser vide si le relais accepte l’envoi sans authentification.
   username: ''
   # Mot de passe SMTP, utilisé lorsque username est renseigné ; secret à ne pas publier.
