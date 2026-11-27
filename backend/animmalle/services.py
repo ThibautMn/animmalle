@@ -63,6 +63,9 @@ def save_animation(data, item=None):
         edit_animation(item)
     if data['statut'] == 1 and not g.is_admin:
         abort(403, description='Seul un administrateur peut valider une animation.')
+    # « Archivée » (4) est posé par un administrateur ; l'auteur peut seulement le conserver.
+    if data['statut'] == 4 and not g.is_admin and (creating or item.statut != 4):
+        abort(403, description='Seul un administrateur peut archiver une animation.')
     reference(data['fk_duree_id'], ['ref.duree'])
     for key in data['tags']:
         reference(key)

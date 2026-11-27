@@ -74,8 +74,8 @@ function highlight(raw) {
 const duration_min = ref(null);
 const duration_max = ref(null);
 // Statut présélectionné par ?statut=2 (lien de l'encart « Animations à valider »).
-const statuses = ref(['1', '2', '3'].filter((id) => [].concat(route.query.statut || []).includes(id)));
-const status_labels = { 1: "Validée", 2: "À valider", 3: "Brouillon" };
+const statuses = ref(['1', '2', '3', '4'].filter((id) => [].concat(route.query.statut || []).includes(id)));
+const status_labels = { 1: "Validée", 2: "À valider", 3: "Brouillon", 4: "Archivée" };
 const summary_included = computed(() => [
   ...statuses.value.map((id) => status_labels[id]),
   ...[...tags.value, ...types.value, ...difficulties.value].map((id) => catalog.label(id)),
@@ -369,6 +369,7 @@ onMounted(async () => {
             ['1', 'Validée'],
             ['2', 'À valider'],
             ['3', 'Brouillon'],
+            ['4', 'Archivée'],
           ]"
           :key="value"
           class="check"
@@ -470,7 +471,7 @@ onMounted(async () => {
         <div v-else-if="animations" class="resource-list cards-list">
           <article v-for="item in items" :key="item.id" class="card">
             <span class="badge" :class="`statut-${item.statut}`">{{
-              { 1: "Validée", 2: "À valider", 3: "Brouillon" }[item.statut]
+              status_labels[item.statut]
             }}</span>
             <div class="card-title-row">
               <h2>

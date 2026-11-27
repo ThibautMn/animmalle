@@ -25,7 +25,7 @@ QUOTE_LINE = '#dcdcdc'
 # Guillemets des citations, comme les « “ » et « ” » de la bulle à l'écran.
 QUOTE_OPEN = '<text:span text:style-name="Guillemet">“</text:span> '
 QUOTE_CLOSE = ' <text:span text:style-name="Guillemet">”</text:span>'
-STATUTS = {1: 'Validée', 2: 'À valider', 3: 'Brouillon'}
+STATUTS = {1: 'Validée', 2: 'À valider', 3: 'Brouillon', 4: 'Archivée'}
 
 # Couleurs des blocs, reprises de la fiche (id de bloc -> accent)
 ACCENTS = {

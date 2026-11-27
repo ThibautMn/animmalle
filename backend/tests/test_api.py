@@ -295,6 +295,10 @@ class ApiTests(unittest.TestCase):
         data = self.animation_data()
         data['statut'] = 1
         self.assertEqual(self.mutate('post', '/api/animations', data).status_code, 403)
+        data['statut'] = 4
+        self.assertEqual(self.mutate('post', '/api/animations', data).status_code, 403)
+        data['statut'] = 5
+        self.assertEqual(self.mutate('post', '/api/animations', data).status_code, 422)
         data['statut'] = True
         self.assertEqual(self.mutate('post', '/api/animations', data).status_code, 422)
         data = self.animation_data()

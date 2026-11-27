@@ -274,13 +274,13 @@ def animation_query(deep=False, filtered=True):
             values = {int(value) for value in statuts}
         except ValueError:
             raise ValidationError({'statut': ['Entier requis.']}) from None
-        if not values <= {1, 2, 3}:
+        if not values <= {1, 2, 3, 4}:
             raise ValidationError({'statut': ['Valeur hors limites.']})
         query = query.where(Animation.statut.in_(values))
     # Cases cochées en « - » : les animations portant l'un de ces statuts sont écartées.
     excluded_statuts = id_args('non_statut') if filtered else set()
     if excluded_statuts:
-        if not excluded_statuts <= {1, 2, 3}:
+        if not excluded_statuts <= {1, 2, 3, 4}:
             raise ValidationError({'non_statut': ['Valeur hors limites.']})
         query = query.where(Animation.statut.not_in(excluded_statuts))
     # Chaque mot de chaque paramètre q est un critère supplémentaire (ET).

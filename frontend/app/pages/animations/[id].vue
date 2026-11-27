@@ -294,7 +294,7 @@ onMounted(load)
         <template v-else>
           <h1>{{ item.titre }}</h1>
           <span class="badge" :class="`statut-${item.statut}`">{{
-            { 1: 'Validée', 2: 'À valider', 3: 'Brouillon' }[item.statut]
+            { 1: 'Validée', 2: 'À valider', 3: 'Brouillon', 4: 'Archivée' }[item.statut]
           }}</span>
         </template>
       </div>
@@ -326,6 +326,7 @@ onMounted(load)
             <option :value="3">Brouillon</option>
             <option :value="2">Complète, à valider</option>
             <option v-if="session.is_admin" :value="1">Validée</option>
+            <option v-if="session.is_admin || item.statut === 4" :value="4">Archivée</option>
           </select></label
         >
       </div>

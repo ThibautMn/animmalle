@@ -163,7 +163,7 @@ l’ancien dans le client. `POST /api/auth/logout` ferme la session.
 Les listes animations/media/outils acceptent `page` (défaut 1), `page_size` (1–200,
 défaut 50), `tag` répété. Elles renvoient `items`, `total`, `page`, `page_size` et
 une pertinence numérique `{matched, requested}` ; au moins un tag doit correspondre.
-Animations : `auteur`, `statut` (1 validée, 2 complète à valider, 3 brouillon).
+Animations : `auteur`, `statut` (1 validée, 2 complète à valider, 3 brouillon, 4 archivée).
 Materials : `kind=media|outil`, `type` répété. Thésaurus : filtre `reference`,
 valeur vide pour les catégories.
 

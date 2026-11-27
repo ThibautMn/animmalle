@@ -100,7 +100,8 @@ const parts = (text) => highlightParts(text, terms.value)
 const statuses = [
   [1, 'Validée'],
   [2, 'À valider'],
-  [3, 'Brouillon']
+  [3, 'Brouillon'],
+  [4, 'Archivée']
 ]
 const statusLabels = Object.fromEntries(statuses.map(([value, label]) => [String(value), label]))
 const summaryOf = (prefix = '') =>

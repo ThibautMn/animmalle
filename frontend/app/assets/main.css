@@ -561,6 +561,10 @@ legend {
   background: #e6e6e6;
   color: #555;
 }
+.badge.statut-4 {
+  background: #e2e8ef;
+  color: #475569;
+}
 footer {
   display: flex;
   justify-content: space-between;

@@ -3,7 +3,7 @@ import { useSessionStore } from '~/stores/session'
 const session = useSessionStore()
 const api = useApi()
 const firstName = computed(() => (session.user?.name || '').split(' ')[0])
-const statuts = { 1: 'Validée', 2: 'À valider', 3: 'Brouillon' }
+const statuts = { 1: 'Validée', 2: 'À valider', 3: 'Brouillon', 4: 'Archivée' }
 const home = ref(null)
 // Bannière tirée au hasard par le backend (côté client, pour éviter un écart d'hydratation)
 const config = useRuntimeConfig()
