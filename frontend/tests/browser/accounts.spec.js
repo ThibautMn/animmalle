@@ -74,6 +74,7 @@ test('Administration des utilisateurs : liste, création contrôlée et modifica
   await page.getByLabel('Droits de Jeanne Dupont').selectOption('administrateur')
   await expect.poll(() => calls.some((call) => call.path === '/accounts/2/role' && call.method === 'PUT')).toBe(true)
   await page.getByRole('link', { name: 'Ajouter un compte' }).click()
+  await expect(page.getByRole('combobox', { name: 'Droits', exact: true })).toHaveValue('visiteur')
   await page.getByLabel('Prénom et nom').fill('Nouvelle Personne')
   const email = page.getByLabel('Adresse mail (identifiant de connexion)')
   const submit = page.getByRole('button', { name: 'Valider' })

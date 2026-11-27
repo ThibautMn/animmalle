@@ -9,7 +9,7 @@ const error = ref('')
 const notice = ref(null)
 const creating = computed(() => route.query.nouveau === '1')
 const listLink = { path: '/administration', query: { onglet: 'utilisateurs' } }
-const emptyAccount = () => ({ nom: '', email: '', role: 'animateur' })
+const emptyAccount = () => ({ nom: '', email: '', role: 'visiteur' })
 
 async function load() {
   try {
