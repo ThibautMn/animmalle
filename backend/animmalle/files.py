@@ -223,6 +223,11 @@ OFFICE_THUMBNAIL_EXTENSIONS = {'.ppt', '.pptx', '.odp', '.doc', '.docx', '.odt',
 
 def office_to_pdf(source, root, timeout):
     """Convertit un document bureautique en PDF dans `root` avec LibreOffice ; abandonne la requête en cas d'échec."""
+    return office_convert(source, root, 'pdf', timeout)
+
+
+def office_convert(source, root, extension, timeout):
+    """Convertit un document bureautique au format `extension` dans `root` avec LibreOffice."""
     executable = shutil.which('libreoffice') or shutil.which('soffice')
     if not executable:
         abort(503, description='LibreOffice doit être installé sur le serveur pour cet aperçu.')
@@ -238,13 +243,13 @@ def office_to_pdf(source, root, timeout):
     try:
         subprocess.run(
             [executable, f'-env:UserInstallation={profile.as_uri()}', '--headless',
-             '--convert-to', 'pdf', '--outdir', str(root), str(source)],
+             '--convert-to', extension, '--outdir', str(root), str(source)],
             check=True, timeout=timeout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (subprocess.SubprocessError, OSError):
         abort(422, description='La conversion du document a échoué. Utilisez le téléchargement.')
-    output = root / (source.stem + '.pdf')
+    output = root / f'{source.stem}.{extension}'
     if not output.is_file():
-        abort(422, description='Aucun aperçu PDF produit. Utilisez le téléchargement.')
+        abort(422, description='Aucun document converti produit. Utilisez le téléchargement.')
     return output
 
 

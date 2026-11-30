@@ -1,4 +1,4 @@
-"""Kit de téléchargement : fiche ODT et PDF mis en page comme la fiche à l'écran, plus les médias."""
+"""Kit de téléchargement : fiche ODT, PDF et DOCX (animations) mis en page comme la fiche à l'écran, plus les médias."""
 import hashlib
 import io
 import mimetypes
@@ -285,7 +285,7 @@ STATIC_STYLES = f'''
 <style:style style:name="LigneSequence" style:family="table-row"><style:table-row-properties style:min-row-height="{RAIL_HEIGHT}cm" fo:keep-together="auto"/></style:style>
 <style:style style:name="CEcart" style:family="table-cell"><style:table-cell-properties fo:padding="0cm" fo:border="none"/></style:style>
 <style:style style:name="Rail" style:family="paragraph"><style:paragraph-properties fo:margin="0cm" fo:line-height="100%"/><style:text-properties fo:font-size="2pt"/></style:style>
-<style:style style:name="SeqTitre" style:family="paragraph"><style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0.15cm" fo:keep-with-next="always"/><style:text-properties fo:font-size="13pt" fo:font-weight="bold" fo:color="#26221e"/></style:style>
+<style:style style:name="SeqTitre" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.3cm" fo:margin-bottom="0.15cm" fo:keep-with-next="always"/><style:text-properties fo:font-size="13pt" fo:font-weight="bold" fo:color="#26221e"/></style:style>
 <style:style style:name="Pleine" style:family="table-column"><style:table-column-properties style:column-width="17.4cm"/></style:style>
 <style:style style:name="PleineF" style:family="table-column"><style:table-column-properties style:column-width="16.3cm"/></style:style>
 <style:style style:name="PleineL" style:family="table-column"><style:table-column-properties style:column-width="10.4cm"/></style:style>
@@ -600,11 +600,13 @@ def sequence_table(index, seq, pictures):
 
 
 def sequence_styles(colors):
+    # Pas de marge haute dans la carte : en DOCX elle s'applique à toute la ligne et décale la pastille
+    # de la bande. L'espace est porté par le titre de la séquence (SeqTitre).
     return ''.join(
         f'<style:style style:name="CRail{c[1:]}" style:family="table-cell"><style:table-cell-properties '
         f'fo:padding="0cm" fo:border="none" fo:background-color="{mix(c, 0.18)}"/></style:style>'
         f'<style:style style:name="CCarte{c[1:]}" style:family="table-cell"><style:table-cell-properties '
-        f'fo:padding="0.3cm" fo:border="0.75pt solid {mix(c, 0.35, (239, 230, 218))}"/></style:style>'
+        f'fo:padding="0.3cm" fo:padding-top="0cm" fo:border="0.75pt solid {mix(c, 0.35, (239, 230, 218))}"/></style:style>'
         for c in sorted(colors))
 
 
@@ -675,16 +677,16 @@ def build_odt(fiche, pictures):
     return output.getvalue()
 
 
-def odt_to_pdf(odt_bytes, timeout=120):
-    """PDF du même document via LibreOffice ; None si la conversion est impossible."""
+def convert_odt(odt_bytes, extension, timeout=120):
+    """Même document au format `extension` (pdf, docx) via LibreOffice ; None si la conversion est impossible."""
     try:
         with tempfile.TemporaryDirectory(prefix='kit_') as tmp:
             root = Path(tmp)
             source = root / 'fiche.odt'
             source.write_bytes(odt_bytes)
-            return files.office_to_pdf(source, root, timeout).read_bytes()
+            return files.office_convert(source, root, extension, timeout).read_bytes()
     except HTTPException as error:
-        current_app.logger.warning('PDF du kit non généré : %s', error.description)
+        current_app.logger.warning('%s du kit non généré : %s', extension.upper(), error.description)
         return None
 
 
@@ -868,8 +870,8 @@ def with_play_badge(data):
     return buffer.getvalue()
 
 
-def export_kit(fiche, with_pdf=True):
-    """ZIP : fiche ODT, fiche PDF et médias nommés d'après leur titre."""
+def export_kit(fiche, formats=('pdf',)):
+    """ZIP : fiche ODT, ses conversions (`formats`) et médias nommés d'après leur titre."""
     pictures = Pictures()
     taken = set()
     archive_io = io.BytesIO()
@@ -921,10 +923,10 @@ def export_kit(fiche, with_pdf=True):
                 card['thumb'] = thumbnail_bytes(outil, source)
         odt = build_odt(fiche, pictures)
         archive.writestr(unique_name(base + '.odt', taken), odt)
-        if with_pdf:
-            pdf = odt_to_pdf(odt)
-            if pdf:
-                archive.writestr(unique_name(base + '.pdf', taken), pdf)
+        for extension in formats:
+            converted = convert_odt(odt, extension)
+            if converted:
+                archive.writestr(unique_name(f'{base}.{extension}', taken), converted)
         for source, filename in media_entries:
             archive.write(source, f'medias/{filename}')
     archive_io.seek(0)

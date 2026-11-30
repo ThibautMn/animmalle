@@ -212,7 +212,7 @@ l’ancien dans le client. `POST /api/auth/logout` ferme la session.
 | `PUT /animations/{id}/author` | Réattribution administrateur, corps `{ "auteurs": "…" }` |
 | `GET, POST /animations/{id}/comments` | Commentaires, auteur/date calculés côté serveur |
 | `DELETE /animations/{id}/comments/{comment_id}` | Auteur du commentaire ou administrateur |
-| `GET /animations/{id}/download` | Archive ZIP avec ODT et médias disponibles |
+| `GET /animations/{id}/download` | Archive ZIP : fiche ODT, DOCX et PDF (conversions LibreOffice, omises en cas d’échec) et médias disponibles |
 | `GET, POST /media` | Médias (médiathèque) |
 | `GET, PUT, DELETE /media/{id}` | Consultation ; modification/suppression administrateur |
 | `POST /media/{id}/file` | Ajout/remplacement de pièce jointe administrateur |

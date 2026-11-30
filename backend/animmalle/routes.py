@@ -1138,7 +1138,7 @@ def stats():
 @api.get('/animations/<key>/download')
 def export_animation(key):
     item = svc.read_animation(key)
-    archive = kit.export_kit(kit.animation_fiche(item))
+    archive = kit.export_kit(kit.animation_fiche(item), formats=('docx', 'pdf'))
     track('telechargement', 'animation', item.id)
     return send_file(archive, mimetype='application/zip', as_attachment=True,
                      download_name=kit.safe_name(item.titre, 'animation') + '.zip')

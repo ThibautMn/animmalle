@@ -53,5 +53,21 @@ class SequenceLayoutTests(unittest.TestCase):
         self.assertTrue(kit.rail_image(1, '', kit.PRIMARY).startswith(b'\x89PNG'))
 
 
+class ExportFormatTests(unittest.TestCase):
+    def names(self, converted, **options):
+        with patch.object(kit, 'convert_odt', side_effect=converted):
+            archive = kit.export_kit({'titre': 'Démo', 'sequences': []}, **options)
+        with ZipFile(archive) as content:
+            return content.namelist()
+
+    def test_requested_conversions_are_added(self):
+        names = self.names(lambda odt, extension: extension.encode(), formats=('docx', 'pdf'))
+        self.assertEqual(names, ['Démo.odt', 'Démo.docx', 'Démo.pdf'])
+
+    def test_failed_conversion_is_omitted(self):
+        names = self.names(lambda odt, extension: None if extension == 'docx' else b'pdf', formats=('docx', 'pdf'))
+        self.assertEqual(names, ['Démo.odt', 'Démo.pdf'])
+
+
 if __name__ == '__main__':
     unittest.main()
