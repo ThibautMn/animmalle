@@ -454,6 +454,11 @@ onMounted(load)
               class="sequence"
               :class="catalog.sequenceKind(seq)"
             >
+              <div class="rail" aria-hidden="true">
+                <span class="rail-label">{{
+                  catalog.label(seq.fk_type_seq_id)
+                }}</span>
+              </div>
               <span class="step" aria-hidden="true">{{ index + 1 }}</span>
               <article class="card">
                 <header class="seq-edit-head">
@@ -622,13 +627,18 @@ onMounted(load)
               class="sequence"
               :class="catalog.sequenceKind(seq)"
             >
+              <div class="rail">
+                <span class="rail-label">{{
+                  catalog.label(seq.fk_type_seq_id)
+                }}</span>
+              </div>
               <span class="step" aria-hidden="true">{{ index + 1 }}</span>
               <article class="card">
                 <header>
                   <h3>{{ seq.titre }}</h3>
                   <ul class="chips" aria-label="Caractéristiques">
                     <li
-                      v-for="[key, , label] in sequenceRefs"
+                      v-for="[key, , label] in sequenceRefs.slice(1)"
                       v-show="seq[key]"
                       :key="key"
                       :title="label"
@@ -816,20 +826,37 @@ onMounted(load)
 .timeline {
   --seq-color: var(--c-primary);
 }
-.sequence::before {
-  content: '';
+.rail {
   position: absolute;
-  top: 0;
+  top: 12px;
   bottom: -16px;
-  left: 17px;
-  width: 2px;
-  background: color-mix(in srgb, var(--seq-color) 40%, white);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 36px;
+  padding: 46px 0 8px;
+  border-radius: 18px 18px 0 0;
+  background: color-mix(in srgb, var(--seq-color) 18%, white);
 }
-.sequence:first-child::before {
-  top: 16px;
+.sequence:last-child .rail {
+  bottom: 0;
+  border-radius: 18px;
 }
-.sequence:last-child::before {
-  bottom: 16px;
+/* Reste visible sous l'en-tête pendant le défilement d'une longue séquence. */
+.rail-label {
+  position: sticky;
+  top: calc(var(--site-h, 0px) + var(--fiche-h, 0px) + 16px);
+  max-height: 124px;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  text-align: right;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--seq-color) 70%, black);
 }
 .sequence {
   position: relative;
@@ -851,6 +878,8 @@ onMounted(load)
   box-shadow: 0 0 0 4px var(--c-bg);
 }
 .sequence > .card {
+  /* Hauteur nécessaire au nom de la partie écrit dans la bande. */
+  min-height: 190px;
   border-color: color-mix(in srgb, var(--seq-color) 35%, var(--c-line));
 }
 .sequence h3 {
@@ -890,8 +919,11 @@ onMounted(load)
     width: 30px;
     height: 30px;
   }
-  .sequence::before {
-    left: 14px;
+  .rail {
+    width: 30px;
+  }
+  .rail-label {
+    font-size: 0.68rem;
   }
 }
 .block {

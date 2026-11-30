@@ -211,8 +211,12 @@ def rich(text, style='Corps'):
 BLOCK_IDS = count(1)
 
 
-# Largeurs des tableaux de blocs : pleine page, colonne gauche ou droite de l'encart d'un outil.
-BLOCK_WIDTHS = {'': '17.4cm', 'F': '16.3cm', 'L': '10.4cm', 'R': '5.4cm'}
+# Largeurs des tableaux de blocs : pleine page, colonne gauche ou droite de l'encart d'un outil ;
+# le préfixe « S » désigne les mêmes emplacements dans la carte d'une séquence, à droite de la bande.
+BLOCK_WIDTHS = {'': '17.4cm', 'F': '16.3cm', 'L': '10.4cm', 'R': '5.4cm',
+                'S': '15.5cm', 'SF': '14.6cm', 'SL': '9.3cm', 'SR': '5cm'}
+# Bande d'une séquence (pastille numérotée et nom de la partie), espace, puis carte : 17,4 cm au total.
+RAIL_WIDTH, RAIL_HEIGHT = 0.95, 4.8
 
 
 def block(label, text, accent, width='', white=False):
@@ -225,7 +229,8 @@ def block(label, text, accent, width='', white=False):
     if not body:
         return ''
     key = accent[1:]
-    cell = (f'CW{key}' if width else f'CF{key}') if white else (f'CT{key}' if width else f'CB{key}')
+    tool = width not in ('', 'S')
+    cell = (f'CW{key}' if tool else f'CF{key}') if white else (f'CT{key}' if tool else f'CB{key}')
     return (f'<table:table table:name="Bloc{next(BLOCK_IDS)}" table:style-name="TB{width}{key}">'
             f'<table:table-column table:style-name="Pleine{width}"/>'
             f'<table:table-row><table:table-cell table:style-name="{cell}" office:value-type="string">'
@@ -262,6 +267,25 @@ def block_styles(accents):
 
 
 STATIC_STYLES = f'''
+<style:style style:name="PleineS" style:family="table-column"><style:table-column-properties style:column-width="15.5cm"/></style:style>
+<style:style style:name="PleineSF" style:family="table-column"><style:table-column-properties style:column-width="14.6cm"/></style:style>
+<style:style style:name="PleineSL" style:family="table-column"><style:table-column-properties style:column-width="9.3cm"/></style:style>
+<style:style style:name="PleineSR" style:family="table-column"><style:table-column-properties style:column-width="5cm"/></style:style>
+<style:style style:name="ColOutilSG" style:family="table-column"><style:table-column-properties style:column-width="9.6cm"/></style:style>
+<style:style style:name="ColOutilSD" style:family="table-column"><style:table-column-properties style:column-width="5cm"/></style:style>
+<style:style style:name="TOutilCorpsS" style:family="table"><style:table-properties style:width="14.6cm" table:align="left"/></style:style>
+<style:style style:name="COutilSG" style:family="table-cell"><style:table-cell-properties fo:padding="0cm" fo:padding-right="0.3cm" fo:border="none"/></style:style>
+<style:style style:name="TOutilS" style:family="table"><style:table-properties style:width="15.5cm" table:align="left" fo:margin-top="0cm" fo:margin-bottom="0.1cm"/></style:style>
+<style:style style:name="ColMediaS" style:family="table-column"><style:table-column-properties style:column-width="3.875cm"/></style:style>
+<style:style style:name="TFaitsS" style:family="table"><style:table-properties style:width="15.5cm" table:align="left" fo:margin-bottom="0.2cm"/></style:style>
+<style:style style:name="TSequence" style:family="table"><style:table-properties style:width="17.4cm" table:align="margins" fo:margin-top="0cm" fo:margin-bottom="0cm" style:may-break-between-rows="true"/></style:style>
+<style:style style:name="ColRail" style:family="table-column"><style:table-column-properties style:column-width="{RAIL_WIDTH}cm"/></style:style>
+<style:style style:name="ColEcart" style:family="table-column"><style:table-column-properties style:column-width="0.35cm"/></style:style>
+<style:style style:name="ColCarte" style:family="table-column"><style:table-column-properties style:column-width="16.1cm"/></style:style>
+<style:style style:name="LigneSequence" style:family="table-row"><style:table-row-properties style:min-row-height="{RAIL_HEIGHT}cm" fo:keep-together="auto"/></style:style>
+<style:style style:name="CEcart" style:family="table-cell"><style:table-cell-properties fo:padding="0cm" fo:border="none"/></style:style>
+<style:style style:name="Rail" style:family="paragraph"><style:paragraph-properties fo:margin="0cm" fo:line-height="100%"/><style:text-properties fo:font-size="2pt"/></style:style>
+<style:style style:name="SeqTitre" style:family="paragraph"><style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0.15cm" fo:keep-with-next="always"/><style:text-properties fo:font-size="13pt" fo:font-weight="bold" fo:color="#26221e"/></style:style>
 <style:style style:name="Pleine" style:family="table-column"><style:table-column-properties style:column-width="17.4cm"/></style:style>
 <style:style style:name="PleineF" style:family="table-column"><style:table-column-properties style:column-width="16.3cm"/></style:style>
 <style:style style:name="PleineL" style:family="table-column"><style:table-column-properties style:column-width="10.4cm"/></style:style>
@@ -300,11 +324,12 @@ STATIC_STYLES = f'''
 <style:style style:name="VignetteLegende" style:family="paragraph"><style:paragraph-properties fo:margin="0cm"/><style:text-properties fo:font-size="8.5pt" fo:color="#26221e"/></style:style>
 <style:style style:name="Medias" style:family="paragraph" style:parent-style-name="Puce1"/>
 <style:style style:name="Image" style:family="graphic"><style:graphic-properties style:vertical-pos="middle" style:vertical-rel="text" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" fo:margin-right="0.1cm"/></style:style>
+<style:style style:name="ImageBande" style:family="graphic"><style:graphic-properties style:vertical-pos="top" style:vertical-rel="baseline" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" fo:margin="0cm" fo:padding="0cm" fo:border="none"/></style:style>
 <style:style style:name="TFaits" style:family="table"><style:table-properties style:width="17.4cm" table:align="margins" fo:margin-bottom="0.2cm"/></style:style>
 <style:style style:name="CFaits" style:family="table-cell"><style:table-cell-properties fo:padding="0.25cm" fo:background-color="#fffaf3" fo:border="0.5pt solid {LINE}"/></style:style>
 <style:style style:name="Chip" style:family="text"><style:text-properties fo:font-size="9pt" fo:color="#b25f00" fo:background-color="#fff4e3"/></style:style>
 <style:style style:name="ChipDuree" style:family="text"><style:text-properties fo:font-size="9pt" fo:font-weight="bold" fo:color="#b25f00" fo:background-color="#ffe6c4"/></style:style>
-<style:style style:name="Puces" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.2cm"/></style:style>
+<style:style style:name="Puces" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.25cm" fo:padding-bottom="0.2cm" fo:border-bottom="0.5pt solid {LINE}"/></style:style>
 '''
 
 
@@ -347,6 +372,16 @@ class Pictures:
             return ''
         return self._frame(name, size, size)
 
+    def rail(self, number, label, color):
+        """Haut de la bande d'une séquence : pastille numérotée puis nom de la partie, écrit de bas en haut.
+
+        Dessiné en image pour un rendu identique dans Writer, Word et le PDF.
+        """
+        data = rail_image(number, label, color)
+        name = f'Pictures/r{hashlib.sha1(data).hexdigest()[:12]}.png'
+        self.entries.setdefault(name, (data, 'image/png'))
+        return self._frame(name, f'{RAIL_WIDTH}cm', f'{RAIL_HEIGHT}cm', f'{number}. {label}' if label else str(number), 'ImageBande')
+
     def thumbnail(self, data, width_cm=4.0):
         """Vignette JPEG (octets) recadrée au format 4:3 exact : toutes ont la même hauteur."""
         with Image.open(io.BytesIO(data)) as picture:
@@ -367,10 +402,61 @@ class Pictures:
         return self._frame(name, f'{width_cm}cm', f'{width_cm * height / width:.2f}cm')
 
     @staticmethod
-    def _frame(name, width, height):
-        return (f'<draw:frame draw:style-name="Image" text:anchor-type="as-char" svg:width="{width}" svg:height="{height}">'
+    def _frame(name, width, height, title='', style='Image'):
+        return (f'<draw:frame draw:style-name="{style}" text:anchor-type="as-char" svg:width="{width}" svg:height="{height}">'
                 f'<draw:image xlink:href="{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>'
-                '</draw:frame>')
+                + (f'<svg:title>{escape(title)}</svg:title>' if title else '')
+                + '</draw:frame>')
+
+
+def bold_font(size):
+    for name in ('LiberationSans-Bold.ttf', 'DejaVuSans-Bold.ttf', 'Arial Bold.ttf'):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
+
+
+def rail_image(number, label, color):
+    """PNG de la bande, à 300 points par pouce multipliés par 2 pour lisser la pastille."""
+    scale = 2
+    unit = 300 / 2.54 * scale     # pixels par centimètre
+    width, height = round(RAIL_WIDTH * unit), round(RAIL_HEIGHT * unit)
+    image = Image.new('RGB', (width, height), 'white')
+    draw = ImageDraw.Draw(image)
+    tint = mix(color, 0.18)
+    draw.rounded_rectangle([0, 0, width - 1, height + width], radius=width // 2, fill=tint)
+    draw.ellipse([0, 0, width - 1, width - 1], fill=color)
+    draw.text((width / 2, width / 2), str(number), fill='white', font=bold_font(round(width * 0.46)), anchor='mm')
+    words = (label or '').upper().split()
+    if words:
+        # Texte composé à l'horizontale sur la longueur disponible, puis pivoté d'un quart de tour.
+        length = height - width - round(0.3 * unit)
+        size = round(width * 0.27)
+        while True:
+            font = bold_font(size)
+            lines = [words[0]]
+            for word in words[1:]:
+                if font.getlength(f'{lines[-1]} {word}') <= length:
+                    lines[-1] += f' {word}'
+                else:
+                    lines.append(word)
+            step = round(size * 1.2)
+            if size <= 12 or (step * len(lines) <= width and all(font.getlength(line) <= length for line in lines)):
+                break
+            size -= 2
+        text = Image.new('RGB', (length, width), tint)
+        pen = ImageDraw.Draw(text)
+        top = (width - step * len(lines)) / 2
+        for index, line in enumerate(lines):
+            pen.text((length, top + step * (index + 0.5)), line, fill=mix(color, 0.7, (0, 0, 0)),
+                     font=font, anchor='rm')
+        image.paste(text.rotate(90, expand=True), (0, width + round(0.15 * unit)))
+    image = image.resize((width // scale, height // scale), Image.LANCZOS)
+    buffer = io.BytesIO()
+    image.save(buffer, 'PNG')
+    return buffer.getvalue()
 
 
 def chips(values, duration):
@@ -415,8 +501,11 @@ def tag_groups_xml(groups, pictures):
 MEDIA_COLUMNS = 4
 
 
-def media_list(entries, pictures):
-    """Grille de vignettes légendées ; `entries` = [(titre, octets de vignette ou None)]."""
+def media_list(entries, pictures, narrow=''):
+    """Grille de vignettes légendées ; `entries` = [(titre, octets de vignette ou None)].
+
+    `narrow` vaut « S » dans la carte d'une séquence.
+    """
     if not entries:
         return ''
     rows = []
@@ -426,7 +515,8 @@ def media_list(entries, pictures):
             image = ''
             if thumb:
                 try:
-                    image = f'<text:p text:style-name="VignetteImage">{pictures.thumbnail(thumb)}</text:p>'
+                    size = 3.5 if narrow else 4.0
+                    image = f'<text:p text:style-name="VignetteImage">{pictures.thumbnail(thumb, size)}</text:p>'
                 except Exception:
                     image = ''
             cells.append('<table:table-cell table:style-name="CMedia" office:value-type="string">'
@@ -434,13 +524,15 @@ def media_list(entries, pictures):
         cells += ['<table:table-cell table:style-name="CMedia" office:value-type="string"><text:p/></table:table-cell>'
                   ] * (MEDIA_COLUMNS - len(cells))
         rows.append(f'<table:table-row>{"".join(cells)}</table:table-row>')
-    columns = '<table:table-column/>' * MEDIA_COLUMNS
+    # Dans une séquence, largeur explicite : Writer répartit sinon les colonnes inégalement.
+    column = '<table:table-column table:style-name="ColMediaS"/>' if narrow else '<table:table-column/>'
+    columns = column * MEDIA_COLUMNS
     return ('<text:p text:style-name="Etiquette">MÉDIAS</text:p>'
-            f'<table:table table:name="Medias{next(BLOCK_IDS)}" table:style-name="TFaits">{columns}{"".join(rows)}</table:table>'
+            f'<table:table table:name="Medias{next(BLOCK_IDS)}" table:style-name="TFaits{narrow}">{columns}{"".join(rows)}</table:table>'
             '<text:p text:style-name="Espace"/>')
 
 
-def outil_sheet(outil, pictures):
+def outil_sheet(outil, pictures, narrow=''):
     """Encart d'un outil facilitateur, comme `OutilSheet` à l'écran : fond lavande, bordure violette,
     pastilles type/difficulté ; à gauche description (fond blanc) et variante (orange), à droite
     la vignette du fichier et le matériel."""
@@ -457,29 +549,63 @@ def outil_sheet(outil, pictures):
     side = ''
     if outil.get('thumb'):
         try:
-            side += f'<text:p text:style-name="VignetteImage">{pictures.thumbnail(outil["thumb"], 5.4)}</text:p>'
+            side += f'<text:p text:style-name="VignetteImage">{pictures.thumbnail(outil["thumb"], 5 if narrow else 5.4)}</text:p>'
             side += f'<text:p text:style-name="VignetteLegende">{escape(outil.get("fichier", ""))}</text:p>'
             side += '<text:p text:style-name="Espace"/>'
         except Exception:
             side = ''
-    side += block(labels['materiel'], texts.get('materiel'), OUTIL, 'R')
-    columns = 'L' if side else 'F'
+    side += block(labels['materiel'], texts.get('materiel'), OUTIL, narrow + 'R')
+    columns = narrow + ('L' if side else 'F')
     left = (block(labels['description'], texts.get('description') or 'Non renseigné', OUTIL, columns, white=True)
             + block(labels['variante'], texts.get('variante'), ACCENTS['variante'], columns))
     if side:
         inner.append(
-            '<table:table table:name="OutilCorps' + str(next(BLOCK_IDS)) + '" table:style-name="TOutilCorps">'
-            '<table:table-column table:style-name="ColOutilG"/><table:table-column table:style-name="ColOutilD"/>'
+            f'<table:table table:name="OutilCorps{next(BLOCK_IDS)}" table:style-name="TOutilCorps{narrow}">'
+            f'<table:table-column table:style-name="ColOutil{narrow}G"/>'
+            f'<table:table-column table:style-name="ColOutil{narrow}D"/>'
             '<table:table-row>'
-            f'<table:table-cell table:style-name="COutilG" office:value-type="string">{left}</table:table-cell>'
+            f'<table:table-cell table:style-name="COutil{narrow}G" office:value-type="string">{left}</table:table-cell>'
             f'<table:table-cell table:style-name="COutilD" office:value-type="string">{side}</table:table-cell>'
             '</table:table-row></table:table>')
     else:
         inner.append(left)
-    return (f'<table:table table:name="Outil{next(BLOCK_IDS)}" table:style-name="TOutil">'
-            '<table:table-column table:style-name="Pleine"/>'
+    return (f'<table:table table:name="Outil{next(BLOCK_IDS)}" table:style-name="TOutil{narrow}">'
+            f'<table:table-column table:style-name="Pleine{narrow}"/>'
             '<table:table-row><table:table-cell table:style-name="COutil" office:value-type="string">'
             f'{"".join(inner)}</table:table-cell></table:table-row></table:table><text:p text:style-name="Espace"/>')
+
+
+def sequence_table(index, seq, pictures):
+    """Une séquence comme à l'écran : bande colorée à gauche, carte bordée à droite.
+
+    La ligne peut se poursuivre sur la page suivante ; la bande et la carte continuent alors.
+    """
+    key = seq['color'][1:]
+    card = [f'<text:p text:style-name="SeqTitre">{escape(seq["titre"])}</text:p>',
+            f'<text:p text:style-name="Puces">{chips(seq["chips"], seq["duree"])}</text:p>']
+    for name, label, text in seq['blocks']:
+        # « Déroulement » sur fond blanc, les autres blocs gardent leur fond teinté.
+        card.append(block(label, text, ACCENTS.get(name, PRIMARY), 'S', white=(name == 'description')))
+    card.extend(outil_sheet(outil, pictures, 'S') for outil in seq.get('outils', []))
+    card.append(media_list(seq['medias'], pictures, 'S'))
+    return (f'<table:table table:name="Sequence{next(BLOCK_IDS)}" table:style-name="TSequence">'
+            '<table:table-column table:style-name="ColRail"/><table:table-column table:style-name="ColEcart"/>'
+            '<table:table-column table:style-name="ColCarte"/>'
+            '<table:table-row table:style-name="LigneSequence">'
+            f'<table:table-cell table:style-name="CRail{key}" office:value-type="string">'
+            f'<text:p text:style-name="Rail">{pictures.rail(index, seq["partie"], seq["color"])}</text:p></table:table-cell>'
+            '<table:table-cell table:style-name="CEcart"><text:p text:style-name="Rail"/></table:table-cell>'
+            f'<table:table-cell table:style-name="CCarte{key}" office:value-type="string">{"".join(card)}</table:table-cell>'
+            '</table:table-row></table:table><text:p text:style-name="Espace"/>')
+
+
+def sequence_styles(colors):
+    return ''.join(
+        f'<style:style style:name="CRail{c[1:]}" style:family="table-cell"><style:table-cell-properties '
+        f'fo:padding="0cm" fo:border="none" fo:background-color="{mix(c, 0.18)}"/></style:style>'
+        f'<style:style style:name="CCarte{c[1:]}" style:family="table-cell"><style:table-cell-properties '
+        f'fo:padding="0.3cm" fo:border="0.75pt solid {mix(c, 0.35, (239, 230, 218))}"/></style:style>'
+        for c in sorted(colors))
 
 
 def build_odt(fiche, pictures):
@@ -500,25 +626,11 @@ def build_odt(fiche, pictures):
     if sequences:
         body.append('<text:p text:style-name="Titre2">Les séquences</text:p>')
     for index, seq in enumerate(sequences, 1):
-        color = seq['color']
-        accents.add(color)
-        number = f'<text:span text:style-name="Num{color[1:]}"> {index} </text:span>'
-        body.append(f'<text:p text:style-name="SeqTitre{color[1:]}">{number} {escape(seq["titre"])}</text:p>')
-        body.append(f'<text:p text:style-name="Puces">{chips(seq["chips"], seq["duree"])}</text:p>')
-        for key, label, text in seq['blocks']:
-            # « Déroulement » sur fond blanc, les autres blocs gardent leur fond teinté.
-            body.append(block(label, text, ACCENTS.get(key, PRIMARY), white=(key == 'description')))
-        for outil in seq.get('outils', []):
-            body.append(outil_sheet(outil, pictures))
-        body.append(media_list(seq['medias'], pictures))
+        accents.add(seq['color'])
+        body.append(sequence_table(index, seq, pictures))
     body.append(media_list(fiche.get('medias', []), pictures))
     colors = {seq['color'] for seq in sequences}
-    seq_styles = ''.join(
-        f'<style:style style:name="SeqTitre{c[1:]}" style:family="paragraph"><style:paragraph-properties '
-        f'fo:margin-top="0.45cm" fo:margin-bottom="0.15cm" fo:keep-with-next="always" fo:border-bottom="0.75pt solid {mix(c, 0.4)}" '
-        f'fo:padding-bottom="0.08cm"/><style:text-properties fo:font-size="13pt" fo:font-weight="bold" fo:color="{c}"/></style:style>'
-        f'<style:style style:name="Num{c[1:]}" style:family="text"><style:text-properties fo:color="#ffffff" '
-        f'fo:background-color="{c}" fo:font-weight="bold"/></style:style>' for c in colors)
+    seq_styles = sequence_styles({seq['color'] for seq in sequences})
     static = STATIC_STYLES.replace('\n', '')
     namespaces = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
                   'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
@@ -595,7 +707,8 @@ def animation_fiche(item):
         sequences.append({
             'titre': seq.titre,
             'color': sequence_color(type_label),
-            'chips': [type_label, seq.fk_approche.label if seq.fk_approche else '',
+            'partie': type_label,   # écrite dans la bande, pas en pastille
+            'chips': [seq.fk_approche.label if seq.fk_approche else '',
                       seq.fk_modalite.label if seq.fk_modalite else ''],
             'duree': format_minutes(seq.duree_minutes),
             'blocks': [('description', 'Déroulement', seq.description),
@@ -709,14 +822,7 @@ def audio_tile(extension):
         draw.ellipse([*point(cx - 3, cy - 3), *point(cx + 3, cy + 3)], outline='white', width=stroke)
     label = extension.lstrip('.').upper()
     if label:
-        font = None
-        for name in ('LiberationSans-Bold.ttf', 'DejaVuSans-Bold.ttf', 'Arial Bold.ttf'):
-            try:
-                font = ImageFont.truetype(name, 24 * scale)
-                break
-            except OSError:
-                continue
-        font = font or ImageFont.load_default(size=24 * scale)
+        font = bold_font(24 * scale)
         draw.text((width * scale / 2, 300 * scale), label, fill='white', font=font, anchor='mm')
     image = image.resize((width, height), Image.LANCZOS)
     buffer = io.BytesIO()
