@@ -18,7 +18,10 @@ Vue 2 historiques, sans modifier `ancien_animalle/`.
   surlignés autour des mots trouvés et cases à cocher propres à chaque onglet. Les mots
   séparés par des espaces sont tous requis (ET) ; cette règle vaut aussi pour les
   recherches de la pédathèque, des outils et de la médiathèque.
-- Création et remplacement complet des animations, brouillon / à valider,
+- Création et remplacement complet des animations. À la création et sur un
+  brouillon : boutons « Enregistrer le brouillon » et « Finaliser » (passe à
+  « À valider » et prévient les administrateurs). Le menu « État » n’apparaît
+  qu’en modification d’une animation « À valider » ou « Validée » ;
   séquences ordonnées, références et associations de médias. Les identifiants
   existants sont conservés et les champs calculés sont exclus des PUT.
 - Validation et réattribution administrateur, suppression confirmée, commentaires.
@@ -147,12 +150,10 @@ Validation de cette modification : compilation du composant Vue réussie et
 19 tests API réussis sur SQLite temporaire, dont droits, renommage, validation
 et doublons. Le rendu et le parcours navigateur restent à vérifier.
 
-L’encart supérieur du thésaurus crée uniquement des catégories (libellé et code
-obligatoires). Chaque catégorie propose « Ajouter une entrée » après la liste des entrées : le formulaire
-s’ouvre dans son encart et rattache automatiquement l’entrée à cette catégorie.
-Le code de l’entrée reste facultatif ; « Annuler » ferme le formulaire.
-Validation : compilation du script et du template Vue réussie avec
-`@vue/compiler-sfc`. Le rendu et le parcours navigateur restent à vérifier.
+Chaque catégorie propose « Ajouter une entrée » : le formulaire, limité au
+libellé, s’ouvre dans son encart et rattache l’entrée à cette catégorie ;
+« Annuler » le ferme. L’interface ne crée pas de catégorie et ne demande aucun
+code : celui d’un nouveau type d’outil est généré par le backend.
 
 ### Médiathèque : encarts et actions
 

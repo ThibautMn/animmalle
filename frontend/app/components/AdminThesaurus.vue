@@ -1,9 +1,8 @@
 <script setup>
 const api = useApi()
 const catalog = useCatalog()
-const draft = ref({ label: '', reference: '', code: '' })
 const addingGroupId = ref(null)
-const entryDraft = ref({ label: '', code: '' })
+const entryLabel = ref('')
 const error = ref('')
 const busy = ref(false)
 const editingId = ref(null)
@@ -38,7 +37,7 @@ async function load() {
 }
 function addEntry(group) {
   addingGroupId.value = group.id
-  entryDraft.value = { label: '', code: '' }
+  entryLabel.value = ''
   error.value = ''
 }
 async function createEntry(group) {
@@ -47,23 +46,10 @@ async function createEntry(group) {
   try {
     await api('/thesaurus', {
       method: 'POST',
-      body: { ...entryDraft.value, reference: group.code },
+      body: { label: entryLabel.value, reference: group.code },
     })
     addingGroupId.value = null
-    entryDraft.value = { label: '', code: '' }
-    await load()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
-}
-async function create() {
-  busy.value = true
-  error.value = ''
-  try {
-    await api('/thesaurus', { method: 'POST', body: draft.value })
-    draft.value = { label: '', reference: '', code: '' }
+    entryLabel.value = ''
     await load()
   } catch (e) {
     error.value = e.message
@@ -109,21 +95,6 @@ onMounted(load)
 <template>
   <div>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <form class="card" @submit.prevent="create">
-      <h2>Ajouter une catégorie</h2>
-      <div class="inline-form">
-        <label>Libellé *<input v-model="draft.label" required maxlength="80" :disabled="busy" /></label>
-        <label>Code *<input v-model="draft.code" required maxlength="200" :disabled="busy" /></label>
-        <PButton
-          type="submit"
-          class="bare-icon"
-          title="Ajouter la catégorie"
-          aria-label="Ajouter la catégorie"
-          :disabled="busy"
-          ><ActionIcon name="add"
-        /></PButton>
-      </div>
-    </form>
     <section v-for="group in catalog.family('')" :key="group.id" class="card">
       <div class="toolbar">
         <div class="row-actions">
@@ -205,8 +176,7 @@ onMounted(load)
       >
         <h3>Ajouter une entrée dans {{ group.label }}</h3>
         <div class="inline-form">
-          <label>Libellé *<input v-model="entryDraft.label" required maxlength="80" :disabled="busy" /></label>
-          <label>Code<input v-model="entryDraft.code" maxlength="200" :disabled="busy" /></label>
+          <label>Libellé *<input v-model="entryLabel" required maxlength="80" :disabled="busy" /></label>
           <PButton
             type="submit"
             class="bare-icon"

@@ -238,6 +238,11 @@ Animations : `auteur`, `statut` (1 validée, 2 complète à valider, 3 brouillon
 Materials : `kind=media|outil`, `type` répété. Thésaurus : filtre `reference`,
 valeur vide pour les catégories.
 
+`POST /thesaurus` : une entrée `ref.type_outil` envoyée sans `code` en reçoit un,
+tiré du libellé et unique (`debats_echanges`, puis `debats_echanges_2`). Il nomme
+la page `/pages/<code>` et ne change pas au renommage. La création d’une catégorie
+reste possible par l’API, avec `code` obligatoire.
+
 Recherche texte (`q`, listes et `/search`) : chaque mot, séparé par un ou plusieurs
 espaces, est un critère obligatoire (ET), sans ordre ni adjacence imposés ; plusieurs
 paramètres `q` s’additionnent (10 mots au plus, 100 caractères par mot). `/search`

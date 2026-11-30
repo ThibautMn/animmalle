@@ -56,6 +56,9 @@ const canEdit = computed(
       (item.value.auteurs === session.user?.name && item.value.statut !== 1)),
 )
 const path = `/animations/${route.params.id}`
+// État enregistré de la fiche : il détermine les actions proposées en édition.
+const isDraft = computed(() => item.value.statut === 3)
+const hasStateChoice = computed(() => [1, 2].includes(item.value.statut))
 async function load() {
   error.value = ''
   busy.value = true
@@ -310,12 +313,32 @@ onMounted(load)
       <p v-else class="muted">
         {{ item.auteurs }} · modifiée le {{ item.date_modif }}
       </p>
-      <div v-if="editing" class="actions tip-below tip-start">
+      <div v-if="editing" class="actions edit-actions tip-below tip-start">
+        <template v-if="isDraft">
+          <PButton
+            type="submit"
+            form="fiche-form"
+            class="secondary"
+            label="Enregistrer le brouillon"
+            data-tooltip="Enregistre votre travail sans prévenir les administrateurs : vous pourrez le compléter plus tard"
+            :disabled="busy"
+            @click="draft.statut = 3"
+          />
+          <PButton
+            type="submit"
+            form="fiche-form"
+            label="Finaliser"
+            data-tooltip="Enregistre la version finale et prévient les administrateurs pour qu'ils valident l'animation"
+            :disabled="busy"
+            @click="draft.statut = 2"
+          />
+        </template>
         <PButton
+          v-else
           type="submit"
           form="fiche-form"
           label="Enregistrer"
-          data-tooltip="Enregistre l'animation avec l'état choisi"
+          data-tooltip="Enregistre les modifications de l'animation"
           :disabled="busy"
         />
         <PButton
@@ -326,12 +349,12 @@ onMounted(load)
           data-tooltip="Abandonne les modifications et revient à la fiche"
           @click="cancel"
         />
-        <label class="state-field"
+        <label v-if="hasStateChoice" class="state-field"
           >État<select v-model="draft.statut" form="fiche-form">
             <option :value="3">Brouillon</option>
             <option :value="2">Complète, à valider</option>
             <option v-if="session.is_admin" :value="1">Validée</option>
-            <option v-if="session.is_admin || item.statut === 4" :value="4">Archivée</option>
+            <option v-if="session.is_admin" :value="4">Archivée</option>
           </select></label
         >
       </div>
@@ -1269,6 +1292,12 @@ onMounted(load)
 .fiche-head .actions {
   align-items: center;
   gap: 8px;
+}
+/* Téléphone : les info-bulles d'édition s'alignent sur la barre pour rester à l'écran. */
+@media screen and (max-width: 600px) {
+  .edit-actions :deep([data-tooltip]) {
+    position: static;
+  }
 }
 .more {
   position: relative;

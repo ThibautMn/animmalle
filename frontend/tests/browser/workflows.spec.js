@@ -169,7 +169,9 @@ test('Connexion, création ordonnée, modification et commentaire avec rotation 
   ])
     await page.getByLabel(label, { exact: true }).selectOption(value)
   await page.getByLabel('Durée (minutes) *', { exact: true }).fill('10')
-  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'Enregistrer le brouillon', exact: true })
+    .click()
   await expect(
     page.getByRole('heading', { name: 'Découvrir la forêt', exact: true })
   ).toBeVisible()
@@ -185,7 +187,9 @@ test('Connexion, création ordonnée, modification et commentaire avec rotation 
   ).toBe('initial-token')
   await page.getByRole('button', { name: 'Modifier', exact: true }).click()
   await page.getByLabel('Titre *', { exact: true }).fill('La forêt vivante')
-  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'Enregistrer le brouillon', exact: true })
+    .click()
   await expect(
     page.getByRole('heading', { name: 'La forêt vivante', exact: true })
   ).toBeVisible()
@@ -273,7 +277,9 @@ test('Droits visibles, erreur de validation et disposition mobile', async ({
       }
     })
   )
-  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'Enregistrer le brouillon', exact: true })
+    .click()
   await expect(page.getByRole('alert')).toContainText('Validation impossible')
   await expect(page.getByLabel('Titre *', { exact: true })).toHaveValue(
     'Brouillon'

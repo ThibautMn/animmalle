@@ -2,6 +2,8 @@
 from datetime import date, timedelta
 import json
 import random
+import re
+import unicodedata
 from pathlib import Path
 
 from flask import Blueprint, abort, g, jsonify, request, session, current_app, send_file
@@ -1002,6 +1004,18 @@ def thesaurus():
     return {'items': ThesaurusSchema(many=True).dump(g.db.scalars(query))}
 
 
+def tool_type_code(label):
+    """Code libre tiré du libellé : il nomme la page `/pages/<code>` du type d'outil."""
+    plain = unicodedata.normalize('NFKD', label).encode('ascii', 'ignore').decode().lower()
+    base = re.sub(r'[^a-z0-9]+', '_', plain).strip('_')[:70] or 'type_outil'
+    used = set(g.db.scalars(select(Thesaurus.code)))
+    code, number = base, 1
+    while code in used:
+        number += 1
+        code = f'{base}_{number}'
+    return code
+
+
 @api.post('/thesaurus')
 def create_tag():
     require_thesaurus_editor()
@@ -1011,6 +1025,8 @@ def create_tag():
             raise ValidationError({'reference': ['Catégorie introuvable.']})
     elif not data['code']:
         raise ValidationError({'code': ['Code requis pour une catégorie.']})
+    if data['reference'] == 'ref.type_outil' and not data['code']:
+        data['code'] = tool_type_code(data['label'])
     last = g.db.scalar(select(func.max(Thesaurus.position)).where(Thesaurus.reference == data['reference']))
     item = Thesaurus(**data, position=0 if last is None else last + 1)
     g.db.add(item)

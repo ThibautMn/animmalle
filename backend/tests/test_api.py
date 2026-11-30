@@ -841,6 +841,19 @@ class ApiTests(unittest.TestCase):
         self.create_animation()
         self.assertEqual(self.mutate('delete', '/api/thesaurus/1').status_code, 409)
 
+    def test_thesaurus_tool_type_code_generated(self):
+        self.login('admin')
+
+        def create(label, reference='ref.type_outil'):
+            response = self.mutate('post', '/api/thesaurus', {'label': label, 'reference': reference})
+            self.assertEqual(response.status_code, 201, response.json)
+            return response.json['code']
+
+        self.assertEqual(create('Débats & échanges'), 'debats_echanges')
+        self.assertEqual(create('Debats, echanges'), 'debats_echanges_2')
+        self.assertEqual(create('???'), 'type_outil')
+        self.assertEqual(create('Forêt', 'ref.thematiques'), '')
+
     def test_thesaurus_move_changes_display_order(self):
         self.login('admin')
         first = self.mutate('post', '/api/thesaurus', {'label': 'B', 'reference': 'ref.thematiques'}).json
