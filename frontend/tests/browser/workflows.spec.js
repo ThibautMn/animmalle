@@ -244,10 +244,20 @@ test('Droits visibles, erreur de validation et disposition mobile', async ({
   await expect(
     page.getByRole('link', { name: 'Administration', exact: true })
   ).toHaveCount(0)
-  await page.getByRole('link', { name: 'Pédathèque', exact: true }).click()
+  const link = page.getByRole('link', { name: 'Pédathèque', exact: true })
+  await expect(link).toBeHidden()
+  await expect(page.getByRole('searchbox', { name: /Recherche générale/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Menu principal' }).click()
+  await link.click()
+  await expect(link).toBeHidden()
   await expect(
     page.getByText('Aucune ressource pour ces critères.')
   ).toBeVisible()
+  const status = page.getByRole('group', { name: 'Statut' })
+  await expect(status).toBeHidden()
+  await page.getByRole('button', { name: 'Filtres', exact: true }).click()
+  await expect(status).toBeVisible()
+  await page.screenshot({ path: 'test-results/pedatheque-mobile.png' })
   await page
     .getByRole('link', { name: 'Créer une animation', exact: true })
     .click()

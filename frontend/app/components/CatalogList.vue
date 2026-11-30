@@ -63,6 +63,8 @@ const author_matches = computed(() => {
     .slice(0, 10);
 });
 const search_text = ref("");
+// Encarts de filtres de la pédathèque, repliés derrière un bouton sur téléphone.
+const filters_open = ref(false);
 // Critères de recherche supplémentaires : tous doivent être remplis (ET).
 const extra_terms = ref([]);
 // Termes de la dernière recherche aboutie, surlignés dans les résultats.
@@ -355,6 +357,20 @@ onMounted(async () => {
           "
         />
       </div>
+      <button
+        v-if="animations"
+        type="button"
+        class="secondary filters-toggle"
+        aria-controls="filter-boxes"
+        :aria-expanded="filters_open"
+        @click="filters_open = !filters_open"
+      >
+        <i
+          :class="['pi', filters_open ? 'pi-times' : 'pi-bars']"
+          aria-hidden="true"
+        />Filtres
+      </button>
+      <div id="filter-boxes" :class="['filter-boxes', filters_open && 'open']">
       <TagPicker
         v-if="!animations"
         v-model="types"
@@ -423,6 +439,7 @@ onMounted(async () => {
           </div>
         </div>
       </TagPicker>
+      </div>
     </form>
     <div class="catalog-results">
       <p v-if="error" role="alert" class="error">{{ error }}</p>

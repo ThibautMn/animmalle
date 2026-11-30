@@ -12,6 +12,10 @@ import {
 } from '../../../lib/forms.mjs'
 const window = globalThis.window
 const route = useRoute()
+// Colonne de gauche repliable sur tablette ; le choix est conservé d'une fiche à l'autre.
+const asideHidden = useState('fiche-aside-hidden', () => false)
+// Sur téléphone, c'est l'encart des informations clés qui peut être masqué.
+const summaryHidden = useState('fiche-summary-hidden', () => false)
 const api = useApi()
 const session = useSessionStore()
 const catalog = useCatalog()
@@ -410,31 +414,71 @@ onMounted(load)
         class="fiche-layout"
         @submit.prevent="save"
       >
-        <aside class="fiche-aside edit-aside">
-          <section class="summary card edit-summary">
-            <RefSelect
-              v-model="draft.fk_duree_id"
-              :items="catalog.family('ref.duree')"
-              label="Durée totale"
-            />
-            <label>Lieu<input v-model="draft.lieu" /></label>
-            <TagPicker
-              v-for="group in [
-                'ref.thematiques',
-                'ref.lieux',
-                'ref.saison',
-                'ref.public',
-              ]"
-              :key="group"
-              v-model="draft.tags"
-              :items="catalog.family(group)"
-              :legend="
-                catalog.items.value.find((tag) => tag.code === group)?.label ||
-                group
-              "
-            />
-          </section>
-          <div class="aside-spacer" aria-hidden="true"></div>
+        <aside
+          class="fiche-aside edit-aside"
+          :class="{ collapsed: asideHidden, 'summary-hidden': summaryHidden }"
+        >
+          <button
+            type="button"
+            class="aside-toggle"
+            aria-controls="fiche-edit-aside"
+            :aria-expanded="!asideHidden"
+            :aria-label="
+              asideHidden
+                ? 'Afficher la colonne de gauche'
+                : 'Masquer la colonne de gauche'
+            "
+            @click="asideHidden = !asideHidden"
+          >
+            <span>
+              <i
+                :class="[
+                  'pi',
+                  asideHidden ? 'pi-angle-double-right' : 'pi-angle-double-left',
+                ]"
+                aria-hidden="true"
+              />
+              {{ asideHidden ? 'Informations' : 'Masquer' }}
+            </span>
+          </button>
+          <div id="fiche-edit-aside" class="aside-content">
+            <button
+              type="button"
+              class="summary-toggle"
+              :aria-expanded="!summaryHidden"
+              @click="summaryHidden = !summaryHidden"
+            >
+              <i
+                :class="['pi', summaryHidden ? 'pi-eye' : 'pi-eye-slash']"
+                aria-hidden="true"
+              />
+              {{ summaryHidden ? 'Afficher les infos' : 'Masquer les infos' }}
+            </button>
+            <section class="summary card edit-summary">
+              <RefSelect
+                v-model="draft.fk_duree_id"
+                :items="catalog.family('ref.duree')"
+                label="Durée totale"
+              />
+              <label>Lieu<input v-model="draft.lieu" /></label>
+              <TagPicker
+                v-for="group in [
+                  'ref.thematiques',
+                  'ref.lieux',
+                  'ref.saison',
+                  'ref.public',
+                ]"
+                :key="group"
+                v-model="draft.tags"
+                :items="catalog.family(group)"
+                :legend="
+                  catalog.items.value.find((tag) => tag.code === group)?.label ||
+                  group
+                "
+              />
+            </section>
+            <div class="aside-spacer" aria-hidden="true"></div>
+          </div>
         </aside>
         <div class="fiche-main">
           <fieldset
@@ -603,9 +647,49 @@ onMounted(load)
         </div>
       </form>
       <div v-else class="fiche-layout">
-        <aside class="fiche-aside">
-          <AnimationSummary :item="item" />
-          <SequenceToc :sequences="item.sequences" />
+        <aside
+          class="fiche-aside"
+          :class="{ collapsed: asideHidden, 'summary-hidden': summaryHidden }"
+        >
+          <button
+            type="button"
+            class="aside-toggle"
+            aria-controls="fiche-view-aside"
+            :aria-expanded="!asideHidden"
+            :aria-label="
+              asideHidden
+                ? 'Afficher la colonne de gauche'
+                : 'Masquer la colonne de gauche'
+            "
+            @click="asideHidden = !asideHidden"
+          >
+            <span>
+              <i
+                :class="[
+                  'pi',
+                  asideHidden ? 'pi-angle-double-right' : 'pi-angle-double-left',
+                ]"
+                aria-hidden="true"
+              />
+              {{ asideHidden ? 'Informations' : 'Masquer' }}
+            </span>
+          </button>
+          <div id="fiche-view-aside" class="aside-content">
+            <button
+              type="button"
+              class="summary-toggle"
+              :aria-expanded="!summaryHidden"
+              @click="summaryHidden = !summaryHidden"
+            >
+              <i
+                :class="['pi', summaryHidden ? 'pi-eye' : 'pi-eye-slash']"
+                aria-hidden="true"
+              />
+              {{ summaryHidden ? 'Afficher les infos' : 'Masquer les infos' }}
+            </button>
+            <AnimationSummary :item="item" />
+            <SequenceToc :sequences="item.sequences" />
+          </div>
         </aside>
         <div class="fiche-main">
           <fieldset
@@ -816,6 +900,13 @@ onMounted(load)
 }
 .fiche-aside .card {
   margin: 0;
+}
+.aside-toggle,
+.summary-toggle {
+  display: none;
+}
+.aside-content {
+  display: contents;
 }
 .timeline {
   position: relative;
@@ -1085,6 +1176,77 @@ onMounted(load)
     overflow: visible;
   }
   .aside-spacer {
+    display: none;
+  }
+}
+/* Tablette : colonne de gauche sur un tiers de la largeur, pastilles réduites. */
+@media screen and (min-width: 761px) and (max-width: 1180px) {
+  .fiche-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 16px;
+  }
+  .fiche-main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .fiche-aside {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .chips li {
+    padding: 1px 8px;
+    font-size: 0.75rem;
+  }
+  .aside-toggle {
+    display: flex;
+    justify-content: center;
+    padding: 6px 10px;
+    background: var(--c-primary-soft);
+    color: var(--c-primary-dark);
+    font-size: 0.9rem;
+  }
+  /* Colonne repliée : une bande sur toute la hauteur, à gauche de la fiche. */
+  .fiche-layout:has(> .fiche-aside.collapsed) {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .fiche-aside.collapsed {
+    position: static;
+    align-self: stretch;
+    grid-template-rows: minmax(0, 1fr);
+    max-height: none;
+    overflow: visible;
+  }
+  .collapsed .aside-toggle {
+    align-items: flex-start;
+    min-height: 190px;
+    padding: 12px 0;
+  }
+  /* Le libellé reste visible pendant le défilement. */
+  .collapsed .aside-toggle span {
+    position: sticky;
+    top: calc(var(--site-h, 0px) + var(--fiche-h, 0px) + 16px);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    writing-mode: vertical-rl;
+  }
+  .collapsed .aside-content {
+    display: none;
+  }
+}
+/* Téléphone : petit bouton qui masque l'encart des informations clés. */
+@media screen and (max-width: 760px) {
+  .summary-toggle {
+    display: inline-flex;
+    justify-self: end;
+    min-height: 40px;
+    margin: 0 0 -8px;
+    padding: 6px 12px;
+    font-size: 0.9rem;
+    background: var(--c-primary-soft);
+    color: var(--c-primary-dark);
+  }
+  .summary-hidden .summary {
     display: none;
   }
 }

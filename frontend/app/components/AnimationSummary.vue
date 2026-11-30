@@ -95,4 +95,15 @@ const facts = computed(() =>
   background: var(--c-primary-soft);
   font-size: 0.9rem;
 }
+@media (min-width: 761px) and (max-width: 1180px) {
+  .tag-group li {
+    gap: 4px;
+    padding: 1px 8px 1px 3px;
+    font-size: 0.78rem;
+  }
+  .tag-group :deep(.picto) {
+    width: 24px;
+    height: 24px;
+  }
+}
 </style>

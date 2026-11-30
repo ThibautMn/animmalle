@@ -143,6 +143,12 @@ async function logout() {
     error.value = e.message
   }
 }
+// Menu principal replié derrière un bouton sur téléphone ; refermé à chaque navigation.
+const menuOpen = ref(false)
+watch(
+  () => current.value.fullPath,
+  () => (menuOpen.value = false),
+)
 // Recherche générale : la saisie reste affichée sur la page des résultats.
 const searchText = ref('')
 watch(
@@ -197,7 +203,14 @@ onMounted(async () => {
         >Anim’Malle <small>Parc national des Cévennes</small></span
       ></NuxtLink
     >
-    <nav v-if="session.user" class="topnav" aria-label="Navigation principale">
+    <nav
+      v-if="session.user"
+      id="main-menu"
+      :class="['topnav', menuOpen && 'open']"
+      aria-label="Navigation principale"
+      @click="menuOpen = false"
+      @keydown.esc="menuOpen = false"
+    >
       <NuxtLink to="/">Accueil</NuxtLink>
       <NuxtLink to="/animations">Pédathèque</NuxtLink>
       <NuxtLink to="/materials">Médiathèque</NuxtLink>
@@ -224,7 +237,15 @@ onMounted(async () => {
     <div v-if="session.user" class="userbox">
       <span class="avatar" aria-hidden="true">{{ initials }}</span>
       <span class="name">{{ firstName }}</span>
-      <PButton class="linkbtn" label="Se déconnecter" @click="logout" />
+      <PButton
+        class="linkbtn logout"
+        aria-label="Se déconnecter"
+        title="Se déconnecter"
+        @click="logout"
+        ><i class="pi pi-sign-out" aria-hidden="true" /><span
+          >Se déconnecter</span
+        ></PButton
+      >
       <NuxtLink
         v-if="session.is_admin || session.can_edit_thesaurus"
         class="admin-link"
@@ -233,6 +254,18 @@ onMounted(async () => {
         ><i class="pi pi-cog" aria-hidden="true" /><span>Administration</span></NuxtLink
       >
     </div>
+    <button
+      v-if="session.user"
+      type="button"
+      class="menu-toggle"
+      aria-controls="main-menu"
+      :aria-expanded="menuOpen"
+      aria-label="Menu principal"
+      @click="menuOpen = !menuOpen"
+      @keydown.esc="menuOpen = false"
+    >
+      <i :class="['pi', menuOpen ? 'pi-times' : 'pi-bars']" aria-hidden="true" />
+    </button>
   </header>
   <main id="content">
     <p v-if="error" role="alert" class="error">{{ error }}</p>

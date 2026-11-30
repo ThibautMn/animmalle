@@ -197,6 +197,31 @@ Chaque son affiche sur une même ligne le lecteur audio, le titre à sa droite,
 puis une icône sans fond pour télécharger le fichier original.
 Validation : `npm run build` réussi avec Node 24.18.0 ; rendu navigateur à vérifier.
 
+## Affichage sur téléphone (760 px et moins)
+
+Le menu principal est replié derrière un bouton ; la recherche générale reste
+visible sous l’en-tête. La déconnexion se réduit à une icône. Dans la
+pédathèque, les encarts de filtres s’ouvrent avec le bouton « Filtres » (la
+recherche et l’auteur restent visibles). La médiathèque et les séquences d’une
+animation affichent deux médias par ligne. L’affichage plus large est inchangé.
+
+Sur la fiche d’une animation, en consultation comme en modification, un bouton
+« Masquer les infos » / « Afficher les infos », avec une icône en forme d’œil,
+agit sur l’encart des informations (durée, lieu, thématiques, saison,
+public…). Le sommaire des séquences reste affiché.
+
+## Affichage sur tablette (de 761 à 1180 px)
+
+Le menu principal et la déconnexion se présentent comme sur téléphone. Dans la
+pédathèque et sur la fiche d’une animation, la colonne de gauche occupe un tiers
+de la largeur. Les pastilles de la fiche sont un peu plus petites. La
+médiathèque et les séquences d’une animation affichent trois médias par ligne.
+
+Sur la fiche d’une animation, en consultation comme en modification, le bouton
+« Masquer » replie la colonne de gauche en une bande « Informations » ; un appui
+sur cette bande la réaffiche. Le choix est conservé d’une fiche à l’autre tant que
+l’application n’est pas rechargée.
+
 ## Administration
 
 Un bouton rond avec une roue crantée, tout à droite de l’en-tête (après « Se
