@@ -3,7 +3,7 @@ import { useSessionStore } from "~/stores/session";
 import { ANIMATION_FILTER_GROUPS, formatMinutes } from "../../lib/forms.mjs";
 import { toPlainText } from "../../lib/richtext.mjs";
 import { resourcePath } from "../../lib/paths.mjs";
-import { highlightParts, splitTerms } from "../../lib/search.mjs";
+import { highlightParts, searchTerms, splitTerms, withoutPaging } from "../../lib/search.mjs";
 import { STATUSES, statusLabel } from "../../lib/status.mjs";
 import { foldText } from "../../lib/text.mjs";
 const props = defineProps({
@@ -32,7 +32,6 @@ const heading = animations
   : props.kind === "outil"
     ? "Les outils facilitateurs"
     : "La médiathèque";
-const items = ref([]);
 const tags = ref([]);
 const types = ref([]);
 const difficulties = ref([]);
@@ -102,87 +101,61 @@ function sort_arrow(mode) {
   if (sort_mode.value !== mode) return '';
   return (mode === 'date') === sort_desc.value ? '↓' : '↑';
 }
-const page = ref(1);
-const page_size = 20;
-const total = ref(0);
-const busy = ref(false);
-const error = ref("");
 // Dernière recherche de la pédathèque, réutilisée par la fiche pour les flèches précédente/suivante
 const animation_search = useState("animation_search", () => null);
 // Critères de la dernière recherche de la médiathèque, pour les flèches de l'aperçu.
 const media_filters = ref(null);
 // Dernière recherche des outils facilitateurs, réutilisée par la fiche pour les flèches.
 const outil_search = useState("outil_search", () => null);
-let requestId = 0;
 let duration_max_ready = false;
 let skip_duration_watch = false;
-async function search(reset = false) {
-  if (reset) page.value = 1;
-  const current = ++requestId;
-  busy.value = true;
-  error.value = "";
-  try {
-    const query = { page: page.value, page_size, tag: tags.value, non_tag: non_tags.value };
-    if (sort_mode.value) {
-      query.tri = sort_mode.value;
-      query.ordre = sort_desc.value ? 'desc' : 'asc';
-    }
-    if (animations) {
-      if (author.value) query.auteur = author.value;
-      const terms = [search_text.value, ...extra_terms.value]
-        .map((term) => term.trim())
-        .filter(Boolean);
-      if (terms.length) query.q = terms;
-      if (statuses.value.length) query.statut = statuses.value;
-      if (non_statuses.value.length) query.non_statut = non_statuses.value;
-      // Champ numérique vidé = null ou chaîne vide : borne ignorée.
-      if (Number.isInteger(duration_min.value))
-        query.duree_min = duration_min.value;
-      if (Number.isInteger(duration_max.value))
-        query.duree_max = duration_max.value;
-    } else {
-      query.type = types.value;
-      query.non_type = non_types.value;
-      if (props.kind === 'outil') {
-        query.difficulte = difficulties.value;
-        query.non_difficulte = non_difficulties.value;
-      }
-      const terms = [search_text.value, ...extra_terms.value]
-        .map((term) => term.trim())
-        .filter(Boolean);
-      if (terms.length) query.q = terms;
-    }
-    const result = await api(endpoint, { query });
-    if (current === requestId) {
-      if (animations) {
-        const { page: _page, page_size: _size, ...filters } = query;
-        animation_search.value = filters;
-      } else if (thumbnails) {
-        const { page: _page, page_size: _size, ...filters } = query;
-        media_filters.value = filters;
-      } else if (props.kind === "outil" && !props.picker) {
-        const { page: _page, page_size: _size, ...filters } = query;
-        outil_search.value = filters;
-      }
-      marked_terms.value = splitTerms(query.q || []);
-      items.value = result.items;
-      total.value = result.total;
-      // Bornes par défaut : la plus courte et la plus longue animation (sans effet sur la liste).
-      if (animations && !duration_max_ready) {
-        duration_max_ready = true;
-        if (result.duree_max > 0 && duration_max.value === null) {
-          skip_duration_watch = true;
-          duration_max.value = result.duree_max;
-          if (duration_min.value === null) duration_min.value = result.duree_min;
-        }
-      }
-    }
-  } catch (e) {
-    if (current === requestId) error.value = e.message;
-  } finally {
-    if (current === requestId) busy.value = false;
+function build_query() {
+  const query = { tag: tags.value, non_tag: non_tags.value };
+  if (sort_mode.value) {
+    query.tri = sort_mode.value;
+    query.ordre = sort_desc.value ? 'desc' : 'asc';
   }
+  if (animations) {
+    if (author.value) query.auteur = author.value;
+    if (statuses.value.length) query.statut = statuses.value;
+    if (non_statuses.value.length) query.non_statut = non_statuses.value;
+    // Champ numérique vidé = null ou chaîne vide : borne ignorée.
+    if (Number.isInteger(duration_min.value))
+      query.duree_min = duration_min.value;
+    if (Number.isInteger(duration_max.value))
+      query.duree_max = duration_max.value;
+  } else {
+    query.type = types.value;
+    query.non_type = non_types.value;
+    if (props.kind === 'outil') {
+      query.difficulte = difficulties.value;
+      query.non_difficulte = non_difficulties.value;
+    }
+  }
+  const terms = searchTerms([search_text.value, ...extra_terms.value]);
+  if (terms.length) query.q = terms;
+  return query;
 }
+const { items, page, pageCount: page_count, busy, error, search, searchSoon, go: go_to_page } = usePagedSearch({
+  endpoint,
+  buildQuery: build_query,
+  onResult(result, query) {
+    const filters = withoutPaging(query);
+    if (animations) animation_search.value = filters;
+    else if (thumbnails) media_filters.value = filters;
+    else if (props.kind === "outil" && !props.picker) outil_search.value = filters;
+    marked_terms.value = splitTerms(query.q || []);
+    // Bornes par défaut : la plus courte et la plus longue animation (sans effet sur la liste).
+    if (animations && !duration_max_ready) {
+      duration_max_ready = true;
+      if (result.duree_max > 0 && duration_max.value === null) {
+        skip_duration_watch = true;
+        duration_max.value = result.duree_max;
+        if (duration_min.value === null) duration_min.value = result.duree_min;
+      }
+    }
+  },
+});
 const { askConfirm } = useConfirm();
 async function remove(item) {
   if (
@@ -199,7 +172,6 @@ async function remove(item) {
     error.value = e.message;
   }
 }
-let timer;
 watch(
   [author, search_text, extra_terms, statuses, non_statuses, tags, non_tags, types, non_types, difficulties, non_difficulties, duration_min, duration_max, sort_mode, sort_desc],
   () => {
@@ -207,36 +179,13 @@ watch(
       skip_duration_watch = false;
       return;
     }
-    clearTimeout(timer);
-    timer = setTimeout(() => search(true), 300);
+    searchSoon();
   },
   { deep: true },
 );
-onBeforeUnmount(() => clearTimeout(timer));
-const page_count = computed(() =>
-  Math.max(1, Math.ceil(total.value / page_size)),
-);
-// Numéros affichés : première, dernière, page courante et ses voisines
-const page_entries = computed(() => {
-  const last = page_count.value;
-  const wanted = new Set([1, last]);
-  for (let n = page.value - 1; n <= page.value + 1; n++)
-    if (n >= 1 && n <= last) wanted.add(n);
-  const entries = [];
-  let previous = 0;
-  for (const n of [...wanted].sort((a, b) => a - b)) {
-    if (n - previous === 2) entries.push(previous + 1);
-    else if (n - previous > 2) entries.push(null);
-    entries.push(n);
-    previous = n;
-  }
-  return entries;
-});
 async function go(target) {
-  if (target < 1 || target > page_count.value || target === page.value) return;
-  page.value = target;
-  await search();
-  if (!props.picker) window.scrollTo({ top: 0, behavior: "smooth" });
+  if ((await go_to_page(target)) && !props.picker)
+    window.scrollTo({ top: 0, behavior: "smooth" });
 }
 onMounted(async () => {
   await search();
@@ -444,7 +393,6 @@ onMounted(async () => {
         <PaginationNav
           :page="page"
           :page-count="page_count"
-          :entries="page_entries"
           :busy="busy"
           @go="go"
         />
@@ -636,7 +584,6 @@ onMounted(async () => {
         <PaginationNav
           :page="page"
           :page-count="page_count"
-          :entries="page_entries"
           :busy="busy"
           @go="go"
         />

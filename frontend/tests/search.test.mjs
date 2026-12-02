@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { highlightParts, pageEntries, splitTerms } from "../lib/search.mjs";
+import {
+  highlightParts,
+  pageEntries,
+  searchTerms,
+  splitTerms,
+  withoutPaging,
+} from "../lib/search.mjs";
 
 test("les mots sont séparés par un ou plusieurs espaces, sans doublon", () => {
   assert.deepEqual(splitTerms("  jeux   castor "), ["jeux", "castor"]);
@@ -58,4 +64,17 @@ test("la pagination garde les extrémités et la page courante", () => {
   assert.deepEqual(pageEntries(1, 3), [1, 2, 3]);
   assert.deepEqual(pageEntries(5, 10), [1, null, 4, 5, 6, null, 10]);
   assert.deepEqual(pageEntries(3, 10), [1, 2, 3, 4, null, 10]);
+});
+
+test("les champs de recherche vides sont ignorés", () => {
+  assert.deepEqual(searchTerms([" jeux de piste ", "", "  ", "castor"]), [
+    "jeux de piste",
+    "castor",
+  ]);
+});
+
+test("la pagination est retirée des critères sans modifier la requête", () => {
+  const query = { page: 2, page_size: 20, tag: [1], q: ["a"] };
+  assert.deepEqual(withoutPaging(query), { tag: [1], q: ["a"] });
+  assert.equal(query.page, 2);
 });

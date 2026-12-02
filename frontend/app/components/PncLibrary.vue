@@ -1,5 +1,6 @@
 <script setup>
 import { fileExtension, fileKind, typeIdForKind } from '../../lib/files.mjs'
+import { createLatest } from '../../lib/paged-search.mjs'
 
 // Médiathèque du PNC : recherche d'un taxon Taxref (autocomplétion), puis médias TaxHub de ce taxon.
 const emit = defineEmits(['add'])
@@ -15,8 +16,8 @@ const importing = ref(0)
 const { busy, error, run } = useAction()
 const previewed = ref(null)
 const previewDialog = ref(null)
-let timer = null
-let searchId = 0
+const debounce = useDebounce(300)
+const latest = createLatest()
 const MIN_CHARS = 3
 function extension(media) {
   return fileExtension(new URL(media.url).pathname)
@@ -28,7 +29,7 @@ function taxonLabel(item) {
   return item.nom_vern ? `${item.nom_vern.split(',')[0]} (${item.lb_nom})` : item.lb_nom
 }
 function suggest(event) {
-  clearTimeout(timer)
+  debounce.cancel()
   // Valeur lue sur le champ : ne dépend pas de l'ordre des écouteurs de v-model.
   const term = event.target.value.trim()
   if (term.length < MIN_CHARS) {
@@ -36,18 +37,18 @@ function suggest(event) {
     listOpen.value = false
     return
   }
-  timer = setTimeout(async () => {
-    const current = ++searchId
+  debounce.schedule(async () => {
+    const isCurrent = latest()
     try {
       const result = await api('/taxhub/taxa', { query: { q: term } })
-      if (current !== searchId) return
+      if (!isCurrent()) return
       suggestions.value = result.items
       listOpen.value = true
       error.value = ''
     } catch (e) {
-      if (current === searchId) error.value = e.message
+      if (isCurrent()) error.value = e.message
     }
-  }, 300)
+  })
 }
 async function choose(item) {
   listOpen.value = false
@@ -86,7 +87,6 @@ async function pick(media) {
     importing.value = 0
   }
 }
-onBeforeUnmount(() => clearTimeout(timer))
 </script>
 <template>
   <div class="pnc-library">

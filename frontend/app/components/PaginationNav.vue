@@ -1,11 +1,12 @@
 <script setup>
-defineProps({
+import { pageEntries } from "../../lib/search.mjs";
+const props = defineProps({
   page: { type: Number, required: true },
   pageCount: { type: Number, required: true },
-  entries: { type: Array, required: true },
   busy: { type: Boolean, default: false },
 });
 defineEmits(["go"]);
+const entries = computed(() => pageEntries(props.page, props.pageCount));
 </script>
 <template>
   <nav v-if="pageCount > 1" class="pagination" aria-label="Pagination">

@@ -72,3 +72,14 @@ export function pageEntries(page, last) {
   }
   return entries;
 }
+
+// Champs de recherche saisis : chacun est un critère, les champs vides sont ignorés.
+export function searchTerms(values) {
+  return values.map((value) => value.trim()).filter(Boolean);
+}
+
+// Critères d'une recherche sans la pagination, pour la rejouer ailleurs (flèches précédente/suivante).
+export function withoutPaging(query) {
+  const { page, page_size, ...filters } = query;
+  return filters;
+}

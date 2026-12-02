@@ -22,12 +22,24 @@ const themes = ref([])
 // Médiathèque
 const query = ref('')
 const types = ref([])
-const results = ref([])
 const searched = ref(false)
-const page = ref(1)
-const total = ref(0)
 const PAGE_SIZE = 12  // 3 lignes de 4 vignettes
-let timer = null
+const {
+  items: results,
+  page,
+  pageCount,
+  search,
+  searchSoon,
+  go: goTo,
+  reset: resetSearch
+} = usePagedSearch({
+  endpoint: '/media',
+  buildQuery: () => ({ q: query.value, type: types.value }),
+  pageSize: PAGE_SIZE,
+  busy,
+  error,
+  onResult: () => (searched.value = true)
+})
 const tabs = [
   ['upload', "Depuis l'ordinateur"],
   ['pnc', 'Médiathèque du PNC'],
@@ -50,10 +62,8 @@ function reset() {
   themes.value = []
   query.value = ''
   types.value = []
-  results.value = []
+  resetSearch()
   searched.value = false
-  page.value = 1
-  total.value = 0
   error.value = ''
 }
 defineExpose({ open })
@@ -104,40 +114,20 @@ async function upload() {
     close()
   })
 }
-async function search(reset = true) {
-  if (reset) page.value = 1
-  await run(async () => {
-    const result = await api('/media', {
-      query: { q: query.value, type: types.value, page: page.value, page_size: PAGE_SIZE }
-    })
-    results.value = result.items
-    total.value = result.total
-    searched.value = true
-  })
-}
 const pager = computed(() => ({
   page: page.value,
-  pageCount: Math.ceil(total.value / PAGE_SIZE),
+  pageCount: pageCount.value,
   busy: busy.value
 }))
-function goTo(value) {
-  page.value = value
-  search(false)
-}
-function searchSoon() {
-  clearTimeout(timer)
-  timer = setTimeout(() => search(), 300)
-}
 function pick(media) {
   emit('add', media)
   close()
 }
-watch(types, () => dialog.value?.open && search())
+watch(types, () => dialog.value?.open && search(true))
 watch(tab, (value) => {
   error.value = ''
-  if (value === 'library' && !searched.value) search()
+  if (value === 'library' && !searched.value) search(true)
 })
-onBeforeUnmount(() => clearTimeout(timer))
 </script>
 <template>
   <dialog
@@ -226,8 +216,8 @@ onBeforeUnmount(() => clearTimeout(timer))
         type="search"
         placeholder="Rechercher un média…"
         aria-label="Rechercher dans la médiathèque"
-        @input="searchSoon"
-        @keydown.enter.prevent="search()"
+        @input="searchSoon()"
+        @keydown.enter.prevent="search(true)"
       />
       <TagPicker
         v-model="types"

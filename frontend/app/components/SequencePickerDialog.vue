@@ -3,7 +3,6 @@ import { formatMinutes, sequenceRefs } from '../../lib/forms.mjs'
 import { excerpt } from '../../lib/text.mjs'
 // Fenêtre modale listant toutes les séquences existantes pour en ajouter une copie à l'animation en cours.
 const emit = defineEmits(['add'])
-const api = useApi()
 const catalog = useCatalog()
 const dialog = ref(null)
 const opened = ref(false)
@@ -15,46 +14,22 @@ const queryKeys = {
   fk_approche_id: 'approche',
   fk_modalite_id: 'modalite'
 }
-const items = ref([])
-const total = ref(0)
-const page = ref(1)
-const pageSize = 20
-const busy = ref(false)
-const error = ref('')
-let requestId = 0
-let timer = null
-const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-async function search() {
-  const current = ++requestId
-  busy.value = true
-  error.value = ''
-  try {
+const { items, total, page, pageCount, busy, error, search, searchSoon, go } = usePagedSearch({
+  endpoint: '/sequences',
+  buildQuery() {
+    const query = {}
     // Chaque mot est un critère distinct : tous doivent être présents (ET).
     const terms = text.value.split(/\s+/).filter(Boolean)
-    const query = { page: page.value, page_size: pageSize }
     if (terms.length) query.q = terms
     for (const [key, name] of Object.entries(queryKeys))
       if (filters.value[key].length) query[name] = filters.value[key]
-    const result = await api('/sequences', { query })
-    if (current !== requestId) return
-    items.value = result.items
-    total.value = result.total
-  } catch (e) {
-    if (current === requestId) error.value = e.message
-  } finally {
-    if (current === requestId) busy.value = false
+    return query
   }
-}
+})
 watch([text, filters], () => {
   page.value = 1
-  clearTimeout(timer)
-  timer = setTimeout(search, 300)
+  searchSoon(false)
 }, { deep: true })
-function go(target) {
-  if (target < 1 || target > pageCount.value) return
-  page.value = target
-  search()
-}
 async function open() {
   opened.value = true
   dialog.value.showModal()
@@ -68,7 +43,6 @@ async function open() {
 function close() {
   dialog.value?.close()
 }
-onBeforeUnmount(() => clearTimeout(timer))
 defineExpose({ open, close })
 </script>
 <template>

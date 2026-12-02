@@ -278,3 +278,17 @@ ajouté serait visible dans les textes dont les retours à la ligne sont conserv
 
 Validation du 2 décembre 2026 : `npm test` (33 tests) et `npm run build` réussis ;
 tests Playwright et affichage réel non exécutés.
+
+## Recherche paginée
+
+`usePagedSearch({ endpoint, buildQuery, pageSize, … })` gère les résultats, la
+page courante, l’anti-rebond de 300 ms et l’abandon des réponses obsolètes ; sa
+logique testable est dans `lib/paged-search.mjs`. `buildQuery` retourne les
+critères sans la pagination, ou `null` pour vider les résultats. `useDebounce`
+sert seul aux saisies non paginées (autocomplétion Taxref). `PaginationNav`
+calcule lui-même les numéros à partir de `page` et `page-count` ; `MediaPager`
+reste sa variante compacte, au rendu distinct.
+
+Validation : `npm test` (53 tests) et `npm run build` réussis ; tests Playwright
+6 sur 7 (échec connu : disposition mobile), plus un parcours temporaire non
+conservé couvrant les recherches paginées. Backend réel et affichage non vérifiés.

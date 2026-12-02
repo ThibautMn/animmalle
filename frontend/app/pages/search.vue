@@ -1,9 +1,8 @@
 <script setup>
 import { resourcePath } from '../../lib/paths.mjs'
 import { ANIMATION_FILTER_GROUPS } from '../../lib/forms.mjs'
-import { pageEntries, splitTerms } from '../../lib/search.mjs'
+import { splitTerms } from '../../lib/search.mjs'
 import { STATUSES, statusLabel } from '../../lib/status.mjs'
-const api = useApi()
 const catalog = useCatalog()
 const route = useRoute()
 const tabs = [
@@ -11,7 +10,6 @@ const tabs = [
   { key: 'outils', label: 'Outils facilitateurs' },
   { key: 'media', label: 'Média' }
 ]
-const page_size = 20
 const kind = computed(() =>
   tabs.some((tab) => tab.key === route.query.onglet) ? route.query.onglet : 'animations'
 )
@@ -25,62 +23,23 @@ const filters = reactive({
   outils: { type: [], non_type: [], difficulte: [], non_difficulte: [] },
   media: { type: [], non_type: [], tag: [], non_tag: [] }
 })
-const items = ref([])
-const total = ref(0)
 const counts = ref(null)
-const page = ref(1)
-const busy = ref(false)
-const error = ref('')
-let requestId = 0
-async function search(reset = false) {
-  if (reset) page.value = 1
-  const current = ++requestId
-  error.value = ''
-  if (!terms.value.length) {
-    items.value = []
-    total.value = 0
-    counts.value = null
-    busy.value = false
-    return
-  }
-  busy.value = true
-  try {
-    const result = await api('/search', {
-      query: {
-        q: query_text.value,
-        kind: kind.value,
-        page: page.value,
-        page_size,
-        ...filters[kind.value]
-      }
-    })
-    if (current !== requestId) return
-    items.value = result.items
-    total.value = result.total
-    counts.value = result.counts
-  } catch (e) {
-    if (current !== requestId) return
-    items.value = []
-    total.value = 0
-    error.value = e.message
-  } finally {
-    if (current === requestId) busy.value = false
-  }
-}
-let timer
-watch(
-  filters,
-  () => {
-    clearTimeout(timer)
-    timer = setTimeout(() => search(true), 300)
-  },
-  { deep: true }
-)
+const { items, total, page, pageCount: page_count, busy, error, search, searchSoon, go: go_to_page } =
+  usePagedSearch({
+    endpoint: '/search',
+    buildQuery: () =>
+      terms.value.length
+        ? { q: query_text.value, kind: kind.value, ...filters[kind.value] }
+        : null,
+    clearOnError: true,
+    onResult: (result) => (counts.value = result.counts),
+    onClear: () => (counts.value = null)
+  })
+watch(filters, () => searchSoon(), { deep: true })
 watch(
   () => [route.query.q, route.query.onglet],
   () => search(true)
 )
-onBeforeUnmount(() => clearTimeout(timer))
 onMounted(async () => {
   search(true)
   try {
@@ -89,13 +48,8 @@ onMounted(async () => {
     error.value = e.message
   }
 })
-const page_count = computed(() => Math.max(1, Math.ceil(total.value / page_size)))
-const entries = computed(() => pageEntries(page.value, page_count.value))
 async function go(target) {
-  if (target < 1 || target > page_count.value || target === page.value) return
-  page.value = target
-  await search()
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+  if (await go_to_page(target)) window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 // Critères de la recherche de médias, pour les flèches de l'aperçu.
 const media_query = computed(() => ({ q: terms.value, ...filters.media }))
@@ -207,7 +161,6 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
           <PaginationNav
             :page="page"
             :page-count="page_count"
-            :entries="entries"
             :busy="busy"
             @go="go"
           />
@@ -276,7 +229,6 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
           <PaginationNav
             :page="page"
             :page-count="page_count"
-            :entries="entries"
             :busy="busy"
             @go="go"
           />
