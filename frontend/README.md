@@ -289,6 +289,10 @@ sert seul aux saisies non paginées (autocomplétion Taxref). `PaginationNav`
 calcule lui-même les numéros à partir de `page` et `page-count` ; `MediaPager`
 reste sa variante compacte, au rendu distinct.
 
+`tests/browser/search.spec.js` couvre dans le navigateur (API simulée) la
+pagination et le filtrage du catalogue, de la page de recherche, des séquences
+existantes et de la médiathèque.
+
 Validation : `npm test` (53 tests) et `npm run build` réussis ; tests Playwright
-6 sur 7 (échec connu : disposition mobile), plus un parcours temporaire non
-conservé couvrant les recherches paginées. Backend réel et affichage non vérifiés.
+10 sur 11 (échec connu : disposition mobile). Backend réel et affichage non
+vérifiés.
