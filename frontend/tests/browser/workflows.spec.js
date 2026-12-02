@@ -1,5 +1,15 @@
 import { test, expect } from '@playwright/test'
 
+// PNG d'un pixel, pour les vignettes et l'aperçu.
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64'
+)
+const CORS = {
+  'Access-Control-Allow-Origin': 'http://127.0.0.1:3107',
+  'Access-Control-Allow-Credentials': 'true'
+}
+
 async function fixture(page, admin = true) {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -43,10 +53,7 @@ async function fixture(page, admin = true) {
       const response = (data) =>
         route.fulfill({
           json: data,
-          headers: {
-            'Access-Control-Allow-Origin': 'http://127.0.0.1:3107',
-            'Access-Control-Allow-Credentials': 'true'
-          }
+          headers: CORS
         })
       if (method === 'OPTIONS')
         return route.fulfill({
@@ -77,6 +84,24 @@ async function fixture(page, admin = true) {
           csrf_token: 'initial-token'
         })
       if (path === '/thesaurus') return response({ items: tags })
+      if (/^\/thesaurus\/\d+(\/pictogram)?$/.test(path) && method === 'DELETE')
+        return response({})
+      if (path === '/media/1/thumbnail' || path === '/media/1/preview')
+        return route.fulfill({
+          body: PIXEL,
+          contentType: 'image/png',
+          headers: CORS
+        })
+      if (path === '/animations/demo/neighbors')
+        return response({
+          found: true,
+          previous: null,
+          next: { id: 'suite', titre: 'La suite' }
+        })
+      if (path === '/animations/demo/comments/1' && method === 'DELETE') {
+        comments = []
+        return response({})
+      }
       if (path === '/authors' || path === '/users')
         return response({ items: ['Alice'] })
       if (path === '/animations' && method === 'POST') {
@@ -156,9 +181,9 @@ test('Connexion, création ordonnée, modification et commentaire avec rotation 
   page
 }) => {
   const { errors, calls } = await fixture(page)
-  await page.getByRole('link', { name: 'Préparer une animation' }).click()
+  await page.getByRole('link', { name: 'Créer une animation' }).click()
   await page.getByLabel('Titre *', { exact: true }).fill('Découvrir la forêt')
-  await page.getByRole('button', { name: 'Ajouter une séquence' }).click()
+  await page.getByRole('button', { name: 'Ajouter une séquence', exact: true }).click()
   await page
     .getByLabel('Titre de la séquence *', { exact: true })
     .fill('Écouter')
@@ -176,7 +201,7 @@ test('Connexion, création ordonnée, modification et commentaire avec rotation 
     page.getByRole('heading', { name: 'Découvrir la forêt', exact: true })
   ).toBeVisible()
   await expect(
-    page.getByRole('heading', { name: '1. Écouter', exact: true })
+    page.getByRole('heading', { name: 'Écouter', level: 3 })
   ).toBeVisible()
   const creation = calls.find(
     (call) => call.path === '/animations' && call.method === 'POST'
@@ -193,16 +218,69 @@ test('Connexion, création ordonnée, modification et commentaire avec rotation 
   await expect(
     page.getByRole('heading', { name: 'La forêt vivante', exact: true })
   ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Animation suivante : La suite' })
+  ).toBeVisible()
+  await page.getByRole('heading', { name: 'Commentaires (0)' }).click()
   await page.getByLabel('Votre commentaire').fill('À tester au printemps')
   await page.getByRole('button', { name: 'Publier', exact: true }).click()
   await expect(
     page.getByText('À tester au printemps', { exact: true })
   ).toBeVisible()
   await page.screenshot({ path: 'test-results/animation.png', fullPage: true })
+
+  // Suppression d'un commentaire : annulation puis validation.
+  const dialog = page.locator('dialog.confirm-dialog')
+  const deletions = () => calls.filter((call) => call.method === 'DELETE')
+  const removeComment = page.getByRole('button', {
+    name: 'Supprimer le commentaire'
+  })
+  await removeComment.click()
+  await expect(dialog).toContainText('Supprimer ce commentaire ?')
+  await dialog.getByRole('button', { name: 'Annuler' }).click()
+  await expect(dialog).toBeHidden()
+  expect(deletions()).toHaveLength(0)
+  await removeComment.click()
+  await dialog.getByRole('button', { name: 'Valider' }).click()
+  await expect(
+    page.getByText('À tester au printemps', { exact: true })
+  ).toHaveCount(0)
+  expect(deletions().map((call) => call.path)).toEqual([
+    '/animations/demo/comments/1'
+  ])
+
+  // Retrait d'une séquence en édition.
+  await page.getByRole('button', { name: 'Modifier', exact: true }).click()
+  const title = page.getByLabel('Titre de la séquence *', { exact: true })
+  const removeSequence = page.getByRole('button', {
+    name: 'Retirer la séquence'
+  })
+  await removeSequence.click()
+  await expect(dialog).toContainText('Retirer cette séquence')
+  await page.keyboard.press('Escape')
+  await expect(title).toHaveCount(1)
+  await removeSequence.click()
+  await dialog.getByRole('button', { name: 'Valider' }).click()
+  await expect(title).toHaveCount(0)
+
+  // Quitter pendant l'édition reste confirmé par le navigateur ; « Annuler » rétablit la fiche.
+  const messages = []
+  page.once('dialog', (native) => {
+    messages.push(native.message())
+    native.dismiss()
+  })
+  await page.getByRole('link', { name: '← Pédathèque' }).click()
+  await expect.poll(() => messages).toEqual([
+    'Quitter sans enregistrer les modifications ?'
+  ])
+  await page.getByRole('button', { name: 'Annuler', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Écouter', level: 3 })
+  ).toBeVisible()
   expect(errors).toEqual([])
 })
 
-test('Médiathèque, formulaire multipart, téléchargement et pages outils', async ({
+test('Médiathèque, formulaire multipart, aperçu, vignette, téléchargement et page outil', async ({
   page
 }) => {
   const { errors, calls } = await fixture(page)
@@ -223,16 +301,89 @@ test('Médiathèque, formulaire multipart, téléchargement et pages outils', as
     calls.find((call) => call.path === '/media' && call.method === 'POST')
       .headers['content-type']
   ).toContain('multipart/form-data')
+  const preview = page.getByRole('dialog', { name: 'Aperçu de la pièce jointe' })
+  const openPreview = page.getByRole('button', {
+    name: 'Aperçu de la pièce jointe',
+    exact: true
+  })
+  // Deux ouvertures : l'URL locale libérée à la fermeture est recréée.
+  for (let i = 0; i < 2; i++) {
+    await openPreview.click()
+    const image = preview.getByAltText('Pièce jointe de la ressource')
+    await expect(image).toHaveAttribute('src', /^blob:/)
+    await expect
+      .poll(() => image.evaluate((node) => node.naturalWidth))
+      .toBe(1)
+    if (i === 0)
+      await preview.getByRole('button', { name: 'Fermer' }).click()
+  }
   const download = page.waitForEvent('download')
-  await page
-    .getByRole('button', { name: 'Télécharger la pièce jointe', exact: true })
+  await preview
+    .getByRole('button', { name: 'Télécharger le média', exact: true })
     .click()
   expect((await download).suggestedFilename()).toBe('test.txt')
+  await preview.getByRole('button', { name: 'Fermer' }).click()
+  await page.getByRole('link', { name: 'Médiathèque', exact: true }).click()
+  const thumbnail = page.locator('.sequence-images img')
+  await expect(thumbnail).toHaveAttribute('src', /^blob:/)
+  await expect
+    .poll(() => thumbnail.evaluate((node) => node.naturalWidth))
+    .toBe(1)
   await page
     .getByRole('link', { name: 'Outils facilitateurs', exact: true })
     .click()
-  await page.getByRole('link', { name: 'Débats', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Outils facilitateurs', level: 1 })
+  ).toBeVisible()
+  // Aucun lien de l'interface ne mène à cette page : ouverture par son adresse.
+  await page.goto('/pages/debats')
   await expect(page.locator('.page-html h2')).toHaveText('Débats')
+  expect(errors).toEqual([])
+})
+
+test('Confirmations du thésaurus et du pictogramme', async ({ page }) => {
+  const { errors, calls } = await fixture(page)
+  // Le thésaurus simulé n'a pas de catégories : on en fournit une avec une entrée.
+  await page.route('**/api/thesaurus', (route) =>
+    route.fulfill({
+      headers: CORS,
+      json: {
+        items: [
+          { id: 20, reference: '', code: 'ref.thematiques', label: 'Thèmes' },
+          { id: 21, reference: 'ref.thematiques', code: '', label: 'Faune' }
+        ]
+      }
+    })
+  )
+  await page.getByRole('link', { name: 'Administration', exact: true }).click()
+  const dialog = page.locator('dialog.confirm-dialog')
+  const deletions = () =>
+    calls.filter((call) => call.method === 'DELETE').map((call) => call.path)
+
+  const removeTerm = page.getByRole('button', {
+    name: 'Supprimer Faune',
+    exact: true
+  })
+  await removeTerm.click()
+  await expect(dialog).toContainText('Supprimer « Faune » ?')
+  await dialog.getByRole('button', { name: 'Annuler' }).click()
+  expect(deletions()).toEqual([])
+  await removeTerm.click()
+  await dialog.getByRole('button', { name: 'Valider' }).click()
+  await expect.poll(deletions).toEqual(['/thesaurus/21'])
+
+  // La confirmation s'ouvre par-dessus la fenêtre du pictogramme.
+  await page.getByRole('button', { name: 'Pictogramme de Faune' }).click()
+  const picto = page.locator('dialog.picto-dialog')
+  await picto.getByRole('button', { name: 'Retirer le pictogramme' }).click()
+  await expect(dialog).toContainText('Supprimer le pictogramme de « Faune » ?')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(picto).toBeVisible()
+  await picto.getByRole('button', { name: 'Retirer le pictogramme' }).click()
+  await dialog.getByRole('button', { name: 'Valider' }).click()
+  await expect(picto).toBeHidden()
+  expect(deletions()).toEqual(['/thesaurus/21', '/thesaurus/21/pictogram'])
   expect(errors).toEqual([])
 })
 
