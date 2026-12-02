@@ -1,4 +1,6 @@
 <script setup>
+import { fileExtension, fileKind, typeIdForKind } from '../../lib/files.mjs'
+
 // Médiathèque du PNC : recherche d'un taxon Taxref (autocomplétion), puis médias TaxHub de ce taxon.
 const emit = defineEmits(['add'])
 const api = useApi()
@@ -17,24 +19,11 @@ const previewDialog = ref(null)
 let timer = null
 let searchId = 0
 const MIN_CHARS = 3
-const EXTENSIONS = {
-  image: ['jpg', 'jpeg', 'png', 'gif', 'webp'],
-  video: ['mp4', 'm4v', 'mov', 'avi', 'wmv', 'webm'],
-  audio: ['mp3', 'wma', 'wav', 'ogg', 'm4a'],
-  pdf: ['pdf']
-}
 function extension(media) {
-  return (new URL(media.url).pathname.split('.').pop() || '').toLowerCase()
+  return fileExtension(new URL(media.url).pathname)
 }
 function kind(media) {
-  return Object.keys(EXTENSIONS).find((name) => EXTENSIONS[name].includes(extension(media))) || 'file'
-}
-// Type de média Anim'Malle le plus proche du format ; premier type par défaut.
-function typeFor(media) {
-  const types = catalog.family('ref.type_mat')
-  const patterns = { image: /image|photo/i, video: /vid[ée]o|film/i, audio: /son|audio|musique/i, pdf: /pdf|document|texte/i }
-  const found = types.find((type) => patterns[kind(media)]?.test(type.label))
-  return (found || types[0])?.id
+  return fileKind(extension(media))
 }
 function taxonLabel(item) {
   return item.nom_vern ? `${item.nom_vern.split(',')[0]} (${item.lb_nom})` : item.lb_nom
@@ -95,7 +84,7 @@ async function pick(media) {
   try {
     const created = await api('/taxhub/import', {
       method: 'POST',
-      body: { cd_ref: taxon.value.cd_ref, id_media: media.id_media, fk_type_mat_id: typeFor(media) }
+      body: { cd_ref: taxon.value.cd_ref, id_media: media.id_media, fk_type_mat_id: typeIdForKind(kind(media), catalog.family('ref.type_mat')) }
     })
     emit('add', created)
   } catch (e) {

@@ -1,4 +1,7 @@
 <script setup>
+import { fileKind, kindFromTypeLabel } from '../../lib/files.mjs'
+import { resourcePath } from '../../lib/paths.mjs'
+
 const props = defineProps({
   items: { type: Array, required: true },
   // Ressource de l'API : '/media' ou '/outils'.
@@ -22,28 +25,13 @@ const errors = ref({})
 const previews = {}
 let disposed = false
 const items = computed(() => props.items.filter(Boolean))
-const EXTENSIONS = {
-  image: ['jpg', 'jpeg', 'png', 'gif', 'webp'],
-  video: ['mp4', 'm4v', 'mov', 'avi', 'wmv', 'mpg', 'mpeg', 'mkv', 'webm', 'flv', '3gp'],
-  audio: ['mp3', 'wma', 'wav', 'ogg', 'm4a', 'aac', 'flac'],
-  pdf: ['pdf'],
-  presentation: ['ppt', 'pptx', 'odp'],
-  document: ['doc', 'docx', 'odt', 'rtf', 'txt'],
-  spreadsheet: ['xls', 'xlsx', 'ods', 'csv'],
-  archive: ['zip']
-}
 // Formats dont le backend fournit une vignette ou un aperçu.
 const THUMBNAILED = ['image', 'video', 'pdf', 'presentation', 'document']
 const PREVIEWABLE = ['image', 'video', 'audio', 'pdf', 'presentation', 'document', 'spreadsheet']
 function kind(item) {
-  const extension = (item.extension || '').toLowerCase()
-  const found = Object.keys(EXTENSIONS).find((name) => EXTENSIONS[name].includes(extension))
-  if (found) return found
-  const label = catalog.label(item.fk_type_mat_id || item.fk_type_mat_outil_id).toLocaleLowerCase()
-  if (/image|photo/.test(label)) return 'image'
-  if (/vid[ée]o|film/.test(label)) return 'video'
-  if (/son|audio|musique/.test(label)) return 'audio'
-  return 'file'
+  const found = fileKind(item.extension)
+  if (found !== 'file') return found
+  return kindFromTypeLabel(catalog.label(item.fk_type_mat_id || item.fk_type_mat_outil_id))
 }
 // Vignette réelle quand elle est disponible ; sinon tuile avec l'icône du format.
 function showsImage(item) {
@@ -55,6 +43,8 @@ function showsError(item) {
 function loading(item) {
   return THUMBNAILED.includes(kind(item)) && !sources.value[item.id] && !errors.value[item.id]
 }
+// Un outil et un média peuvent porter le même identifiant : le lien doit garder le type.
+const fichePath = (item) => resourcePath(props.base === '/outils' ? 'outil' : 'media', item.id)
 function extensionLabel(item) {
   return (item.extension || '').toUpperCase()
 }
@@ -120,7 +110,7 @@ onBeforeUnmount(() => {
       >
         <MediaTile :item="item" :kind="kind(item)" :source="sources[item.id]" :image="showsImage(item)" :extension="extensionLabel(item)" />
       </MediaPreview>
-      <NuxtLink v-else :to="`/materials/${item.id}`" class="file-tile-link">
+      <NuxtLink v-else :to="fichePath(item)" class="file-tile-link">
         <span :class="['file-tile', `file-tile--${kind(item)}`]">
           <FileTypeIcon :kind="kind(item)" />
           <span v-if="extensionLabel(item)" class="file-ext">{{ extensionLabel(item) }}</span>
@@ -134,7 +124,7 @@ onBeforeUnmount(() => {
           @click.prevent="previews[item.id]?.preview()"
           >{{ item.nom }}</a
         >
-        <NuxtLink v-else :to="`/materials/${item.id}`">{{ item.nom }}</NuxtLink>
+        <NuxtLink v-else :to="fichePath(item)">{{ item.nom }}</NuxtLink>
         <DownloadButton
           :path="`${base}/${item.id}/file`"
           icon="download"

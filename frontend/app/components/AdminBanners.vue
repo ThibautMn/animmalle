@@ -1,14 +1,15 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
+import { bannerImagePath } from '../../lib/paths.mjs'
 import { firstName } from '../../lib/user.mjs'
 const session = useSessionStore()
 const api = useApi()
-const config = useRuntimeConfig()
+const apiUrl = useApiUrl()
 const items = ref([])
 const error = ref('')
 const busy = ref(false)
 const input = ref(null)
-const imageUrl = (name) => `${config.public.apiBase}/banners/${encodeURIComponent(name)}/image`
+const imageUrl = (name) => apiUrl(bannerImagePath(name))
 // L'image est cadrée comme sur la page d'accueil : seule sa hauteur (0 % haut, 100 % bas) se règle.
 async function load() {
   try {

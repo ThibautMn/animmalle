@@ -2,6 +2,7 @@
 import { useSessionStore } from "~/stores/session";
 import { ANIMATION_FILTER_GROUPS, formatMinutes } from "../../lib/forms.mjs";
 import { toPlainText } from "../../lib/richtext.mjs";
+import { resourcePath } from "../../lib/paths.mjs";
 import { highlightParts, splitTerms } from "../../lib/search.mjs";
 import { STATUSES, statusLabel } from "../../lib/status.mjs";
 import { foldText } from "../../lib/text.mjs";
@@ -548,7 +549,7 @@ onMounted(async () => {
               <h2>
                 <component
                   :is="picker ? 'span' : NuxtLink"
-                  v-bind="picker ? {} : { to: `/materials/${item.id}?kind=outil` }"
+                  v-bind="picker ? {} : { to: resourcePath('outil', item.id) }"
                   ><template
                     v-for="(part, index) in highlight(item.titre || item.nom)"
                     :key="index"
@@ -624,7 +625,7 @@ onMounted(async () => {
                   <NuxtLink
                     v-if="session.is_admin || item.can_edit"
                     class="button icon-button"
-                    :to="`/materials/${item.id}?kind=${kind}&edit=1`"
+                    :to="resourcePath(kind, item.id, { edit: true })"
                     data-tooltip="Ouvre la fiche en mode modification"
                     aria-label="Modifier la ressource"
                     ><ActionIcon name="edit"

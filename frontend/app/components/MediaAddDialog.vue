@@ -1,4 +1,5 @@
 <script setup>
+import { fileExtension, formatFileSize } from '../../lib/files.mjs'
 import { AUDIOS, IMAGES, VIDEOS, guessMediaType } from '../../lib/mediatype.mjs'
 
 // Mode « outil » : une seule pièce jointe locale, sans nom ni thématiques ; le fichier
@@ -66,26 +67,20 @@ async function loadAllowed() {
     allowed.value = null
   }
 }
-const extension = computed(() => (file.value ? file.value.name.split('.').pop().toLowerCase() : ''))
+const extension = computed(() => (file.value ? fileExtension(file.value.name) : ''))
 const forbidden = computed(
   () => Boolean(file.value) && Boolean(allowed.value) && !allowed.value.includes(extension.value)
 )
-const fileSize = computed(() => {
-  const bytes = file.value?.size
-  if (bytes == null) return ''
-  if (bytes < 1024) return `${bytes} o`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1).replace('.', ',')} Ko`
-  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} Mo`
-})
+const fileSize = computed(() => formatFileSize(file.value?.size))
 // Aperçu local du fichier choisi, avant tout envoi.
 const previewUrl = ref('')
 const previewKind = computed(() => {
   if (!file.value) return ''
-  const extension = file.value.name.split('.').pop().toLowerCase()
-  if (IMAGES.includes(extension) && !['tif', 'tiff', 'heic', 'heif'].includes(extension)) return 'image'
-  if (AUDIOS.includes(extension)) return 'audio'
-  if (VIDEOS.includes(extension)) return 'video'
-  if (extension === 'pdf') return 'pdf'
+  const found = extension.value
+  if (IMAGES.includes(found) && !['tif', 'tiff', 'heic', 'heif'].includes(found)) return 'image'
+  if (AUDIOS.includes(found)) return 'audio'
+  if (VIDEOS.includes(found)) return 'video'
+  if (found === 'pdf') return 'pdf'
   return 'file'
 })
 watch(file, (value) => {

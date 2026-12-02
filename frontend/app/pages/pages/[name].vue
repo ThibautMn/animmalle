@@ -1,4 +1,5 @@
 <script setup>
+import { resourcePath } from '../../../lib/paths.mjs'
 import { useSessionStore } from '~/stores/session'
 const route = useRoute()
 const api = useApi()
@@ -97,7 +98,7 @@ onMounted(load)
       <div class="card page-html" v-html="page.html" />
       <h2>Documents associés</h2>
       <article v-for="item in page.documents" :key="item.id" class="card">
-        <NuxtLink :to="`/materials/${item.id}?kind=outil`">{{ item.nom }}</NuxtLink>
+        <NuxtLink :to="resourcePath('outil', item.id)">{{ item.nom }}</NuxtLink>
         <p>{{ item.description }}</p>
       </article></template
     ></template

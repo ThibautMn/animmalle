@@ -1,4 +1,5 @@
 <script setup>
+import { resourcePath } from '../../lib/paths.mjs'
 import { ANIMATION_FILTER_GROUPS } from '../../lib/forms.mjs'
 import { highlightParts, pageEntries, splitTerms } from '../../lib/search.mjs'
 import { STATUSES, statusLabel } from '../../lib/status.mjs'
@@ -109,10 +110,8 @@ const summaryOf = (prefix = '') =>
     .filter(Boolean)
 const summary_included = computed(() => summaryOf())
 const summary_excluded = computed(() => summaryOf('non_'))
-const link = (item) =>
-  kind.value === 'animations'
-    ? `/animations/${item.id}`
-    : `/materials/${item.id}${kind.value === 'outils' ? '?kind=outil' : ''}`
+const RESOURCE_KINDS = { animations: 'animation', outils: 'outil', media: 'media' }
+const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
 </script>
 <template>
   <div class="toolbar">

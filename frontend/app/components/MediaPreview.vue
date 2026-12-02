@@ -13,7 +13,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['updated', 'deleted'])
 const api = useApi()
-const config = useRuntimeConfig()
+const apiUrl = useApiUrl()
 const session = useSessionStore()
 const catalog = useCatalog()
 const current = ref(props.id)
@@ -114,7 +114,7 @@ async function load(convert) {
   busy.value = true
   error.value = ''
   try {
-    const url = `${config.public.apiBase}${props.base}/${current.value}/preview${convert ? '' : '?natif=1'}`
+    const url = apiUrl(`${props.base}/${current.value}/preview${convert ? '' : '?natif=1'}`)
     const controller = new AbortController()
     const response = await fetch(url, {
       credentials: 'include',

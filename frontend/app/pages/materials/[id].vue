@@ -8,6 +8,7 @@ import {
   outilPayload
 } from '../../../lib/forms.mjs'
 import { guessMediaType } from '../../../lib/mediatype.mjs'
+import { resourcePath } from '../../../lib/paths.mjs'
 const route = useRoute()
 // Même identifiant possible pour un média et un outil : recharger la page quand le type change.
 definePageMeta({ key: (route) => route.fullPath })
@@ -162,7 +163,7 @@ onMounted(load)
     <NuxtLink
       v-if="neighbors.previous"
       class="nav-arrow nav-prev"
-      :to="`/materials/${neighbors.previous.id}?kind=outil`"
+      :to="resourcePath('outil', neighbors.previous.id)"
       :aria-label="`Outil précédent : ${neighbors.previous.nom}`"
       :data-tooltip="`Passe à l'outil précédent : ${neighbors.previous.nom}`"
       >‹</NuxtLink
@@ -170,7 +171,7 @@ onMounted(load)
     <NuxtLink
       v-if="neighbors.next"
       class="nav-arrow nav-next"
-      :to="`/materials/${neighbors.next.id}?kind=outil`"
+      :to="resourcePath('outil', neighbors.next.id)"
       :aria-label="`Outil suivant : ${neighbors.next.nom}`"
       :data-tooltip="`Passe à l'outil suivant : ${neighbors.next.nom}`"
       >›</NuxtLink

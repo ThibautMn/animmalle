@@ -259,5 +259,9 @@ Les libellés de statut (`lib/status.mjs`), le repli des accents et les extraits
 dans le thésaurus (`lib/thesaurus.mjs`, exposées par `useCatalog`) sont définis
 une seule fois : les réutiliser plutôt que de les recopier.
 
-Validation du 2 décembre 2026 : `npm test` (26 tests) et `npm run build` réussis ;
+De même pour les familles de formats, la taille lisible d’un fichier et le choix
+d’un type d’après le format (`lib/files.mjs`), les adresses des fiches
+(`lib/paths.mjs`) et les URL absolues de l’API (composable `useApiUrl`).
+
+Validation du 2 décembre 2026 : `npm test` (33 tests) et `npm run build` réussis ;
 tests Playwright et affichage réel non exécutés.

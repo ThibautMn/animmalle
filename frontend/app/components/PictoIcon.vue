@@ -1,7 +1,7 @@
 <script setup>
 const emit = defineEmits(['missing'])
 const props = defineProps({ id: Number, size: { type: Number, default: 28 } })
-const config = useRuntimeConfig()
+const apiUrl = useApiUrl()
 const catalog = useCatalog()
 const missing = ref(false)
 const version = useState('picto_version', () => 0)
@@ -14,7 +14,7 @@ const visible = computed(() => !missing.value && item.value?.pictogramme)
   <img
     v-if="visible"
     class="picto"
-    :src="`${config.public.apiBase}/thesaurus/${id}/pictogram?v=${version}`"
+    :src="apiUrl(`/thesaurus/${id}/pictogram?v=${version}`)"
     :alt="item.label"
     :title="item.label"
     :width="size"

@@ -1,4 +1,6 @@
 <script setup>
+import { fileExtension, fileKind } from '../../lib/files.mjs'
+
 // Pièce jointe d'un outil en édition : vignette (fichier enregistré ou fichier choisi, avant
 // enregistrement) ; un clic ouvre la fenêtre de remplacement.
 const props = defineProps({
@@ -9,22 +11,10 @@ const emit = defineEmits(['edit', 'clear'])
 const api = useApi()
 const source = ref('')
 const failed = ref(false)
-const EXTENSIONS = {
-  image: ['jpg', 'jpeg', 'png', 'gif', 'webp'],
-  video: ['mp4', 'm4v', 'mov', 'avi', 'wmv', 'mpg', 'mpeg', 'mkv', 'webm', 'flv', '3gp'],
-  audio: ['mp3', 'wma', 'wav', 'ogg', 'm4a', 'aac', 'flac'],
-  pdf: ['pdf'],
-  presentation: ['ppt', 'pptx', 'odp'],
-  document: ['doc', 'docx', 'odt', 'rtf', 'txt'],
-  spreadsheet: ['xls', 'xlsx', 'ods', 'csv'],
-  archive: ['zip']
-}
 const extension = computed(() =>
-  (props.file ? props.file.name.split('.').pop() : props.item.extension || '').toLowerCase()
+  props.file ? fileExtension(props.file.name) : (props.item.extension || '').toLowerCase()
 )
-const kind = computed(
-  () => Object.keys(EXTENSIONS).find((name) => EXTENSIONS[name].includes(extension.value)) || 'file'
-)
+const kind = computed(() => fileKind(extension.value))
 const name = computed(() => props.file?.name || props.item.nom)
 let url = ''
 function release() {
