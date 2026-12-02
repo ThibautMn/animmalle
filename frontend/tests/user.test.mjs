@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { firstName, initials } from '../lib/user.mjs'
+import { firstName, initials, matchNames } from '../lib/user.mjs'
 
 test('le prénom est le premier mot du nom', () => {
   assert.equal(firstName('Marie Dupont'), 'Marie')
@@ -19,4 +19,12 @@ test('un nom absent donne un texte vide', () => {
     assert.equal(firstName(name), '')
     assert.equal(initials(name), '')
   }
+})
+
+test('les noms proposés sont triés par nom puis prénom, sans accents', () => {
+  const names = ['Zoé Martin', 'Alice Durand', 'Émile Martin', 'Bob']
+  assert.deepEqual(matchNames(names, ''), ['Bob', 'Alice Durand', 'Émile Martin', 'Zoé Martin'])
+  assert.deepEqual(matchNames(names, ' emi '), ['Émile Martin'])
+  assert.deepEqual(matchNames(names, 'Bob'), [])
+  assert.deepEqual(matchNames(names, '', 2), ['Bob', 'Alice Durand'])
 })

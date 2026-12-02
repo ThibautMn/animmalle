@@ -1,216 +1,119 @@
 <script setup>
-import { useSessionStore } from "~/stores/session";
-import { ANIMATION_FILTER_GROUPS, formatMinutes } from "../../lib/forms.mjs";
-import { toPlainText } from "../../lib/richtext.mjs";
-import { resourcePath } from "../../lib/paths.mjs";
-import { highlightParts, searchTerms, splitTerms, withoutPaging } from "../../lib/search.mjs";
-import { STATUSES, statusLabel } from "../../lib/status.mjs";
-import { foldText } from "../../lib/text.mjs";
+import { useSessionStore } from '~/stores/session'
+import {
+  CATALOG_KINDS,
+  catalogQuery,
+  createDurationBounds,
+  newCatalogFilters,
+  toggleSort
+} from '../../lib/catalog.mjs'
+import { splitTerms, withoutPaging } from '../../lib/search.mjs'
+import { STATUSES, statusLabel } from '../../lib/status.mjs'
 const props = defineProps({
-  kind: { type: String, default: "animation" },
+  kind: { type: String, default: 'animation' },
   // Mode sélection (fenêtre modale d'une animation) : pas de lien vers les fiches ni d'actions d'administration.
   picker: Boolean,
   // Identifiants déjà retenus, dont le bouton d'ajout est désactivé.
-  selected: { type: Array, default: () => [] },
-});
-const emit = defineEmits(["pick"]);
-const session = useSessionStore();
-const NuxtLink = resolveComponent("NuxtLink");
-const api = useApi();
-const catalog = useCatalog();
-const route = useRoute();
-const animations = props.kind === "animation";
+  selected: { type: Array, default: () => [] }
+})
+const emit = defineEmits(['pick'])
+const session = useSessionStore()
+const api = useApi()
+const catalog = useCatalog()
+const route = useRoute()
+const config = CATALOG_KINDS[props.kind]
+// La pédathèque seule a l'auteur, le statut, la durée et la colonne de filtres.
+const animations = props.kind === 'animation'
 // La médiathèque s'affiche en vignettes, comme dans les fiches animations.
-const thumbnails = props.kind === "media";
-const endpoint = animations
-  ? "/animations"
-  : props.kind === "outil"
-    ? "/outils"
-    : "/media";
-const heading = animations
-  ? "La pédathèque"
-  : props.kind === "outil"
-    ? "Les outils facilitateurs"
-    : "La médiathèque";
-const tags = ref([]);
-const types = ref([]);
-const difficulties = ref([]);
-// Critères exclus (cases cochées en « - »).
-const non_tags = ref([]);
-const non_types = ref([]);
-const non_difficulties = ref([]);
-const non_statuses = ref([]);
-const author = ref(route.query.auteur || "");
-const authors = ref([]);
-const author_open = ref(false);
-const author_matches = computed(() => {
-  const q = foldText(author.value.trim());
-  return authors.value
-    .filter((name) => foldText(name).includes(q) && name !== author.value)
-    .sort((a, b) => {
-      // Les noms sont de la forme « Prénom Nom » : tri sur le nom, puis le prénom.
-      const split = (full) => {
-        const parts = full.trim().split(/\s+/);
-        return [parts.length > 1 ? parts.pop() : "", parts.join(" ")];
-      };
-      const [last_a, first_a] = split(a);
-      const [last_b, first_b] = split(b);
-      const options = { sensitivity: "base" };
-      return (
-        (last_a || first_a).localeCompare(last_b || first_b, "fr", options) ||
-        first_a.localeCompare(first_b, "fr", options)
-      );
-    })
-    .slice(0, 10);
-});
-const search_text = ref("");
+const thumbnails = props.kind === 'media'
+const filters = reactive(newCatalogFilters(route.query))
+const authors = ref([])
 // Encarts de filtres de la pédathèque, repliés derrière un bouton sur téléphone.
-const filters_open = ref(false);
-// Critères de recherche supplémentaires : tous doivent être remplis (ET).
-const extra_terms = ref([]);
+const filtersOpen = ref(false)
 // Termes de la dernière recherche aboutie, surlignés dans les résultats.
-const marked_terms = ref([]);
-// Un champ facultatif (objectifs) n'est affiché que s'il contient un terme recherché.
-function has_hit(raw) {
-  return highlightParts(toPlainText(raw), marked_terms.value).some((part) => part.hit);
+const markedTerms = ref([])
+const summary = (statuses, ids) =>
+  [...statuses.map(statusLabel), ...ids.map((id) => catalog.label(id))].filter(Boolean)
+const summaryIncluded = computed(() =>
+  summary(filters.statuses, [...filters.tags, ...filters.types, ...filters.difficulties])
+)
+const summaryExcluded = computed(() =>
+  summary(filters.nonStatuses, [...filters.nonTags, ...filters.nonTypes, ...filters.nonDifficulties])
+)
+// Dernières recherches, réutilisées pour les flèches précédente/suivante des fiches.
+const animationSearch = useState('animation_search', () => null)
+const outilSearch = useState('outil_search', () => null)
+// Pour les flèches de l'aperçu d'un média.
+const mediaFilters = ref(null)
+function remember(criteria) {
+  if (animations) animationSearch.value = criteria
+  else if (thumbnails) mediaFilters.value = criteria
+  else if (!props.picker) outilSearch.value = criteria
 }
-const duration_min = ref(null);
-const duration_max = ref(null);
-// Statut présélectionné par ?statut=2 (lien de l'encart « Animations à valider »).
-const statuses = ref(STATUSES.map(([id]) => String(id)).filter((id) => [].concat(route.query.statut || []).includes(id)));
-const summary_included = computed(() => [
-  ...statuses.value.map(statusLabel),
-  ...[...tags.value, ...types.value, ...difficulties.value].map((id) => catalog.label(id)),
-].filter(Boolean));
-const summary_excluded = computed(() => [
-  ...non_statuses.value.map(statusLabel),
-  ...[...non_tags.value, ...non_types.value, ...non_difficulties.value].map((id) => catalog.label(id)),
-].filter(Boolean));
-// Tri choisi par l'utilisateur : sans choix, l'ordre par défaut du serveur (pertinence puis nom).
-const sort_mode = ref(null);
-const sort_desc = ref(false);
-function sort_by(mode) {
-  if (sort_mode.value === mode) sort_desc.value = !sort_desc.value;
-  else {
-    sort_mode.value = mode;
-    // Nom de A à Z, date la plus récente d'abord.
-    sort_desc.value = mode === 'date';
-  }
-}
-function sort_arrow(mode) {
-  if (sort_mode.value !== mode) return '';
-  return (mode === 'date') === sort_desc.value ? '↓' : '↑';
-}
-// Dernière recherche de la pédathèque, réutilisée par la fiche pour les flèches précédente/suivante
-const animation_search = useState("animation_search", () => null);
-// Critères de la dernière recherche de la médiathèque, pour les flèches de l'aperçu.
-const media_filters = ref(null);
-// Dernière recherche des outils facilitateurs, réutilisée par la fiche pour les flèches.
-const outil_search = useState("outil_search", () => null);
-let duration_max_ready = false;
-let skip_duration_watch = false;
-function build_query() {
-  const query = { tag: tags.value, non_tag: non_tags.value };
-  if (sort_mode.value) {
-    query.tri = sort_mode.value;
-    query.ordre = sort_desc.value ? 'desc' : 'asc';
-  }
-  if (animations) {
-    if (author.value) query.auteur = author.value;
-    if (statuses.value.length) query.statut = statuses.value;
-    if (non_statuses.value.length) query.non_statut = non_statuses.value;
-    // Champ numérique vidé = null ou chaîne vide : borne ignorée.
-    if (Number.isInteger(duration_min.value))
-      query.duree_min = duration_min.value;
-    if (Number.isInteger(duration_max.value))
-      query.duree_max = duration_max.value;
-  } else {
-    query.type = types.value;
-    query.non_type = non_types.value;
-    if (props.kind === 'outil') {
-      query.difficulte = difficulties.value;
-      query.non_difficulte = non_difficulties.value;
-    }
-  }
-  const terms = searchTerms([search_text.value, ...extra_terms.value]);
-  if (terms.length) query.q = terms;
-  return query;
-}
-const { items, page, pageCount: page_count, busy, error, search, searchSoon, go: go_to_page } = usePagedSearch({
-  endpoint,
-  buildQuery: build_query,
+const durationBounds = createDurationBounds()
+const { items, page, pageCount, busy, error, search, searchSoon, go: goToPage } = usePagedSearch({
+  endpoint: config.endpoint,
+  buildQuery: () => catalogQuery(props.kind, filters),
   onResult(result, query) {
-    const filters = withoutPaging(query);
-    if (animations) animation_search.value = filters;
-    else if (thumbnails) media_filters.value = filters;
-    else if (props.kind === "outil" && !props.picker) outil_search.value = filters;
-    marked_terms.value = splitTerms(query.q || []);
-    // Bornes par défaut : la plus courte et la plus longue animation (sans effet sur la liste).
-    if (animations && !duration_max_ready) {
-      duration_max_ready = true;
-      if (result.duree_max > 0 && duration_max.value === null) {
-        skip_duration_watch = true;
-        duration_max.value = result.duree_max;
-        if (duration_min.value === null) duration_min.value = result.duree_min;
-      }
-    }
+    remember(withoutPaging(query))
+    markedTerms.value = splitTerms(query.q || [])
+    if (animations) durationBounds.apply(filters, result)
+  }
+})
+watch(
+  filters,
+  () => {
+    if (!durationBounds.consumeFill()) searchSoon()
   },
-});
-const { askConfirm } = useConfirm();
+  { deep: true }
+)
+function searchMine() {
+  filters.author = session.user.name
+  search(true)
+}
+const { askConfirm } = useConfirm()
+// Suppression depuis une carte d'outil (les médias sont gérés par SequenceMedia).
 async function remove(item) {
-  if (
-    !(await askConfirm(
-      `Supprimer ${props.kind === "outil" ? "cet outil" : "ce média"} et détacher ses associations ?`,
-    ))
-  )
-    return;
+  if (!(await askConfirm('Supprimer cet outil et détacher ses associations ?'))) return
   try {
-    await api(`${endpoint}/${item.id}`, { method: "DELETE" });
-    if (items.value.length === 1 && page.value > 1) page.value--;
-    await search();
+    await api(`${config.endpoint}/${item.id}`, { method: 'DELETE' })
+    if (items.value.length === 1 && page.value > 1) page.value--
+    await search()
   } catch (e) {
-    error.value = e.message;
+    error.value = e.message
   }
 }
-watch(
-  [author, search_text, extra_terms, statuses, non_statuses, tags, non_tags, types, non_types, difficulties, non_difficulties, duration_min, duration_max, sort_mode, sort_desc],
-  () => {
-    if (skip_duration_watch) {
-      skip_duration_watch = false;
-      return;
-    }
-    searchSoon();
-  },
-  { deep: true },
-);
+function removeMedia(id) {
+  items.value = items.value.filter((entry) => entry.id !== id)
+  search()
+}
+function updateMedia(updated) {
+  items.value = items.value.map((entry) =>
+    entry.id === updated.id ? { ...entry, ...updated } : entry
+  )
+}
 async function go(target) {
-  if ((await go_to_page(target)) && !props.picker)
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  if ((await goToPage(target)) && !props.picker)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 onMounted(async () => {
-  await search();
+  await search()
   try {
-    await catalog.load();
-    if (animations) authors.value = (await api("/authors")).items;
+    await catalog.load()
+    if (animations) authors.value = (await api('/authors')).items
   } catch (e) {
-    error.value = e.message;
+    error.value = e.message
   }
-});
+})
 </script>
 <template>
   <div v-if="!picker" class="toolbar">
-    <h1>{{ heading }}</h1>
+    <h1>{{ config.heading }}</h1>
     <NuxtLink
       v-if="session.canWrite"
       class="button"
-      :to="animations ? '/animations/nouveau' : `/materials/nouveau?kind=${kind}`"
-      >{{
-        animations
-          ? "Créer une animation"
-          : kind === "outil"
-            ? "Créer un outil"
-            : "Importer une ressource"
-      }}</NuxtLink
+      :to="config.createPath"
+      >{{ config.createLabel }}</NuxtLink
     >
   </div>
   <div
@@ -226,32 +129,28 @@ onMounted(async () => {
         <label
           >Recherche<span class="search-row"
             ><input
-              v-model="search_text"
+              v-model="filters.text"
               type="search"
               maxlength="100"
-              :placeholder="
-                animations
-                  ? 'Titre, description ou objectifs…'
-                  : 'Nom, description, type, thématique, matériel…'
-              "
+              :placeholder="config.searchPlaceholder"
             />
             <PButton
-              v-if="search_text.trim()"
+              v-if="filters.text.trim()"
               type="button"
               class="secondary icon-button"
               title="Ajouter un critère de recherche (ET)"
               aria-label="Ajouter un critère de recherche"
               label="+"
-              @click="extra_terms.push('')"
+              @click="filters.extraTerms.push('')"
           /></span>
         </label>
         <div
-          v-for="(term, index) in extra_terms"
+          v-for="(term, index) in filters.extraTerms"
           :key="index"
           class="search-row"
         >
           <input
-            v-model="extra_terms[index]"
+            v-model="filters.extraTerms[index]"
             type="search"
             maxlength="100"
             placeholder="ET autre critère…"
@@ -263,48 +162,18 @@ onMounted(async () => {
             title="Retirer ce critère"
             aria-label="Retirer ce critère"
             label="×"
-            @click="extra_terms.splice(index, 1)"
+            @click="filters.extraTerms.splice(index, 1)"
           />
         </div>
       </div>
       <div v-if="animations" class="author-row">
-        <label
-          >Auteur<span class="author-combo"
-            ><input
-              v-model="author"
-              autocomplete="off"
-              @focus="author_open = true"
-              @input="author_open = true"
-              @blur="author_open = false"
-              @keydown.esc="author_open = false"
-            />
-            <ul v-if="author_open && author_matches.length" class="author-popup">
-              <li
-                v-for="name in author_matches"
-                :key="name"
-                @mousedown.prevent="
-                  () => {
-                    author = name;
-                    author_open = false;
-                  }
-                "
-              >
-                {{ name }}
-              </li>
-            </ul></span
-          >
-        </label>
+        <AuthorCombobox v-model="filters.author" :authors="authors" />
         <PButton
           v-if="session.canWrite"
           type="button"
           class="secondary"
           label="Mes animations"
-          @click="
-            () => {
-              author = session.user.name;
-              search(true);
-            }
-          "
+          @click="searchMine"
         />
       </div>
       <button
@@ -312,23 +181,21 @@ onMounted(async () => {
         type="button"
         class="secondary filters-toggle"
         aria-controls="filter-boxes"
-        :aria-expanded="filters_open"
-        @click="filters_open = !filters_open"
+        :aria-expanded="filtersOpen"
+        @click="filtersOpen = !filtersOpen"
       >
         <i
-          :class="['pi', filters_open ? 'pi-times' : 'pi-bars']"
+          :class="['pi', filtersOpen ? 'pi-times' : 'pi-bars']"
           aria-hidden="true"
         />Filtres
       </button>
-      <div id="filter-boxes" :class="['filter-boxes', filters_open && 'open']">
+      <div id="filter-boxes" :class="['filter-boxes', filtersOpen && 'open']">
       <TagPicker
-        v-if="!animations"
-        v-model="types"
-        v-model:excluded="non_types"
-        :items="
-          catalog.family(kind === 'outil' ? 'ref.type_outil' : 'ref.type_mat')
-        "
-        :legend="kind === 'outil' ? 'Type d\'outil' : 'Types de ressources'"
+        v-if="config.typeFamily"
+        v-model="filters.types"
+        v-model:excluded="filters.nonTypes"
+        :items="catalog.family(config.typeFamily)"
+        :legend="config.typeLegend"
       />
       <fieldset v-if="animations" class="status-box">
         <legend>Statut</legend>
@@ -337,8 +204,8 @@ onMounted(async () => {
           :key="value"
           class="check"
           ><TriCheck
-            v-model="statuses"
-            v-model:excluded="non_statuses"
+            v-model="filters.statuses"
+            v-model:excluded="filters.nonStatuses"
             :value="String(value)"
           />{{
             label
@@ -347,20 +214,16 @@ onMounted(async () => {
       </fieldset>
       <TagPicker
         v-if="kind === 'outil'"
-        v-model="difficulties"
-        v-model:excluded="non_difficulties"
+        v-model="filters.difficulties"
+        v-model:excluded="filters.nonDifficulties"
         :items="catalog.family('ref.difficulte')"
         legend="Difficulté"
       />
       <TagPicker
-        v-for="group in animations
-          ? ANIMATION_FILTER_GROUPS
-          : kind === 'outil'
-            ? []
-            : ['ref.thematiques']"
+        v-for="group in config.filterGroups"
         :key="group"
-        v-model="tags"
-        v-model:excluded="non_tags"
+        v-model="filters.tags"
+        v-model:excluded="filters.nonTags"
         :items="catalog.family(group)"
         :legend="catalog.groupLabel(group)"
       >
@@ -369,11 +232,11 @@ onMounted(async () => {
           <div class="duration-range-fields">
             <label
               >Entre
-              <DurationStepper v-model="duration_min" :max="100000" />
+              <DurationStepper v-model="filters.durationMin" :max="100000" />
             </label>
             <label
               >et
-              <DurationStepper v-model="duration_max" :max="100000" />
+              <DurationStepper v-model="filters.durationMax" :max="100000" />
               minutes
             </label>
           </div>
@@ -389,201 +252,50 @@ onMounted(async () => {
         </p>
       </div>
       <div class="results-content" :inert="busy" :aria-busy="busy">
-        <FilterSummary :included="summary_included" :excluded="summary_excluded" />
+        <FilterSummary :included="summaryIncluded" :excluded="summaryExcluded" />
         <PaginationNav
           :page="page"
-          :page-count="page_count"
+          :page-count="pageCount"
           :busy="busy"
           @go="go"
         />
-        <p class="sort-links">
-          Trier par :
-          <a
-            v-for="[mode, label] in [['nom', 'Nom'], ['date', 'Date de modification']]"
-            :key="mode"
-            href="#"
-            :class="{ active: sort_mode === mode }"
-            :aria-current="sort_mode === mode ? 'true' : undefined"
-            @click.prevent="sort_by(mode)"
-            >{{ label }} {{ sort_arrow(mode) }}</a
-          >
-        </p>
+        <SortLinks
+          :mode="filters.sortMode"
+          :desc="filters.sortDesc"
+          @sort="toggleSort(filters, $event)"
+        />
         <SequenceMedia
           v-if="thumbnails"
           :items="items"
-          :query="media_filters"
+          :query="mediaFilters"
           details
-          @deleted="
-            (id) => {
-              items = items.filter((entry) => entry.id !== id)
-              search()
-            }
-          "
-          @updated="
-            (updated) =>
-              (items = items.map((entry) =>
-                entry.id === updated.id ? { ...entry, ...updated } : entry
-              ))
-          "
+          @deleted="removeMedia"
+          @updated="updateMedia"
         />
         <div v-else-if="animations" class="resource-list cards-list">
-          <article v-for="item in items" :key="item.id" class="card">
-            <span class="badge" :class="`statut-${item.statut}`">{{
-              statusLabel(item.statut)
-            }}</span>
-            <div class="card-title-row">
-              <h2>
-                <NuxtLink :to="`${endpoint}/${item.id}`"
-                  ><HighlightedText
-                    :text="item.titre"
-                    :terms="marked_terms"
-                    plain
-                  /></NuxtLink
-                >
-              </h2>
-              <span class="duration-badges">
-                <span
-                  v-if="catalog.label(item.fk_duree_id)"
-                  class="badge duration-badge"
-                  title="Durée totale"
-                  >{{ catalog.label(item.fk_duree_id) }}</span
-                >
-                <span
-                  v-if="formatMinutes(item.duree_minutes)"
-                  class="badge duration-badge"
-                  title="Durée cumulée des séquences"
-                  >{{ formatMinutes(item.duree_minutes) }}</span
-                >
-              </span>
-            </div>
-            <p class="pictos">
-              <PictoIcon v-for="tag in item.tags" :id="tag" :key="tag" />
-            </p>
-            <p class="prose">
-              <template v-if="item.description"
-                ><HighlightedText
-                  :text="item.description"
-                  :terms="marked_terms"
-                  plain
-                /></template
-              ><template v-else>Non renseignée</template>
-            </p>
-            <p v-if="has_hit(item.objectifs)" class="prose">
-              <strong>Objectifs : </strong
-              ><HighlightedText
-                :text="item.objectifs"
-                :terms="marked_terms"
-                plain
-              />
-            </p>
-            <p class="muted">{{ item.auteurs }}</p>
-            <small v-if="item.pertinence?.requested"
-              >{{ item.pertinence?.matched }}/{{
-                item.pertinence?.requested
-              }}
-              mots-clés</small
-            >
-          </article>
+          <AnimationCard
+            v-for="item in items"
+            :key="item.id"
+            :item="item"
+            :terms="markedTerms"
+          />
         </div>
         <div v-else class="tool-grid">
-          <article v-for="item in items" :key="item.id" class="card tool-card">
-            <header class="tool-head">
-              <h2>
-                <component
-                  :is="picker ? 'span' : NuxtLink"
-                  v-bind="picker ? {} : { to: resourcePath('outil', item.id) }"
-                  ><HighlightedText
-                    :text="item.titre || item.nom"
-                    :terms="marked_terms"
-                    plain
-                  /></component
-                >
-              </h2>
-              <span class="tool-badges">
-                <span
-                  v-if="catalog.label(item.fk_type_outil_id)"
-                  class="badge duration-badge"
-                  title="Catégorie de l'outil"
-                  >{{ catalog.label(item.fk_type_outil_id) }}</span
-                >
-                <span
-                  v-if="catalog.label(item.difficulte_id)"
-                  class="badge duration-badge"
-                  title="Difficulté"
-                  >{{ catalog.label(item.difficulte_id) }}</span
-                >
-              </span>
-            </header>
-            <p class="tool-desc prose">
-              <template v-if="toPlainText(item.description)"><HighlightedText
-                :text="item.description"
-                :terms="marked_terms"
-                plain
-              /></template
-              ><template v-else>Pas de description</template>
-            </p>
-            <p v-if="toPlainText(item.materiel)" class="tool-line">
-              <strong>Matériel :</strong> <HighlightedText
-                :text="item.materiel"
-                :terms="marked_terms"
-                plain
-              />
-            </p>
-            <p v-if="toPlainText(item.variante)" class="tool-line">
-              <strong>Variante :</strong> <HighlightedText
-                :text="item.variante"
-                :terms="marked_terms"
-                plain
-              />
-            </p>
-            <footer class="tool-foot">
-              <small class="muted"
-                >Modifiée le {{ item.date_modif || "—" }}</small
-              >
-                <div v-if="picker" class="actions resource-actions">
-                  <PButton
-                    type="button"
-                    :label="
-                      selected.includes(item.id)
-                        ? 'Déjà dans l\'animation'
-                        : 'Ajouter dans les séquences'
-                    "
-                    :disabled="selected.includes(item.id)"
-                    @click="emit('pick', item)"
-                  />
-                </div>
-                <div v-else class="actions resource-actions">
-                  <DownloadButton
-                    data-tooltip="Exporte l'outil et ses fichiers dans une archive ZIP"
-                    :path="`${endpoint}/${item.id}/download`"
-                    :filename="`${item.nom}.zip`"
-                    label="Exporter en ZIP"
-                    icon="pi-box"
-                  />
-                  <NuxtLink
-                    v-if="session.is_admin || item.can_edit"
-                    class="button icon-button"
-                    :to="resourcePath(kind, item.id, { edit: true })"
-                    data-tooltip="Ouvre la fiche en mode modification"
-                    aria-label="Modifier la ressource"
-                    ><ActionIcon name="edit"
-                  /></NuxtLink>
-                  <PButton
-                    v-if="session.is_admin"
-                    class="danger icon-button"
-                    data-tooltip="Supprime définitivement l'outil après confirmation"
-                    aria-label="Supprimer la ressource"
-                    @click="remove(item)"
-                    ><ActionIcon name="delete"
-                  /></PButton>
-                </div>
-            </footer>
-          </article>
+          <OutilCard
+            v-for="item in items"
+            :key="item.id"
+            :item="item"
+            :terms="markedTerms"
+            :picker="picker"
+            :selected="selected.includes(item.id)"
+            @pick="emit('pick', $event)"
+            @remove="remove"
+          />
         </div>
         <p v-if="!busy && !items.length">Aucune ressource pour ces critères.</p>
         <PaginationNav
           :page="page"
-          :page-count="page_count"
+          :page-count="pageCount"
           :busy="busy"
           @go="go"
         />

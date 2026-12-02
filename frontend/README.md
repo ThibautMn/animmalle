@@ -304,3 +304,14 @@ existantes et de la médiathèque.
 Validation : `npm test` (53 tests) et `npm run build` réussis ; tests Playwright
 10 sur 11 (échec connu : disposition mobile). Backend réel et affichage non
 vérifiés.
+
+## Catalogues
+
+`CatalogList` sert la pédathèque, les outils facilitateurs et la médiathèque. Ce
+qui distingue ces trois types (textes, adresses, familles de filtres), les
+filtres initiaux, les paramètres d’API, le tri et le remplissage des bornes de
+durée sont dans `lib/catalog.mjs`. Les filtres forment un seul objet `reactive`,
+dont tout changement relance la recherche. Les composants `AuthorCombobox`,
+`SortLinks`, `AnimationCard` et `OutilCard` en sont extraits. La page de
+recherche garde ses propres cartes, dont la structure diffère (extraits, position
+du statut).
