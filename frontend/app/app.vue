@@ -1,5 +1,6 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
+import { firstName, initials } from '../lib/user.mjs'
 const session = useSessionStore()
 const api = useApi()
 const route = useRoute()
@@ -235,8 +236,8 @@ onMounted(async () => {
       </button>
     </form>
     <div v-if="session.user" class="userbox">
-      <span class="avatar" aria-hidden="true">{{ initials }}</span>
-      <span class="name">{{ firstName }}</span>
+      <span class="avatar" aria-hidden="true">{{ initials(session.user.name) }}</span>
+      <span class="name">{{ firstName(session.user.name) }}</span>
       <PButton
         class="linkbtn logout"
         aria-label="Se déconnecter"

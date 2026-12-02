@@ -1,7 +1,7 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
+import { firstName } from '../../lib/user.mjs'
 const session = useSessionStore()
-const firstName = computed(() => (session.user?.name || '').split(' ')[0])
 const api = useApi()
 const config = useRuntimeConfig()
 const items = ref([])
@@ -91,7 +91,7 @@ onBeforeUnmount(() => Object.values(timers).forEach(clearTimeout))
       <li v-for="item in items" :key="item.name" class="card">
         <HomeHero
           class="banner-preview"
-          :first-name="firstName"
+          :first-name="firstName(session.user?.name)"
           :image="imageUrl(item.name)"
           :position="Number(item.position)"
         />

@@ -1,8 +1,8 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
+import { firstName } from '../../lib/user.mjs'
 const session = useSessionStore()
 const api = useApi()
-const firstName = computed(() => (session.user?.name || '').split(' ')[0])
 const statuts = { 1: 'Validée', 2: 'À valider', 3: 'Brouillon', 4: 'Archivée' }
 const home = ref(null)
 // Bannière tirée au hasard par le backend (côté client, pour éviter un écart d'hydratation)
@@ -33,7 +33,7 @@ onMounted(async () => {
 </script>
 <template>
   <HomeHero
-    :first-name="firstName"
+    :first-name="firstName(session.user?.name)"
     :image="banniere"
     :position="bannierePosition"
   />
