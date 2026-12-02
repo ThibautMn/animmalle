@@ -6,6 +6,8 @@ import {
   mediaPayload,
   outilPayload,
   newSequence,
+  newMedia,
+  newOutil,
   copySequence,
   moveSequence,
   ANIMATION_TAG_GROUPS,
@@ -117,4 +119,11 @@ test('copySequence produit une copie indépendante sans identifiant', () => {
 test('Les filtres d’animation ajoutent la durée aux groupes de la fiche', () => {
   assert.ok(!ANIMATION_TAG_GROUPS.includes('ref.duree'))
   assert.deepEqual(ANIMATION_FILTER_GROUPS, [...ANIMATION_TAG_GROUPS, 'ref.duree'])
+})
+
+test('Les fiches vides portent les champs envoyés à l’API et sont indépendantes', () => {
+  assert.deepEqual(Object.keys(newMedia()), Object.keys(mediaPayload({})))
+  assert.deepEqual(Object.keys(newOutil()), Object.keys(outilPayload({})))
+  newMedia().thematiques.push(1)
+  assert.deepEqual(newMedia().thematiques, [])
 })

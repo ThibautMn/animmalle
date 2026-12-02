@@ -442,3 +442,111 @@ test('Droits visibles, erreur de validation et disposition mobile', async ({
   ).toBe(true)
   expect(errors).toEqual([])
 })
+
+test('Outil facilitateur : consultation, flèches, modification et suppression', async ({
+  page
+}) => {
+  const { errors } = await fixture(page)
+  const outil = (id, nom) => ({
+    id,
+    nom,
+    description: 'Consigne du jeu',
+    variante: '',
+    materiel: '',
+    fk_type_outil_id: 6,
+    difficulte_id: 7,
+    // Valeur historique sans fichier : elle doit être effacée à l'enregistrement.
+    fk_type_mat_outil_id: 5,
+    has_file: false,
+    date_modif: '2026-11-05'
+  })
+  const outils = { 3: outil(3, 'Jeu de rôle'), 4: outil(4, 'Débat mouvant') }
+  const writes = []
+  await page.route(/\/api\/outils(\/|\?|$)/, async (route) => {
+    const request = route.request()
+    const method = request.method()
+    // La requête préalable CORS reste traitée par l'API simulée commune.
+    if (method === 'OPTIONS') return route.fallback()
+    const path = new URL(request.url()).pathname.replace('/api', '')
+    const response = (data) => route.fulfill({ json: data, headers: CORS })
+    if (path === '/outils') {
+      const items = Object.values(outils)
+      return response({ items, total: items.length })
+    }
+    const [, , id, action] = path.split('/')
+    if (action === 'neighbors')
+      return response({
+        found: true,
+        previous: id === '4' ? { id: 3, nom: outils[3]?.nom } : null,
+        next: id === '3' ? { id: 4, nom: outils[4].nom } : null
+      })
+    if (method === 'GET') return response(outils[id])
+    writes.push({ method, path, body: request.postDataJSON() })
+    if (method === 'DELETE') {
+      delete outils[id]
+      return response({})
+    }
+    outils[id] = { ...outils[id], ...request.postDataJSON() }
+    return response(outils[id])
+  })
+  const heading = (name) => page.getByRole('heading', { name, level: 1 })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+
+  await page
+    .getByRole('link', { name: 'Outils facilitateurs', exact: true })
+    .click()
+  await page.getByRole('link', { name: 'Jeu de rôle', exact: true }).click()
+  await expect(heading('Jeu de rôle')).toBeVisible()
+  await expect(page.getByText('Consigne du jeu')).toBeVisible()
+  await page
+    .getByRole('link', { name: 'Outil suivant : Débat mouvant' })
+    .click()
+  await expect(heading('Débat mouvant')).toBeVisible()
+  await page
+    .getByRole('link', { name: 'Outil précédent : Jeu de rôle' })
+    .click()
+  await expect(heading('Jeu de rôle')).toBeVisible()
+
+  // « Annuler » rétablit la fiche sans rien envoyer ; les flèches sont masquées en édition.
+  const name = page.getByLabel('Nom de l’outil (obligatoire)')
+  await button('Modifier').click()
+  await expect(page.locator('.fiche-nav')).toHaveCount(0)
+  await name.fill('Saisie abandonnée')
+  await button('Annuler').click()
+  await expect(heading('Jeu de rôle')).toBeVisible()
+  expect(writes).toEqual([])
+
+  await button('Modifier').click()
+  await name.fill('Jeu de piste')
+  await button('Enregistrer').click()
+  await expect(heading('Jeu de piste')).toBeVisible()
+  expect(writes).toEqual([
+    {
+      method: 'PUT',
+      path: '/outils/3',
+      body: {
+        nom: 'Jeu de piste',
+        fk_type_outil_id: 6,
+        description: 'Consigne du jeu',
+        variante: '',
+        difficulte_id: 7,
+        materiel: '',
+        fk_type_mat_outil_id: null
+      }
+    }
+  ])
+
+  const dialog = page.locator('dialog.confirm-dialog')
+  await button('Supprimer').click()
+  await expect(dialog).toContainText(
+    'Supprimer cet outil et détacher ses associations ?'
+  )
+  await dialog.getByRole('button', { name: 'Annuler' }).click()
+  await expect(dialog).toBeHidden()
+  expect(writes).toHaveLength(1)
+  await button('Supprimer').click()
+  await dialog.getByRole('button', { name: 'Valider' }).click()
+  await expect(page).toHaveURL(/\/outils$/)
+  expect(writes[1]).toMatchObject({ method: 'DELETE', path: '/outils/3' })
+  expect(errors).toEqual([])
+})

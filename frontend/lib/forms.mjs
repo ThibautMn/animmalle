@@ -35,6 +35,20 @@ export function formatMinutes(minutes) {
   const rest = String(minutes % 60).padStart(2, '0')
   return `${Math.floor(minutes / 60)}h${minutes % 60 ? rest : ''}`
 }
+export function newMedia() {
+  return { nom: '', fk_type_mat_id: null, description: '', thematiques: [] }
+}
+export function newOutil() {
+  return {
+    nom: '',
+    fk_type_outil_id: null,
+    description: '',
+    variante: '',
+    difficulte_id: null,
+    materiel: '',
+    fk_type_mat_outil_id: null
+  }
+}
 export function newSequence() {
   return {
     titre: '',

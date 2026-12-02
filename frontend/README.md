@@ -263,6 +263,14 @@ De même pour les familles de formats, la taille lisible d’un fichier et le ch
 d’un type d’après le format (`lib/files.mjs`), les adresses des fiches
 (`lib/paths.mjs`) et les URL absolues de l’API (composable `useApiUrl`).
 
+La page `pages/materials/[id].vue` choisit seulement entre `OutilPage` et
+`MediaPage` selon `?kind=` ; leur cycle commun est dans `useResourcePage`, la barre
+d’actions dans `ResourceActions` et les fiches vides dans `lib/forms.mjs`.
+Vérifié : `npm test` (54 tests) et `npm run build` réussis ; Playwright 11 sur 12
+(échec connu : disposition mobile). Couverts dans le navigateur (API simulée) :
+import et consultation d’un média ; consultation, flèches, modification et
+suppression d’un outil. Affichage réel non vérifié.
+
 Composables transverses (`app/composables/`) : `useAction` (occupation et message
 d’erreur d’une action), `useConfirm` (fenêtre de confirmation), `useEditableDraft`
 (brouillon d’une fiche et garde de navigation), `useNeighbors` (flèches précédente
