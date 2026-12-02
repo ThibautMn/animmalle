@@ -1,7 +1,7 @@
 <script setup>
 import { resourcePath } from '../../lib/paths.mjs'
 import { ANIMATION_FILTER_GROUPS } from '../../lib/forms.mjs'
-import { highlightParts, pageEntries, splitTerms } from '../../lib/search.mjs'
+import { pageEntries, splitTerms } from '../../lib/search.mjs'
 import { STATUSES, statusLabel } from '../../lib/status.mjs'
 const api = useApi()
 const catalog = useCatalog()
@@ -99,7 +99,6 @@ async function go(target) {
 }
 // Critères de la recherche de médias, pour les flèches de l'aperçu.
 const media_query = computed(() => ({ q: terms.value, ...filters.media }))
-const parts = (text) => highlightParts(text, terms.value)
 const summaryOf = (prefix = '') =>
   ['statut', 'tag', 'type', 'difficulte']
     .flatMap((key) =>
@@ -235,10 +234,7 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
               <div class="card-title-row">
                 <h2>
                   <NuxtLink :to="link(item)"
-                    ><template v-for="(part, index) in parts(item.titre || item.nom)" :key="index"
-                      ><mark v-if="part.hit">{{ part.text }}</mark
-                      ><template v-else>{{ part.text }}</template></template
-                    ></NuxtLink
+                    ><HighlightedText :text="item.titre || item.nom" :terms="terms" /></NuxtLink
                   >
                 </h2>
                 <span class="duration-badges">
@@ -263,19 +259,13 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
                 <PictoIcon v-for="tag in item.tags" :id="tag" :key="tag" />
               </p>
               <p v-if="item.debut" class="search-start">
-                <template v-for="(part, index) in parts(item.debut)" :key="index"
-                  ><mark v-if="part.hit">{{ part.text }}</mark
-                  ><template v-else>{{ part.text }}</template></template
-                >
+                <HighlightedText :text="item.debut" :terms="terms" />
               </p>
               <ul v-if="item.extraits?.length" class="search-snippets">
                 <li v-for="(extract, index) in item.extraits" :key="index">
                   <span class="snippet-source">{{ extract.source }}</span>
                   <span class="snippet-text"
-                    ><template v-for="(part, n) in parts(extract.text)" :key="n"
-                      ><mark v-if="part.hit">{{ part.text }}</mark
-                      ><template v-else>{{ part.text }}</template></template
-                    ></span
+                    ><HighlightedText :text="extract.text" :terms="terms" /></span
                   >
                 </li>
               </ul>

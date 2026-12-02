@@ -263,5 +263,10 @@ De même pour les familles de formats, la taille lisible d’un fichier et le ch
 d’un type d’après le format (`lib/files.mjs`), les adresses des fiches
 (`lib/paths.mjs`) et les URL absolues de l’API (composable `useApiUrl`).
 
+Les mots recherchés sont surlignés par le composant `HighlightedText` (`text`,
+`terms`, et `plain` pour un contenu riche), qui ne crée pas d’élément enveloppant.
+Dans les templates, garder les balises collées (`><`) autour de lui : un espace
+ajouté serait visible dans les textes dont les retours à la ligne sont conservés.
+
 Validation du 2 décembre 2026 : `npm test` (33 tests) et `npm run build` réussis ;
 tests Playwright et affichage réel non exécutés.

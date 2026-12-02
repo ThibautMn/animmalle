@@ -71,9 +71,9 @@ const filters_open = ref(false);
 const extra_terms = ref([]);
 // Termes de la dernière recherche aboutie, surlignés dans les résultats.
 const marked_terms = ref([]);
-// Découpe un texte en segments, ceux qui contiennent un terme recherché ayant hit = true.
-function highlight(raw) {
-  return highlightParts(toPlainText(raw), marked_terms.value);
+// Un champ facultatif (objectifs) n'est affiché que s'il contient un terme recherché.
+function has_hit(raw) {
+  return highlightParts(toPlainText(raw), marked_terms.value).some((part) => part.hit);
 }
 const duration_min = ref(null);
 const duration_max = ref(null);
@@ -486,12 +486,11 @@ onMounted(async () => {
             <div class="card-title-row">
               <h2>
                 <NuxtLink :to="`${endpoint}/${item.id}`"
-                  ><template
-                    v-for="(part, index) in highlight(item.titre)"
-                    :key="index"
-                    ><mark v-if="part.hit">{{ part.text }}</mark
-                    ><template v-else>{{ part.text }}</template></template
-                  ></NuxtLink
+                  ><HighlightedText
+                    :text="item.titre"
+                    :terms="marked_terms"
+                    plain
+                  /></NuxtLink
                 >
               </h2>
               <span class="duration-badges">
@@ -514,25 +513,20 @@ onMounted(async () => {
             </p>
             <p class="prose">
               <template v-if="item.description"
-                ><template
-                  v-for="(part, index) in highlight(item.description)"
-                  :key="index"
-                  ><mark v-if="part.hit">{{ part.text }}</mark
-                  ><template v-else>{{ part.text }}</template></template
-                ></template
+                ><HighlightedText
+                  :text="item.description"
+                  :terms="marked_terms"
+                  plain
+                /></template
               ><template v-else>Non renseignée</template>
             </p>
-            <p
-              v-if="highlight(item.objectifs).some((part) => part.hit)"
-              class="prose"
-            >
+            <p v-if="has_hit(item.objectifs)" class="prose">
               <strong>Objectifs : </strong
-              ><template
-                v-for="(part, index) in highlight(item.objectifs)"
-                :key="index"
-                ><mark v-if="part.hit">{{ part.text }}</mark
-                ><template v-else>{{ part.text }}</template></template
-              >
+              ><HighlightedText
+                :text="item.objectifs"
+                :terms="marked_terms"
+                plain
+              />
             </p>
             <p class="muted">{{ item.auteurs }}</p>
             <small v-if="item.pertinence?.requested"
@@ -550,12 +544,11 @@ onMounted(async () => {
                 <component
                   :is="picker ? 'span' : NuxtLink"
                   v-bind="picker ? {} : { to: resourcePath('outil', item.id) }"
-                  ><template
-                    v-for="(part, index) in highlight(item.titre || item.nom)"
-                    :key="index"
-                    ><mark v-if="part.hit">{{ part.text }}</mark
-                    ><template v-else>{{ part.text }}</template></template
-                  ></component
+                  ><HighlightedText
+                    :text="item.titre || item.nom"
+                    :terms="marked_terms"
+                    plain
+                  /></component
                 >
               </h2>
               <span class="tool-badges">
@@ -574,29 +567,26 @@ onMounted(async () => {
               </span>
             </header>
             <p class="tool-desc prose">
-              <template v-if="toPlainText(item.description)"><template
-                v-for="(part, index) in highlight(item.description)"
-                :key="index"
-                ><mark v-if="part.hit">{{ part.text }}</mark
-                ><template v-else>{{ part.text }}</template></template
-              ></template
+              <template v-if="toPlainText(item.description)"><HighlightedText
+                :text="item.description"
+                :terms="marked_terms"
+                plain
+              /></template
               ><template v-else>Pas de description</template>
             </p>
             <p v-if="toPlainText(item.materiel)" class="tool-line">
-              <strong>Matériel :</strong> <template
-                v-for="(part, index) in highlight(item.materiel)"
-                :key="index"
-                ><mark v-if="part.hit">{{ part.text }}</mark
-                ><template v-else>{{ part.text }}</template></template
-              >
+              <strong>Matériel :</strong> <HighlightedText
+                :text="item.materiel"
+                :terms="marked_terms"
+                plain
+              />
             </p>
             <p v-if="toPlainText(item.variante)" class="tool-line">
-              <strong>Variante :</strong> <template
-                v-for="(part, index) in highlight(item.variante)"
-                :key="index"
-                ><mark v-if="part.hit">{{ part.text }}</mark
-                ><template v-else>{{ part.text }}</template></template
-              >
+              <strong>Variante :</strong> <HighlightedText
+                :text="item.variante"
+                :terms="marked_terms"
+                plain
+              />
             </p>
             <footer class="tool-foot">
               <small class="muted"
