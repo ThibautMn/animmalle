@@ -1,5 +1,7 @@
 <script setup>
+import { ANIMATION_FILTER_GROUPS } from '../../lib/forms.mjs'
 import { highlightParts, pageEntries, splitTerms } from '../../lib/search.mjs'
+import { STATUSES, statusLabel } from '../../lib/status.mjs'
 const api = useApi()
 const catalog = useCatalog()
 const route = useRoute()
@@ -97,26 +99,16 @@ async function go(target) {
 // Critères de la recherche de médias, pour les flèches de l'aperçu.
 const media_query = computed(() => ({ q: terms.value, ...filters.media }))
 const parts = (text) => highlightParts(text, terms.value)
-const statuses = [
-  [1, 'Validée'],
-  [2, 'À valider'],
-  [3, 'Brouillon'],
-  [4, 'Archivée']
-]
-const statusLabels = Object.fromEntries(statuses.map(([value, label]) => [String(value), label]))
 const summaryOf = (prefix = '') =>
   ['statut', 'tag', 'type', 'difficulte']
     .flatMap((key) =>
       (filters[kind.value][prefix + key] || []).map((id) =>
-        key === 'statut' ? statusLabels[id] : catalog.label(id)
+        key === 'statut' ? statusLabel(id) : catalog.label(id)
       )
     )
     .filter(Boolean)
 const summary_included = computed(() => summaryOf())
 const summary_excluded = computed(() => summaryOf('non_'))
-const animationGroups = ['ref.thematiques', 'ref.lieux', 'ref.saison', 'ref.public', 'ref.duree']
-const legend = (group) =>
-  catalog.items.value.find((item) => item.code === group)?.label || group.replace('ref.', '')
 const link = (item) =>
   kind.value === 'animations'
     ? `/animations/${item.id}`
@@ -154,7 +146,7 @@ const link = (item) =>
         <template v-if="kind === 'animations'">
           <fieldset class="status-box">
             <legend>Statut</legend>
-            <label v-for="[value, label] in statuses" :key="value" class="check"
+            <label v-for="[value, label] in STATUSES" :key="value" class="check"
               ><TriCheck
                 v-model="filters.animations.statut"
                 v-model:excluded="filters.animations.non_statut"
@@ -165,12 +157,12 @@ const link = (item) =>
             >
           </fieldset>
           <TagPicker
-            v-for="group in animationGroups"
+            v-for="group in ANIMATION_FILTER_GROUPS"
             :key="group"
             v-model="filters.animations.tag"
             v-model:excluded="filters.animations.non_tag"
             :items="catalog.family(group)"
-            :legend="legend(group)"
+            :legend="catalog.groupLabel(group)"
           />
         </template>
         <template v-else-if="kind === 'outils'">
@@ -256,7 +248,7 @@ const link = (item) =>
                     class="badge"
                     :class="`statut-${item.statut}`"
                     >{{
-                    Object.fromEntries(statuses)[item.statut]
+                    statusLabel(item.statut)
                   }}</span>
                   <span
                     v-if="catalog.label(item.fk_type_outil_id || item.fk_type_mat_id)"

@@ -1,6 +1,6 @@
 <script setup>
 import { formatMinutes, sequenceRefs } from '../../lib/forms.mjs'
-import { toPlainText } from '../../lib/richtext.mjs'
+import { excerpt } from '../../lib/text.mjs'
 // Fenêtre modale listant toutes les séquences existantes pour en ajouter une copie à l'animation en cours.
 const emit = defineEmits(['add'])
 const api = useApi()
@@ -54,10 +54,6 @@ function go(target) {
   if (target < 1 || target > pageCount.value) return
   page.value = target
   search()
-}
-function excerpt(seq) {
-  const plain = toPlainText(seq.objectifs || seq.description)
-  return plain.length > 200 ? `${plain.slice(0, 200)}…` : plain
 }
 async function open() {
   opened.value = true
@@ -133,7 +129,7 @@ defineExpose({ open, close })
                 {{ formatMinutes(seq.duree_minutes) }}
               </li>
             </ul>
-            <p>{{ excerpt(seq) }}</p>
+            <p>{{ excerpt(seq.objectifs || seq.description, 200) }}</p>
             <small>Animation : {{ seq.animation.titre }}</small>
           </div>
           <PButton

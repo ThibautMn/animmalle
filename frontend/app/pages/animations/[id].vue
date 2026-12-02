@@ -9,7 +9,9 @@ import {
   formatMinutes,
   animationPayload,
   moveSequence,
+  ANIMATION_TAG_GROUPS,
 } from '../../../lib/forms.mjs'
+import { statusLabel } from '../../../lib/status.mjs'
 const window = globalThis.window
 const route = useRoute()
 // Colonne de gauche repliable sur tablette ; le choix est conservé d'une fiche à l'autre.
@@ -97,10 +99,7 @@ async function load() {
     draft.value = structuredClone(toRaw(item.value))
     if (!creating) loadNeighbors()
     // La durée est envoyée par son champ dédié ; le backend l’ajoute aux tags.
-    const durationIds = new Set(
-      catalog.family('ref.duree').map((tag) => tag.id),
-    )
-    draft.value.tags = draft.value.tags.filter((id) => !durationIds.has(id))
+    draft.value.tags = catalog.withoutFamily(draft.value.tags, 'ref.duree')
   } catch (e) {
     error.value = e.message
   } finally {
@@ -127,10 +126,7 @@ async function save() {
   error.value = ''
   try {
     const body = animationPayload(draft.value)
-    const durationIds = new Set(
-      catalog.family('ref.duree').map((tag) => tag.id),
-    )
-    body.tags = body.tags.filter((id) => !durationIds.has(id))
+    body.tags = catalog.withoutFamily(body.tags, 'ref.duree')
     const result = await api(creating ? '/animations' : path, {
       method: creating ? 'POST' : 'PUT',
       body,
@@ -302,7 +298,7 @@ onMounted(load)
         <template v-else>
           <h1>{{ item.titre }}</h1>
           <span class="badge" :class="`statut-${item.statut}`">{{
-            { 1: 'Validée', 2: 'À valider', 3: 'Brouillon', 4: 'Archivée' }[item.statut]
+            statusLabel(item.statut)
           }}</span>
         </template>
       </div>
@@ -485,19 +481,11 @@ onMounted(load)
               />
               <label>Lieu<input v-model="draft.lieu" /></label>
               <TagPicker
-                v-for="group in [
-                  'ref.thematiques',
-                  'ref.lieux',
-                  'ref.saison',
-                  'ref.public',
-                ]"
+                v-for="group in ANIMATION_TAG_GROUPS"
                 :key="group"
                 v-model="draft.tags"
                 :items="catalog.family(group)"
-                :legend="
-                  catalog.items.value.find((tag) => tag.code === group)?.label ||
-                  group
-                "
+                :legend="catalog.groupLabel(group, group)"
               />
             </section>
             <div class="aside-spacer" aria-hidden="true"></div>

@@ -6,7 +6,7 @@ const groups = computed(() =>
   ['ref.thematiques', 'ref.saison', 'ref.public', 'ref.lieux']
     .map((code) => ({
       code,
-      label: catalog.items.value.find((tag) => tag.code === code)?.label || '',
+      label: catalog.groupLabel(code, ''),
       tags: props.item.tags.filter(
         (id) =>
           catalog.items.value.find((tag) => tag.id === id)?.reference === code,

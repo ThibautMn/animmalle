@@ -251,3 +251,13 @@ Validation du 27 novembre 2026 : construction réussie, 13 tests unitaires et le
 3 tests de `tests/browser/accounts.spec.js` (API simulée) réussis. Les 3 scénarios
 de `workflows.spec.js` échouent, avant comme après ces changements (libellés
 attendus qui ne correspondent plus à l’interface).
+
+## Utilitaires partagés
+
+Les libellés de statut (`lib/status.mjs`), le repli des accents et les extraits
+(`lib/text.mjs`), les groupes de mots-clés (`lib/forms.mjs`) et les recherches
+dans le thésaurus (`lib/thesaurus.mjs`, exposées par `useCatalog`) sont définis
+une seule fois : les réutiliser plutôt que de les recopier.
+
+Validation du 2 décembre 2026 : `npm test` (26 tests) et `npm run build` réussis ;
+tests Playwright et affichage réel non exécutés.

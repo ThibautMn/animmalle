@@ -1,3 +1,6 @@
+import { foldText } from '../../lib/text.mjs'
+import * as thesaurus from '../../lib/thesaurus.mjs'
+
 export function useCatalog() {
   const items = useState('thesaurus', () => [])
   const api = useApi()
@@ -7,14 +10,15 @@ export function useCatalog() {
   const family = (name) => items.value.filter((item) => item.reference === name)
   const label = (id) => items.value.find((item) => item.id === id)?.label || ''
   const sequenceKind = (seq) => {
-    const name = label(seq.fk_type_seq_id)
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
+    const name = foldText(label(seq.fk_type_seq_id))
     if (name.startsWith('intro')) return 'seq-intro'
     if (name.startsWith('developpement')) return 'seq-dvp'
     if (name.startsWith('conclu')) return 'seq-conclu'
     return ''
   }
-  return { items, load, family, label, sequenceKind }
+  const groupLabel = (code, fallback) =>
+    thesaurus.groupLabel(items.value, code, fallback)
+  const withoutFamily = (ids, name) =>
+    thesaurus.withoutFamily(items.value, ids, name)
+  return { items, load, family, label, groupLabel, withoutFamily, sequenceKind }
 }

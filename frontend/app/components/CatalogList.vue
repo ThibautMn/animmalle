@@ -1,8 +1,10 @@
 <script setup>
 import { useSessionStore } from "~/stores/session";
-import { formatMinutes } from "../../lib/forms.mjs";
+import { ANIMATION_FILTER_GROUPS, formatMinutes } from "../../lib/forms.mjs";
 import { toPlainText } from "../../lib/richtext.mjs";
 import { highlightParts, splitTerms } from "../../lib/search.mjs";
+import { STATUSES, statusLabel } from "../../lib/status.mjs";
+import { foldText } from "../../lib/text.mjs";
 const props = defineProps({
   kind: { type: String, default: "animation" },
   // Mode sélection (fenêtre modale d'une animation) : pas de lien vers les fiches ni d'actions d'administration.
@@ -41,11 +43,10 @@ const non_statuses = ref([]);
 const author = ref(route.query.auteur || "");
 const authors = ref([]);
 const author_open = ref(false);
-const fold = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const author_matches = computed(() => {
-  const q = fold(author.value.trim());
+  const q = foldText(author.value.trim());
   return authors.value
-    .filter((name) => fold(name).includes(q) && name !== author.value)
+    .filter((name) => foldText(name).includes(q) && name !== author.value)
     .sort((a, b) => {
       // Les noms sont de la forme « Prénom Nom » : tri sur le nom, puis le prénom.
       const split = (full) => {
@@ -76,14 +77,13 @@ function highlight(raw) {
 const duration_min = ref(null);
 const duration_max = ref(null);
 // Statut présélectionné par ?statut=2 (lien de l'encart « Animations à valider »).
-const statuses = ref(['1', '2', '3', '4'].filter((id) => [].concat(route.query.statut || []).includes(id)));
-const status_labels = { 1: "Validée", 2: "À valider", 3: "Brouillon", 4: "Archivée" };
+const statuses = ref(STATUSES.map(([id]) => String(id)).filter((id) => [].concat(route.query.statut || []).includes(id)));
 const summary_included = computed(() => [
-  ...statuses.value.map((id) => status_labels[id]),
+  ...statuses.value.map(statusLabel),
   ...[...tags.value, ...types.value, ...difficulties.value].map((id) => catalog.label(id)),
 ].filter(Boolean));
 const summary_excluded = computed(() => [
-  ...non_statuses.value.map((id) => status_labels[id]),
+  ...non_statuses.value.map(statusLabel),
   ...[...non_tags.value, ...non_types.value, ...non_difficulties.value].map((id) => catalog.label(id)),
 ].filter(Boolean));
 // Tri choisi par l'utilisateur : sans choix, l'ordre par défaut du serveur (pertinence puis nom).
@@ -383,15 +383,14 @@ onMounted(async () => {
       <fieldset v-if="animations" class="status-box">
         <legend>Statut</legend>
         <label
-          v-for="[value, label] in [
-            ['1', 'Validée'],
-            ['2', 'À valider'],
-            ['3', 'Brouillon'],
-            ['4', 'Archivée'],
-          ]"
+          v-for="[value, label] in STATUSES"
           :key="value"
           class="check"
-          ><TriCheck v-model="statuses" v-model:excluded="non_statuses" :value="value" />{{
+          ><TriCheck
+            v-model="statuses"
+            v-model:excluded="non_statuses"
+            :value="String(value)"
+          />{{
             label
           }}</label
         >
@@ -405,13 +404,7 @@ onMounted(async () => {
       />
       <TagPicker
         v-for="group in animations
-          ? [
-              'ref.thematiques',
-              'ref.lieux',
-              'ref.saison',
-              'ref.public',
-              'ref.duree',
-            ]
+          ? ANIMATION_FILTER_GROUPS
           : kind === 'outil'
             ? []
             : ['ref.thematiques']"
@@ -419,10 +412,7 @@ onMounted(async () => {
         v-model="tags"
         v-model:excluded="non_tags"
         :items="catalog.family(group)"
-        :legend="
-          catalog.items.value.find((item) => item.code === group)?.label ||
-          group.replace('ref.', '')
-        "
+        :legend="catalog.groupLabel(group)"
       >
         <div v-if="group === 'ref.duree'" class="duration-range">
           <span class="duration-range-title">Durée totale des séquences</span>
@@ -490,7 +480,7 @@ onMounted(async () => {
         <div v-else-if="animations" class="resource-list cards-list">
           <article v-for="item in items" :key="item.id" class="card">
             <span class="badge" :class="`statut-${item.statut}`">{{
-              status_labels[item.statut]
+              statusLabel(item.statut)
             }}</span>
             <div class="card-title-row">
               <h2>

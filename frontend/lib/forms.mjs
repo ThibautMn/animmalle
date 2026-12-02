@@ -16,6 +16,14 @@ export const outilFields = [
   ['variante', 'Variante'],
   ['materiel', 'Matériel']
 ]
+// Groupes de mots-clés d'une animation ; les filtres ajoutent la durée, saisie à part dans la fiche.
+export const ANIMATION_TAG_GROUPS = [
+  'ref.thematiques',
+  'ref.lieux',
+  'ref.saison',
+  'ref.public'
+]
+export const ANIMATION_FILTER_GROUPS = [...ANIMATION_TAG_GROUPS, 'ref.duree']
 export const sequenceRefs = [
   ['fk_type_seq_id', 'ref.type_seq', 'Partie'],
   ['fk_approche_id', 'ref.approches', 'Approche'],

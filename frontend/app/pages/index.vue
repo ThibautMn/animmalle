@@ -1,9 +1,10 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
+import { statusLabel } from '../../lib/status.mjs'
+import { excerpt } from '../../lib/text.mjs'
 import { firstName } from '../../lib/user.mjs'
 const session = useSessionStore()
 const api = useApi()
-const statuts = { 1: 'Validée', 2: 'À valider', 3: 'Brouillon', 4: 'Archivée' }
 const home = ref(null)
 // Bannière tirée au hasard par le backend (côté client, pour éviter un écart d'hydratation)
 const config = useRuntimeConfig()
@@ -12,10 +13,6 @@ const bannierePosition = ref(50)
 const error = ref('')
 const formatDate = (value) =>
   value ? new Date(value).toLocaleDateString('fr-FR') : ''
-const excerpt = (text) => {
-  const plain = String(text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-  return plain.length > 140 ? `${plain.slice(0, 140)}…` : plain
-}
 onMounted(async () => {
   try {
     const chosen = await api('/banners/random')
@@ -62,7 +59,7 @@ onMounted(async () => {
           >{{ home.latest.auteurs }} ·
           {{ formatDate(home.latest.date_modif) }}</small
         >
-        <span>{{ excerpt(home.latest.description) }}</span>
+        <span>{{ excerpt(home.latest.description, 140) }}</span>
       </div>
     </section>
     <section class="home-panel" aria-labelledby="home-comments">
@@ -74,7 +71,7 @@ onMounted(async () => {
             item.animation_titre
           }}</NuxtLink>
           <small>{{ item.auteur }} · {{ formatDate(item.date) }}</small>
-          <span>{{ excerpt(item.commentaire) }}</span>
+          <span>{{ excerpt(item.commentaire, 140) }}</span>
         </li>
       </ul>
     </section>
@@ -113,7 +110,7 @@ onMounted(async () => {
       <ul v-else class="home-list">
         <li v-for="item in home.mine" :key="item.id">
           <NuxtLink :to="`/animations/${item.id}`">{{ item.titre }}</NuxtLink>
-          <small>{{ statuts[item.statut] }}</small>
+          <small>{{ statusLabel(item.statut) }}</small>
         </li>
       </ul>
     </section>

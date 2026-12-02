@@ -7,7 +7,9 @@ import {
   outilPayload,
   newSequence,
   copySequence,
-  moveSequence
+  moveSequence,
+  ANIMATION_TAG_GROUPS,
+  ANIMATION_FILTER_GROUPS
 } from '../lib/forms.mjs'
 
 test('Le remplacement conserve les identifiants, l’ordre et les associations sans renvoyer les champs serveur', () => {
@@ -110,4 +112,9 @@ test('copySequence produit une copie indépendante sans identifiant', () => {
   copy.titre = 'Modifié'
   assert.deepEqual(source.materiel, [3])
   assert.equal(source.titre, 'Original')
+})
+
+test('Les filtres d’animation ajoutent la durée aux groupes de la fiche', () => {
+  assert.ok(!ANIMATION_TAG_GROUPS.includes('ref.duree'))
+  assert.deepEqual(ANIMATION_FILTER_GROUPS, [...ANIMATION_TAG_GROUPS, 'ref.duree'])
 })
