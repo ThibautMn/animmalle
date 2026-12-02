@@ -301,6 +301,9 @@ test('Médiathèque, formulaire multipart, aperçu, vignette, téléchargement e
     calls.find((call) => call.path === '/media' && call.method === 'POST')
       .headers['content-type']
   ).toContain('multipart/form-data')
+  await expect(
+    page.getByRole('button', { name: 'Supprimer', exact: true })
+  ).toHaveAttribute('data-tooltip', 'Supprime définitivement le média après confirmation')
   const preview = page.getByRole('dialog', { name: 'Aperçu de la pièce jointe' })
   const openPreview = page.getByRole('button', {
     name: 'Aperçu de la pièce jointe',
@@ -537,6 +540,10 @@ test('Outil facilitateur : consultation, flèches, modification et suppression',
   ])
 
   const dialog = page.locator('dialog.confirm-dialog')
+  await expect(button('Supprimer')).toHaveAttribute(
+    'data-tooltip',
+    "Supprime définitivement l'outil après confirmation"
+  )
   await button('Supprimer').click()
   await expect(dialog).toContainText(
     'Supprimer cet outil et détacher ses associations ?'

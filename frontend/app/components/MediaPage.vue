@@ -79,6 +79,7 @@ function onFile(event) {
     </form>
     <template v-else
       ><ResourceActions
+        kind="media"
         :path="path"
         :name="item.nom"
         :can-edit="canEdit"

@@ -1,7 +1,9 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
 // Actions d'une fiche média ou outil en consultation.
-defineProps({
+const props = defineProps({
+  // 'media' ou 'outil' : adapte les info-bulles.
+  kind: { type: String, required: true },
   path: { type: String, required: true },
   name: { type: String, default: '' },
   canEdit: Boolean,
@@ -9,6 +11,16 @@ defineProps({
 })
 defineEmits(['edit', 'remove'])
 const session = useSessionStore()
+const tooltips =
+  props.kind === 'outil'
+    ? {
+        download: "Télécharge l'outil et ses fichiers dans une archive ZIP",
+        remove: "Supprime définitivement l'outil après confirmation"
+      }
+    : {
+        download: 'Télécharge le média et ses fichiers dans une archive ZIP',
+        remove: 'Supprime définitivement le média après confirmation'
+      }
 </script>
 <template>
   <div class="actions actions-end">
@@ -21,14 +33,14 @@ const session = useSessionStore()
       :path="`${path}/download`"
       :filename="`${name}.zip`"
       label="Télécharger le kit"
-      data-tooltip="Télécharge l'outil et ses fichiers dans une archive ZIP"
+      :data-tooltip="tooltips.download"
       icon="pi-box"
       show-label
     /><PButton
       v-if="session.is_admin"
       class="danger icon-button"
       aria-label="Supprimer"
-      data-tooltip="Supprime définitivement l'outil après confirmation"
+      :data-tooltip="tooltips.remove"
       :disabled="busy"
       @click="$emit('remove')"
       ><ActionIcon name="delete"

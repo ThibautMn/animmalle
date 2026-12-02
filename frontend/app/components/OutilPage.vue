@@ -149,6 +149,7 @@ function pickFile({ file: picked, typeId }) {
     </form>
     <template v-else
       ><ResourceActions
+        kind="outil"
         :class="{ 'actions-narrow': item.has_file || toPlainText(item.materiel) }"
         :path="path"
         :name="item.nom"
