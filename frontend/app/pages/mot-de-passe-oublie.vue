@@ -1,22 +1,15 @@
 <script setup>
 const api = useApi()
 const email = ref('')
-const busy = ref(false)
-const error = ref('')
+const { busy, error, run } = useAction()
 const sent = ref(null)
 async function submit() {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     sent.value = await api('/auth/password/forgot', {
       method: 'POST',
       body: { email: email.value.trim() },
     })
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 </script>
 <template>

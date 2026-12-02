@@ -11,9 +11,8 @@ const listOpen = ref(false)
 const taxon = ref(null)
 const medias = ref([])
 const loaded = ref(false)
-const busy = ref(false)
 const importing = ref(0)
-const error = ref('')
+const { busy, error, run } = useAction()
 const previewed = ref(null)
 const previewDialog = ref(null)
 let timer = null
@@ -57,9 +56,7 @@ async function choose(item) {
   taxon.value = null
   medias.value = []
   loaded.value = false
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     const [detail, list] = await Promise.all([
       api(`/taxhub/taxa/${item.cd_ref}`),
       api(`/taxhub/taxa/${item.cd_ref}/media`)
@@ -67,11 +64,7 @@ async function choose(item) {
     taxon.value = detail
     medias.value = list.items
     loaded.value = true
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 function preview(media) {
   previewed.value = media

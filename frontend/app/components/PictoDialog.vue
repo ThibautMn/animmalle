@@ -6,9 +6,9 @@ const catalog = useCatalog()
 const dialog = ref(null)
 const input = ref(null)
 const config = useRuntimeConfig()
-const busy = ref(false)
-const error = ref('')
-const preview = ref('')
+const { busy, error, run } = useAction()
+const { askConfirm } = useConfirm()
+const { url: preview, set: setPreview } = useObjectUrl()
 const file = ref(null)
 function open() {
   error.value = ''
@@ -16,8 +16,7 @@ function open() {
   dialog.value.showModal()
 }
 function clear() {
-  if (preview.value) URL.revokeObjectURL(preview.value)
-  preview.value = ''
+  setPreview(null)
   file.value = null
   if (input.value) input.value.value = ''
 }
@@ -31,40 +30,32 @@ function choose(event) {
   }
   error.value = ''
   file.value = chosen
-  preview.value = URL.createObjectURL(chosen)
+  setPreview(chosen)
 }
 async function save() {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     const body = new FormData()
     body.append('file', file.value)
     await api(`/thesaurus/${props.item.id}/pictogram`, { method: 'PUT', body })
     await catalog.load()
     version.value++
     dialog.value.close()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 async function remove() {
-  if (!window.confirm(`Supprimer le pictogramme de « ${props.item.label} » ?`))
+  if (!(await askConfirm(`Supprimer le pictogramme de « ${props.item.label} » ?`)))
     return
-  busy.value = true
-  error.value = ''
-  try {
-    await api(`/thesaurus/${props.item.id}/pictogram`, { method: 'DELETE' })
+  await run(async () => {
+    try {
+      await api(`/thesaurus/${props.item.id}/pictogram`, { method: 'DELETE' })
+    } catch (e) {
+      if (e.status === 404) throw new Error('Ce terme n’a pas de pictogramme.')
+      throw e
+    }
     await catalog.load()
     version.value++
     dialog.value.close()
-  } catch (e) {
-    error.value =
-      e.status === 404 ? 'Ce terme n’a pas de pictogramme.' : e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 onBeforeUnmount(clear)
 </script>

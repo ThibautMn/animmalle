@@ -3,8 +3,8 @@ const api = useApi()
 const catalog = useCatalog()
 const addingGroupId = ref(null)
 const entryLabel = ref('')
-const error = ref('')
-const busy = ref(false)
+const { busy, error, run } = useAction()
+const { askConfirm } = useConfirm()
 const editingId = ref(null)
 const editedLabel = ref('')
 function edit(item) {
@@ -13,20 +13,14 @@ function edit(item) {
   error.value = ''
 }
 async function save() {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     await api(`/thesaurus/${editingId.value}`, {
       method: 'PUT',
       body: { label: editedLabel.value },
     })
     editingId.value = null
     await load()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 async function load() {
   try {
@@ -41,9 +35,7 @@ function addEntry(group) {
   error.value = ''
 }
 async function createEntry(group) {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     await api('/thesaurus', {
       method: 'POST',
       body: { label: entryLabel.value, reference: group.code },
@@ -51,44 +43,28 @@ async function createEntry(group) {
     addingGroupId.value = null
     entryLabel.value = ''
     await load()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 async function remove(item) {
   if (
-    !window.confirm(
+    !(await askConfirm(
       `Supprimer « ${item.label} » ? Les mots-clés encore utilisés seront conservés.`,
-    )
+    ))
   )
     return
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     await api(`/thesaurus/${item.id}`, { method: 'DELETE' })
     await load()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 async function move(item, direction) {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     await api(`/thesaurus/${item.id}/move`, {
       method: 'PUT',
       body: { direction },
     })
     await load()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 onMounted(load)
 </script>

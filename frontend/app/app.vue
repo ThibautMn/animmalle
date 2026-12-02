@@ -4,8 +4,7 @@ import { firstName, initials } from '../lib/user.mjs'
 const session = useSessionStore()
 const api = useApi()
 const route = useRoute()
-const error = ref('')
-const busy = ref(true)
+const { busy, error, run } = useAction({ busy: ref(true) })
 const login = ref('')
 const password = ref('')
 // `route` n'est mis à jour que par une page affichée : ces deux contrôles, qui décident
@@ -20,9 +19,7 @@ const forbidden = computed(
   () => current.value.params.id === 'nouveau' && !session.canWrite,
 )
 async function connect() {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     if (!session.csrf_token) session.apply(await api('/auth/session'))
     session.apply(
       await api('/auth/login', {
@@ -32,11 +29,7 @@ async function connect() {
     )
     password.value = ''
     remember(TRIED, null)
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 const oidc = ref({ enabled: false, provider: '', only: false })
 const KEY = 'animmalle:oidc'
@@ -163,18 +156,10 @@ async function submitSearch() {
   const q = searchText.value.trim()
   if (q) await navigateTo({ path: '/search', query: { q } })
 }
-onMounted(() => {
-  const el = document.querySelector('body header')
-  if (!el || typeof ResizeObserver === 'undefined') return
-  new ResizeObserver(() => {
-    document.documentElement.style.setProperty(
-      '--site-h',
-      `${el.offsetHeight}px`,
-    )
-  }).observe(el)
-})
+const siteHeader = ref(null)
+useCssSizeVar(siteHeader, '--site-h')
 onMounted(async () => {
-  try {
+  await run(async () => {
     const returning = route.path === '/oidc'
     if (returning) await finishOidc()
     else session.apply(await api('/auth/session'))
@@ -189,16 +174,12 @@ onMounted(async () => {
       )
         return
     }
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 })
 </script>
 <template>
   <a class="skip" href="#content">Aller au contenu</a>
-  <header>
+  <header ref="siteHeader">
     <NuxtLink class="brand" to="/"
       ><span
         >Anim’Malle <small>Parc national des Cévennes</small></span
@@ -324,7 +305,7 @@ onMounted(async () => {
     </p>
     <NuxtPage v-else :key="route.path" />
   </main>
-  <ConfirmDeleteDialog />
+  <ConfirmDialog />
   <footer>
     <span>Anim’Malle · Les ressources pédagogiques des Cévennes</span
     ><span>Bonne animation !</span>

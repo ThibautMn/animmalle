@@ -9,12 +9,9 @@ const props = defineProps({
 })
 const attrs = useAttrs()
 const api = useApi()
-const busy = ref(false)
-const error = ref('')
+const { busy, error, run } = useAction()
 async function download() {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     let disposition = ''
     const blob = await api(props.path, {
       responseType: 'blob',
@@ -22,6 +19,7 @@ async function download() {
         disposition = response.headers.get('content-disposition')
       }
     })
+    // Pas de useObjectUrl : l'URL doit survivre au démontage le temps du téléchargement.
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -30,11 +28,7 @@ async function download() {
     link.click()
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 10000)
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 </script>
 <template>

@@ -1,5 +1,6 @@
 <script setup>
 import { fileExtension, fileKind } from '../../lib/files.mjs'
+import { fetchThumbnail } from '../../lib/thumbnail.mjs'
 
 // Pièce jointe d'un outil en édition : vignette (fichier enregistré ou fichier choisi, avant
 // enregistrement) ; un clic ouvre la fenêtre de remplacement.
@@ -9,38 +10,29 @@ const props = defineProps({
 })
 const emit = defineEmits(['edit', 'clear'])
 const api = useApi()
-const source = ref('')
+const { url: source, set: setSource, clear: release } = useObjectUrl()
 const failed = ref(false)
 const extension = computed(() =>
   props.file ? fileExtension(props.file.name) : (props.item.extension || '').toLowerCase()
 )
 const kind = computed(() => fileKind(extension.value))
 const name = computed(() => props.file?.name || props.item.nom)
-let url = ''
-function release() {
-  if (url) URL.revokeObjectURL(url)
-  url = ''
-  source.value = ''
-}
 async function refresh() {
   release()
   failed.value = false
   if (props.file) {
     // Aperçu immédiat du fichier choisi : image, ou première page d'un PDF via le lecteur du navigateur.
-    if (kind.value === 'image' || kind.value === 'pdf') source.value = url = URL.createObjectURL(props.file)
+    if (kind.value === 'image' || kind.value === 'pdf') setSource(props.file)
     return
   }
   if (!props.item.has_file) return
   try {
-    const blob = await api(`/outils/${props.item.id}/thumbnail`, { responseType: 'blob' })
-    if (!blob.type.startsWith('image/')) throw new Error('Format incompatible')
-    source.value = url = URL.createObjectURL(blob)
+    setSource(await fetchThumbnail(api, '/outils', props.item.id))
   } catch {
     failed.value = true
   }
 }
 watch(() => [props.file, props.item.has_file, props.item.id], refresh, { immediate: true })
-onBeforeUnmount(release)
 </script>
 <template>
   <figure class="outil-attachment">

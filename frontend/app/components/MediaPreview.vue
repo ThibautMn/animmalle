@@ -19,9 +19,8 @@ const catalog = useCatalog()
 const current = ref(props.id)
 const neighbors = ref(null)
 const draft = ref(null)
-const saving = ref(false)
 const saved = ref(false)
-const form_error = ref('')
+const { busy: saving, error: form_error, run: runSave } = useAction()
 async function loadDetails() {
   if (!props.details) return
   try {
@@ -32,10 +31,8 @@ async function loadDetails() {
   }
 }
 async function save() {
-  saving.value = true
   saved.value = false
-  form_error.value = ''
-  try {
+  await runSave(async () => {
     draft.value = structuredClone(
       toRaw(
         await api(`/media/${current.value}`, {
@@ -46,15 +43,11 @@ async function save() {
     )
     saved.value = true
     emit('updated', draft.value)
-  } catch (e) {
-    form_error.value = e.message
-  } finally {
-    saving.value = false
-  }
+  })
 }
-const { confirmDelete } = useConfirmDelete()
+const { askConfirm } = useConfirm()
 async function remove() {
-  if (!(await confirmDelete('Supprimer ce média et détacher ses associations ?')))
+  if (!(await askConfirm('Supprimer ce média et détacher ses associations ?')))
     return
   try {
     await api(`/media/${current.value}`, { method: 'DELETE' })
@@ -67,8 +60,9 @@ async function remove() {
 const dialog = ref(null)
 const source = ref('')
 const mime = ref('')
-const error = ref('')
-const busy = ref(false)
+const { busy, error, run } = useAction()
+// Copie locale du média affiché ; en lecture en flux, `source` est l'adresse de l'API.
+const blobUrl = useObjectUrl()
 const converted = ref(false)
 async function loadNeighbors() {
   neighbors.value = null
@@ -111,9 +105,7 @@ function on_key(event) {
 // Essaie d'abord la lecture native (aucune conversion côté serveur) ;
 // si le navigateur ne sait pas lire le média, on redemande une copie convertie.
 async function load(convert) {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     const url = apiUrl(`${props.base}/${current.value}/preview${convert ? '' : '?natif=1'}`)
     const controller = new AbortController()
     const response = await fetch(url, {
@@ -137,21 +129,16 @@ async function load(convert) {
       throw new Error(
         'Aperçu indisponible pour ce format. Utilisez le téléchargement.'
       )
-    if (source.value && source.value.startsWith('blob:'))
-      URL.revokeObjectURL(source.value)
     mime.value = type
     if (/^(audio|video)\//.test(type)) {
       // Lecture en flux : le navigateur demande seulement les octets utiles.
       controller.abort()
+      blobUrl.clear()
       source.value = url
     } else {
-      source.value = URL.createObjectURL(await response.blob())
+      source.value = blobUrl.set(await response.blob())
     }
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 function playback_failed(kind) {
   if (!converted.value) {
@@ -163,13 +150,10 @@ function playback_failed(kind) {
 }
 defineExpose({ preview })
 function close() {
-  if (source.value.startsWith('blob:')) URL.revokeObjectURL(source.value)
+  blobUrl.clear()
   source.value = ''
   neighbors.value = null
 }
-onBeforeUnmount(() => {
-  if (source.value.startsWith('blob:')) URL.revokeObjectURL(source.value)
-})
 </script>
 <template>
   <span>

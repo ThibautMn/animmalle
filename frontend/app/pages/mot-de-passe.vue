@@ -5,8 +5,7 @@ const route = useRoute()
 const token = computed(() => route.hash.slice(1))
 const password = ref('')
 const confirmation = ref('')
-const busy = ref(false)
-const error = ref('')
+const { busy, error, run } = useAction()
 const done = ref(false)
 async function submit() {
   error.value = ''
@@ -14,19 +13,14 @@ async function submit() {
     error.value = 'Les deux mots de passe sont différents.'
     return
   }
-  busy.value = true
-  try {
+  await run(async () => {
     await api('/auth/password/reset', {
       method: 'POST',
       body: { token: token.value, password: password.value },
     })
     done.value = true
     password.value = confirmation.value = ''
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 // La session ouverte avec l'ancien mot de passe n'est plus valable : repartir d'une page neuve.
 const goToLogin = () => window.location.assign('/')

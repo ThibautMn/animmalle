@@ -6,8 +6,7 @@ const session = useSessionStore()
 const api = useApi()
 const apiUrl = useApiUrl()
 const items = ref([])
-const error = ref('')
-const busy = ref(false)
+const { busy, error, run } = useAction()
 const input = ref(null)
 const imageUrl = (name) => apiUrl(bannerImagePath(name))
 // L'image est cadrée comme sur la page d'accueil : seule sa hauteur (0 % haut, 100 % bas) se règle.
@@ -38,22 +37,16 @@ async function add(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
   if (!file) return
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     const body = new FormData()
     body.append('file', file)
     await api('/banners', { method: 'POST', body })
     await load()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
-const { confirmDelete } = useConfirmDelete()
+const { askConfirm } = useConfirm()
 async function remove(item) {
-  if (!(await confirmDelete(`Supprimer la bannière « ${item.name} » ?`))) return
+  if (!(await askConfirm(`Supprimer la bannière « ${item.name} » ?`))) return
   error.value = ''
   try {
     await api(`/banners/${encodeURIComponent(item.name)}`, { method: 'DELETE' })

@@ -263,6 +263,14 @@ De même pour les familles de formats, la taille lisible d’un fichier et le ch
 d’un type d’après le format (`lib/files.mjs`), les adresses des fiches
 (`lib/paths.mjs`) et les URL absolues de l’API (composable `useApiUrl`).
 
+Composables transverses (`app/composables/`) : `useAction` (occupation et message
+d’erreur d’une action), `useConfirm` (fenêtre de confirmation), `useEditableDraft`
+(brouillon d’une fiche et garde de navigation), `useNeighbors` (flèches précédente
+et suivante), `useObjectUrl` / `useObjectUrls` (URL `blob:` révoquées
+automatiquement) et `useCssSizeVar` (hauteur d’un élément en variable CSS). La
+logique testable est dans `lib/` (`action`, `neighbors`, `object-urls`,
+`thumbnail`).
+
 Les mots recherchés sont surlignés par le composant `HighlightedText` (`text`,
 `terms`, et `plain` pour un contenu riche), qui ne crée pas d’élément enveloppant.
 Dans les templates, garder les balises collées (`><`) autour de lui : un espace

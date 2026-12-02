@@ -183,10 +183,10 @@ async function search(reset = false) {
     if (current === requestId) busy.value = false;
   }
 }
-const { confirmDelete } = useConfirmDelete();
+const { askConfirm } = useConfirm();
 async function remove(item) {
   if (
-    !(await confirmDelete(
+    !(await askConfirm(
       `Supprimer ${props.kind === "outil" ? "cet outil" : "ce média"} et détacher ses associations ?`,
     ))
   )

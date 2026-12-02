@@ -13,8 +13,7 @@ const api = useApi()
 const catalog = useCatalog()
 const dialog = ref(null)
 const tab = ref('upload')
-const error = ref('')
-const busy = ref(false)
+const { busy, error, run } = useAction()
 // Téléchargement depuis l'ordinateur
 const file = ref(null)
 const name = ref('')
@@ -73,7 +72,7 @@ const forbidden = computed(
 )
 const fileSize = computed(() => formatFileSize(file.value?.size))
 // Aperçu local du fichier choisi, avant tout envoi.
-const previewUrl = ref('')
+const { url: previewUrl, set: setPreview } = useObjectUrl()
 const previewKind = computed(() => {
   if (!file.value) return ''
   const found = extension.value
@@ -83,11 +82,7 @@ const previewKind = computed(() => {
   if (found === 'pdf') return 'pdf'
   return 'file'
 })
-watch(file, (value) => {
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-  previewUrl.value = value ? URL.createObjectURL(value) : ''
-})
-onBeforeUnmount(() => previewUrl.value && URL.revokeObjectURL(previewUrl.value))
+watch(file, setPreview)
 function onFile(event) {
   file.value = event.target.files[0] || null
   if (file.value) typeId.value = guessMediaType(file.value.name, catalog.family('ref.type_mat')) ?? typeId.value
@@ -100,37 +95,25 @@ async function upload() {
     close()
     return
   }
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     const body = new FormData()
     body.append('data', JSON.stringify({ nom: name.value, fk_type_mat_id: Number(typeId.value), thematiques: themes.value }))
     body.append('file', file.value)
     const media = await api('/media', { method: 'POST', body })
     emit('add', media)
     close()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 async function search(reset = true) {
   if (reset) page.value = 1
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     const result = await api('/media', {
       query: { q: query.value, type: types.value, page: page.value, page_size: PAGE_SIZE }
     })
     results.value = result.items
     total.value = result.total
     searched.value = true
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 const pager = computed(() => ({
   page: page.value,

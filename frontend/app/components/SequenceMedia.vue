@@ -1,6 +1,7 @@
 <script setup>
 import { fileKind, kindFromTypeLabel } from '../../lib/files.mjs'
 import { resourcePath } from '../../lib/paths.mjs'
+import { fetchThumbnail } from '../../lib/thumbnail.mjs'
 
 const props = defineProps({
   items: { type: Array, required: true },
@@ -19,7 +20,8 @@ const props = defineProps({
 const emit = defineEmits(['remove', 'select', 'updated', 'deleted'])
 const api = useApi()
 const catalog = useCatalog()
-const sources = ref({})
+const thumbnails = useObjectUrls()
+const sources = thumbnails.urls
 const errors = ref({})
 // Fenêtres d'aperçu par média, pour ouvrir l'aperçu depuis le titre.
 const previews = {}
@@ -35,13 +37,13 @@ function kind(item) {
 }
 // Vignette réelle quand elle est disponible ; sinon tuile avec l'icône du format.
 function showsImage(item) {
-  return THUMBNAILED.includes(kind(item)) && Boolean(sources.value[item.id])
+  return THUMBNAILED.includes(kind(item)) && Boolean(sources[item.id])
 }
 function showsError(item) {
   return kind(item) === 'image' && Boolean(errors.value[item.id])
 }
 function loading(item) {
-  return THUMBNAILED.includes(kind(item)) && !sources.value[item.id] && !errors.value[item.id]
+  return THUMBNAILED.includes(kind(item)) && !sources[item.id] && !errors.value[item.id]
 }
 // Un outil et un média peuvent porter le même identifiant : le lien doit garder le type.
 const fichePath = (item) => resourcePath(props.base === '/outils' ? 'outil' : 'media', item.id)
@@ -49,13 +51,11 @@ function extensionLabel(item) {
   return (item.extension || '').toUpperCase()
 }
 async function loadThumbnails() {
-  await Promise.all(items.value.filter(item => THUMBNAILED.includes(kind(item)) && !sources.value[item.id] && !errors.value[item.id]).map(async item => {
+  await Promise.all(items.value.filter(item => THUMBNAILED.includes(kind(item)) && !sources[item.id] && !errors.value[item.id]).map(async item => {
     try {
       // Vignette légère ; l'original n'est chargé qu'à l'ouverture de l'aperçu.
-      const blob = await api(`${props.base}/${item.id}/thumbnail`, { responseType: 'blob' })
-      if (disposed) return
-      if (!blob.type.startsWith('image/')) throw new Error('Format de fichier incompatible avec ce type de média.')
-      sources.value[item.id] = URL.createObjectURL(blob)
+      const blob = await fetchThumbnail(api, props.base, item.id)
+      if (!disposed) thumbnails.set(item.id, blob)
     } catch (error) {
       if (!disposed) errors.value[item.id] = error.message
     }
@@ -66,7 +66,6 @@ onMounted(loadThumbnails)
 watch(() => items.value.map(item => `${item.id}.${item.extension || ''}.${item.fk_type_mat_id || ''}`).join(','), loadThumbnails)
 onBeforeUnmount(() => {
   disposed = true
-  Object.values(sources.value).forEach(source => URL.revokeObjectURL(source))
 })
 </script>
 <template>

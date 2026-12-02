@@ -1,5 +1,5 @@
 <script setup>
-const { state, answer } = useConfirmDelete()
+const { state, answer } = useConfirm()
 const dialog = ref(null)
 watch(
   () => state.value.open,
@@ -13,10 +13,10 @@ watch(
   <dialog
     ref="dialog"
     class="confirm-dialog"
-    aria-labelledby="confirm-delete-text"
+    aria-labelledby="confirm-text"
     @cancel.prevent="answer(false)"
   >
-    <p id="confirm-delete-text">{{ state.message }}</p>
+    <p id="confirm-text">{{ state.message }}</p>
     <div class="confirm-actions">
       <button type="button" class="confirm-cancel" @click="answer(false)">
         <ActionIcon name="back" />Annuler

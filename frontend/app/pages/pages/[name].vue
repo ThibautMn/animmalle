@@ -6,30 +6,33 @@ const api = useApi()
 const session = useSessionStore()
 const catalog = useCatalog()
 const page = ref(null)
-const content = ref('')
-const editing = ref(false)
-const busy = ref(true)
-const error = ref('')
+const {
+  draft: content,
+  editing,
+  resetDraft,
+  cancel
+} = useEditableDraft(() => page.value.contenu, {
+  message: 'Quitter sans enregistrer la page ?'
+})
+const { busy, error, run } = useAction({ busy: ref(true) })
 const notice = ref('')
 async function load() {
-  try {
-    await catalog.load()
-    page.value = await api(`/pages/${route.params.name}`)
-    content.value = page.value.contenu
-  } catch (e) {
-    if (e.status === 404 && session.is_admin) {
+  await run(async () => {
+    try {
+      await catalog.load()
+      page.value = await api(`/pages/${route.params.name}`)
+      resetDraft()
+    } catch (e) {
+      if (e.status !== 404 || !session.is_admin) throw e
       page.value = { contenu: '', html: '', documents: [] }
+      resetDraft()
       editing.value = true
-    } else error.value = e.message
-  } finally {
-    busy.value = false
-  }
+    }
+  })
 }
 async function save() {
-  busy.value = true
-  error.value = ''
   notice.value = ''
-  try {
+  await run(async () => {
     const result = await api(`/pages/${route.params.name}`, {
       method: 'PUT',
       body: { contenu: content.value }
@@ -40,15 +43,8 @@ async function save() {
       result.notification === 'failed'
         ? 'Page enregistrée ; la notification par courriel a échoué.'
         : 'Page enregistrée.'
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
-onBeforeRouteLeave(
-  () => !editing.value || window.confirm('Quitter sans enregistrer la page ?')
-)
 onMounted(load)
 </script>
 <template>
@@ -81,12 +77,7 @@ onMounted(load)
         type="button"
         class="secondary"
         label="Annuler"
-        @click="
-          () => {
-            editing = false
-            content = page.contenu
-          }
-        "
+        @click="cancel"
       />
     </form>
     <template v-else

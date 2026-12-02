@@ -4,8 +4,7 @@ const api = useApi()
 const route = useRoute()
 const items = ref([])
 const mailEnabled = ref(true)
-const busy = ref(false)
-const error = ref('')
+const { busy, error, run } = useAction()
 const notice = ref(null)
 const creating = computed(() => route.query.nouveau === '1')
 const listLink = { path: '/administration', query: { onglet: 'utilisateurs' } }
@@ -21,20 +20,17 @@ async function load() {
   }
 }
 // Exécute une écriture puis relit la liste ; renvoie false en cas d'échec.
-async function run(action) {
-  busy.value = true
-  error.value = ''
+async function write(action) {
   notice.value = null
-  try {
-    await action()
-    return true
-  } catch (e) {
-    error.value = e.message
-    return false
-  } finally {
-    await load()
-    busy.value = false
-  }
+  const done = await run(async () => {
+    try {
+      await action()
+      return true
+    } finally {
+      await load()
+    }
+  })
+  return Boolean(done)
 }
 
 const created = ref(emptyAccount())
@@ -48,7 +44,7 @@ watch(creating, (open) => {
 async function create() {
   if (!createdValid.value) return
   let message = null
-  const done = await run(async () => {
+  const done = await write(async () => {
     const result = await api('/accounts', {
       method: 'POST',
       body: created.value,
@@ -64,7 +60,7 @@ const dialog = ref(null)
 const edited = ref(null)
 const draft = ref(emptyAccount())
 const draftValid = ref(false)
-const dialogError = ref('')
+const { error: dialogError, run: runDialog } = useAction({ busy })
 const dialogNotice = ref(null)
 async function openEdit(item) {
   edited.value = item
@@ -80,44 +76,32 @@ function closeEdit() {
 }
 async function save() {
   if (!draftValid.value) return
-  busy.value = true
-  dialogError.value = ''
-  try {
+  await runDialog(async () => {
     await api(`/accounts/${edited.value.id}`, {
       method: 'PUT',
       body: draft.value,
     })
     closeEdit()
     await load()
-  } catch (e) {
-    dialogError.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 async function resetPassword() {
-  busy.value = true
-  dialogError.value = ''
   dialogNotice.value = null
-  try {
+  await runDialog(async () => {
     const result = await api(`/accounts/${edited.value.id}/password-reset`, {
       method: 'POST',
     })
     // Envoi à l'adresse enregistrée, pas à une saisie non validée.
     dialogNotice.value = mailNotice(result.mail, edited.value.email)
-  } catch (e) {
-    dialogError.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
-const { confirmDelete } = useConfirmDelete()
+const { askConfirm } = useConfirm()
 async function remove(item) {
-  if (!(await confirmDelete(`Supprimer le compte de ${item.nom} ?`))) return
-  await run(() => api(`/accounts/${item.id}`, { method: 'DELETE' }))
+  if (!(await askConfirm(`Supprimer le compte de ${item.nom} ?`))) return
+  await write(() => api(`/accounts/${item.id}`, { method: 'DELETE' }))
 }
 const changeRole = (item, role) =>
-  run(() =>
+  write(() =>
     api(`/accounts/${item.id}/role`, { method: 'PUT', body: { role } }),
   )
 onMounted(load)

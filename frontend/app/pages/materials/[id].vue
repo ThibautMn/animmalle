@@ -36,52 +36,33 @@ const item = ref(
       }
     : { nom: '', fk_type_mat_id: null, description: '', thematiques: [] }
 )
-const draft = ref(null)
-const neighbors = ref(null)
-const outilSearch = useState('outil_search', () => null)
 const file = ref(null)
 const fileDialog = ref(null)
 function pickFile({ file: picked, typeId }) {
   file.value = picked
   draft.value.fk_type_mat_outil_id = typeId
 }
-const editing = ref(creating)
+const {
+  draft,
+  editing,
+  resetDraft,
+  cancel: cancelDraft
+} = useEditableDraft(() => item.value, { editing: creating })
 // Administrateur, ou animateur sur ses propres créations (indiqué par le serveur).
 const canEdit = computed(() => session.is_admin || Boolean(item.value.can_edit))
-const busy = ref(true)
-const error = ref('')
+const { busy, error, run } = useAction({ busy: ref(true) })
 const path = `${base}/${route.params.id}`
+const { neighbors, loadNeighbors } = useNeighbors(path, 'outil_search')
 async function load() {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     await catalog.load()
     if (!creating) {
       item.value = await api(path)
       if (route.query.edit === '1' && canEdit.value) editing.value = true
     }
-    draft.value = structuredClone(toRaw(item.value))
+    resetDraft()
     if (tool && !creating) loadNeighbors()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
-}
-async function loadNeighbors() {
-  try {
-    const fetchNeighbors = (query) =>
-      api(`${path}/neighbors`, { query, retry: 0 })
-    let result = await fetchNeighbors(outilSearch.value || {})
-    // Fiche absente de la dernière recherche : on revient à la liste complète
-    if (!result.found && outilSearch.value) {
-      outilSearch.value = null
-      result = await fetchNeighbors({})
-    }
-    neighbors.value = result.found ? result : null
-  } catch {
-    neighbors.value = null
-  }
+  })
 }
 // Le type est proposé d'après le format du fichier choisi ; il reste modifiable.
 function onFile(event) {
@@ -92,9 +73,7 @@ function onFile(event) {
   draft.value[key] = guessMediaType(file.value.name, catalog.family('ref.type_mat')) ?? draft.value[key]
 }
 async function save() {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     // Sans pièce jointe, le type de pièce jointe n'a pas de sens (et peut être une valeur historique invalide).
     if (tool && !file.value && !item.value.has_file)
       draft.value.fk_type_mat_outil_id = null
@@ -122,37 +101,21 @@ async function save() {
       editing.value = false
       await load()
     }
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
-const { confirmDelete } = useConfirmDelete()
+const { askConfirm } = useConfirm()
 async function remove() {
-  if (!(await confirmDelete(`Supprimer ${tool ? 'cet outil' : 'ce média'} et détacher ses associations ?`)))
+  if (!(await askConfirm(`Supprimer ${tool ? 'cet outil' : 'ce média'} et détacher ses associations ?`)))
     return
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     await api(path, { method: 'DELETE' })
     await navigateTo(tool ? '/outils' : '/materials')
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 function cancel() {
-  editing.value = false
   file.value = null
-  draft.value = structuredClone(toRaw(item.value))
+  cancelDraft()
 }
-onBeforeRouteLeave(
-  () =>
-    !editing.value ||
-    window.confirm('Quitter sans enregistrer les modifications ?')
-)
 onMounted(load)
 </script>
 <template>

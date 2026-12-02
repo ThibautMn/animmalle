@@ -31,7 +31,6 @@ const item = ref({
   sequences: [],
   ...Object.fromEntries(animationFields.map(([key]) => [key, ''])),
 })
-const draft = ref(null)
 const comments = ref([])
 const comment = ref('')
 const author = ref('')
@@ -43,13 +42,13 @@ const outilDialog = ref(null)
 const sequenceDialog = ref(null)
 // Séquence (index) qui recevra l'outil choisi dans la fenêtre modale.
 const outilTarget = ref(null)
-const error = ref('')
-const neighbors = ref(null)
-const animationSearch = useState('animation_search', () => null)
-const busy = ref(true)
+const { busy, error, run } = useAction({ busy: ref(true) })
 const reassignDialog = ref(null)
 const menu = ref(null)
-const editing = ref(creating)
+const { draft, editing, resetDraft, cancel } = useEditableDraft(
+  () => item.value,
+  { editing: creating },
+)
 const canEdit = computed(
   () =>
     session.canWrite &&
@@ -58,13 +57,12 @@ const canEdit = computed(
       (item.value.auteurs === session.user?.name && item.value.statut !== 1)),
 )
 const path = `/animations/${route.params.id}`
+const { neighbors, loadNeighbors } = useNeighbors(path, 'animation_search')
 // État enregistré de la fiche : il détermine les actions proposées en édition.
 const isDraft = computed(() => item.value.statut === 3)
 const hasStateChoice = computed(() => [1, 2].includes(item.value.statut))
 async function load() {
-  error.value = ''
-  busy.value = true
-  try {
+  await run(async () => {
     await catalog.load()
     if (!creating) {
       item.value = await api(path)
@@ -96,35 +94,14 @@ async function load() {
         }),
       )
     }
-    draft.value = structuredClone(toRaw(item.value))
+    resetDraft()
     if (!creating) loadNeighbors()
     // La durée est envoyée par son champ dédié ; le backend l’ajoute aux tags.
     draft.value.tags = catalog.withoutFamily(draft.value.tags, 'ref.duree')
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
-}
-async function loadNeighbors() {
-  try {
-    const fetchNeighbors = (query) =>
-      api(`${path}/neighbors`, { query, retry: 0 })
-    let result = await fetchNeighbors(animationSearch.value || {})
-    // Fiche absente de la dernière recherche : on revient à la liste complète
-    if (!result.found && animationSearch.value) {
-      animationSearch.value = null
-      result = await fetchNeighbors({})
-    }
-    neighbors.value = result.found ? result : null
-  } catch {
-    neighbors.value = null
-  }
+  })
 }
 async function save() {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     const body = animationPayload(draft.value)
     body.tags = catalog.withoutFamily(body.tags, 'ref.duree')
     const result = await api(creating ? '/animations' : path, {
@@ -138,42 +115,26 @@ async function save() {
       editing.value = false
       await load()
     }
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 async function action(suffix, method, body) {
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     await api(path + suffix, { method, body })
     await load()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
-const { confirmDelete } = useConfirmDelete()
+const { askConfirm } = useConfirm()
 async function remove() {
   if (
-    !(await confirmDelete(
+    !(await askConfirm(
       'Supprimer définitivement cette animation et ses commentaires ?',
     ))
   )
     return
-  busy.value = true
-  error.value = ''
-  try {
+  await run(async () => {
     await api(path, { method: 'DELETE' })
     await navigateTo('/animations')
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = false
-  }
+  })
 }
 function openOutilDialog(index) {
   outilTarget.value = index
@@ -216,8 +177,8 @@ async function addExistingSequence(source) {
 function removeOutil(seq, index) {
   seq.outils.splice(index, 1)
 }
-function removeSequence(index) {
-  if (window.confirm('Retirer cette séquence de l’animation ?'))
+async function removeSequence(index) {
+  if (await askConfirm('Retirer cette séquence de l’animation ?'))
     draft.value.sequences.splice(index, 1)
 }
 async function searchUsers() {
@@ -245,36 +206,12 @@ async function publishComment() {
   await action('/comments', 'POST', { commentaire: comment.value })
   if (!error.value) comment.value = ''
 }
-function removeComment(id) {
-  if (window.confirm('Supprimer ce commentaire ?'))
-    action(`/comments/${id}`, 'DELETE')
+async function removeComment(id) {
+  if (await askConfirm('Supprimer ce commentaire ?'))
+    await action(`/comments/${id}`, 'DELETE')
 }
-function cancel() {
-  draft.value = structuredClone(toRaw(item.value))
-  editing.value = false
-}
-onBeforeRouteLeave(
-  () =>
-    !editing.value ||
-    window.confirm('Quitter sans enregistrer les modifications ?'),
-)
-let headObserver
 const headEl = ref(null)
-watch(headEl, (el) => {
-  headObserver?.disconnect()
-  if (!el || typeof ResizeObserver === 'undefined') return
-  headObserver = new ResizeObserver(() => {
-    document.documentElement.style.setProperty(
-      '--fiche-h',
-      `${el.offsetHeight}px`
-    )
-  })
-  headObserver.observe(el)
-})
-onBeforeUnmount(() => {
-  headObserver?.disconnect()
-  document.documentElement.style.removeProperty('--fiche-h')
-})
+useCssSizeVar(headEl, '--fiche-h')
 onMounted(load)
 </script>
 <template>
