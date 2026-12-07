@@ -1,0 +1,25 @@
+/* Encarts de texte d'une fiche animation, importés en `scoped` par la page et les séquences. */
+.block {
+  --accent: var(--c-primary);
+  min-width: 0;
+  margin: 0 0 18px;
+  padding: 8px 20px 14px 22px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, white);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 7%, white);
+}
+.block legend {
+  padding: 0 10px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: color-mix(in srgb, var(--accent) 75%, black);
+}
+.block .prose {
+  margin: 0;
+}
+.block .rich {
+  margin-top: 0;
+  border-color: color-mix(in srgb, var(--accent) 30%, white);
+}

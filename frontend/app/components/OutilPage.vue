@@ -42,24 +42,7 @@ function pickFile({ file: picked, typeId }) {
 </script>
 <template>
   <NuxtLink to="/outils">← Retour aux ressources</NuxtLink>
-  <nav v-if="neighbors && !editing" class="fiche-nav" aria-label="Outils voisins">
-    <NuxtLink
-      v-if="neighbors.previous"
-      class="nav-arrow nav-prev"
-      :to="resourcePath('outil', neighbors.previous.id)"
-      :aria-label="`Outil précédent : ${neighbors.previous.nom}`"
-      :data-tooltip="`Passe à l'outil précédent : ${neighbors.previous.nom}`"
-      >‹</NuxtLink
-    >
-    <NuxtLink
-      v-if="neighbors.next"
-      class="nav-arrow nav-next"
-      :to="resourcePath('outil', neighbors.next.id)"
-      :aria-label="`Outil suivant : ${neighbors.next.nom}`"
-      :data-tooltip="`Passe à l'outil suivant : ${neighbors.next.nom}`"
-      >›</NuxtLink
-    >
-  </nav>
+  <NeighborArrows v-if="neighbors && !editing" kind="outil" :neighbors="neighbors" />
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="busy" role="status">Chargement…</p>
   <template v-if="draft"

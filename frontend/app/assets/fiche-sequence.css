@@ -1,0 +1,104 @@
+/* Frise d'une séquence, importée en `scoped` par SequenceView et SequenceEditor
+   (après fiche-block.css, dont `.block-sequence` ajuste les encarts). */
+.sequence {
+  position: relative;
+  padding-left: 52px;
+  scroll-margin-top: max(120px, 30vh);
+}
+/* La règle globale « header » est collante : pas dans une séquence. */
+.sequence header {
+  position: static;
+  z-index: auto;
+}
+.rail {
+  position: absolute;
+  top: 12px;
+  bottom: -16px;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 36px;
+  padding: 46px 0 8px;
+  border-radius: 18px 18px 0 0;
+  background: color-mix(in srgb, var(--seq-color) 18%, white);
+}
+.sequence:last-child .rail {
+  bottom: 0;
+  border-radius: 18px;
+}
+/* Reste visible sous l'en-tête pendant le défilement d'une longue séquence. */
+.rail-label {
+  position: sticky;
+  top: calc(var(--site-h, 0px) + var(--fiche-h, 0px) + 16px);
+  max-height: 124px;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  text-align: right;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--seq-color) 70%, black);
+}
+.step {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--seq-color);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 0 0 4px var(--c-bg);
+}
+.sequence > .card {
+  /* Hauteur nécessaire au nom de la partie écrit dans la bande. */
+  min-height: 190px;
+  border-color: color-mix(in srgb, var(--seq-color) 35%, var(--c-line));
+}
+@media (max-width: 600px) {
+  .sequence {
+    padding-left: 44px;
+  }
+  .step {
+    width: 30px;
+    height: 30px;
+  }
+  .rail {
+    width: 30px;
+  }
+  .rail-label {
+    font-size: 0.68rem;
+  }
+}
+.block-sequence {
+  margin: 14px 0 0;
+  padding: 4px 16px 10px 18px;
+}
+.block-seq-description {
+  background: var(--c-surface);
+}
+.block-seq-objectifs {
+  --accent: #1f8a70;
+}
+.block-seq-materiel_div {
+  --accent: #b07a1a;
+}
+.seq-outils {
+  display: grid;
+  gap: 16px;
+  margin-top: 14px;
+}
+.sequence :deep(details) {
+  margin-top: 14px;
+}
+@media print {
+  .sequence {
+    break-inside: avoid;
+  }
+}
