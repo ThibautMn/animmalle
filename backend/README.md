@@ -347,8 +347,17 @@ Les tests API ordinaires utilisent une base SQLite jetable avec les FK actives,
 les migrations sont aussi contrôlées hors ligne. Pour la validation PostgreSQL :
 
 ```sh
-ANIMMALLE_TEST_POSTGRES=1 PYTHONPATH=backend .venv/bin/python -m unittest discover -s backend/tests -p test_api.py -v
+ANIMMALLE_TEST_POSTGRES=1 PYTHONPATH=backend .venv/bin/python -m unittest discover -s backend/tests -p 'test_*.py' -v
 ```
+
+Organisation des tests (`backend/tests/`) : `base.py` fournit `ApiTestCase` (application jetable, YAML
+temporaire, SQLite ou schéma PostgreSQL isolé, connexion, jeton CSRF, `fetch` qui ferme les réponses de
+fichiers). Les tests de workflow HTTP en dérivent, un fichier par domaine : `test_auth_api.py`,
+`test_animations.py`, `test_media_outils.py`, `test_fichiers_api.py`, `test_pages_banners.py`,
+`test_thesaurus.py`, `test_export.py`, `test_recherche_api.py`, `test_notifications.py`,
+`test_configuration_api.py`. Les autres fichiers sont des tests unitaires sans base (`test_search.py`,
+`test_kit.py`, `test_params.py`, `test_config.py`, …). Pour détecter les fichiers laissés ouverts :
+`PYTHONPATH=backend .venv/bin/python -W error::ResourceWarning -m unittest discover -s backend/tests`.
 
 Cette commande lit la connexion du YAML, crée un schéma aléatoire par test dans
 une transaction, y applique la migration initiale, puis annule schéma et données.

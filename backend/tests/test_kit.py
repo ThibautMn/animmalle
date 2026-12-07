@@ -7,6 +7,7 @@ from zipfile import ZipFile
 from animmalle import kit
 from animmalle.kit import archive as kit_archive
 from animmalle.kit import fiches, images, odf, styles
+from animmalle.kit.archive import safe_name, unique_name
 from animmalle.kit.odf import QUOTE_CLOSE, QUOTE_OPEN, RichConverter
 
 
@@ -118,3 +119,39 @@ class ExportFormatTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class UtilitairesTests(unittest.TestCase):
+    def test_format_minutes(self):
+        self.assertEqual([fiches.format_minutes(m) for m in (None, 0, -5, '10', 1.5)], [''] * 5)
+        self.assertEqual(fiches.format_minutes(45), '45 min')
+        self.assertEqual(fiches.format_minutes(60), '1 h')
+        self.assertEqual(fiches.format_minutes(65), '1 h 05')
+        self.assertEqual(fiches.format_minutes(150), '2 h 30')
+
+    def test_safe_name_removes_forbidden_characters(self):
+        self.assertEqual(safe_name('Loup/Renard: "jeu"?', 'x'), 'Loup Renard jeu')
+        self.assertEqual(safe_name(' ..  ', 'repli'), 'repli')
+        self.assertEqual(safe_name(None, 'repli'), 'repli')
+        self.assertEqual(len(safe_name('a' * 300, 'x')), 120)
+
+    def test_unique_name_numbers_duplicates_case_insensitively(self):
+        taken = set()
+        self.assertEqual(unique_name('Fiche.pdf', taken), 'Fiche.pdf')
+        self.assertEqual(unique_name('fiche.PDF', taken), 'fiche (2).PDF')
+        self.assertEqual(unique_name('Fiche.pdf', taken), 'Fiche (3).pdf')
+        self.assertEqual(unique_name('Notes', taken), 'Notes')
+        self.assertEqual(unique_name('Notes', taken), 'Notes (2)')
+
+    def test_mix_blends_with_white_or_given_base(self):
+        self.assertEqual(styles.mix('#000000', 1), '#000000')
+        self.assertEqual(styles.mix('#000000', 0), '#ffffff')
+        self.assertEqual(styles.mix('#ed8b00', 0.5), '#f6c580')
+        self.assertEqual(styles.mix('#ffffff', 0.5, base=(0, 0, 0)), '#808080')
+
+    def test_sequence_color_by_part_name(self):
+        self.assertEqual(styles.sequence_color('Introduction'), styles.SEQUENCE_COLORS['intro'])
+        self.assertEqual(styles.sequence_color('Développement optionnel'), styles.SEQUENCE_COLORS['developpement'])
+        self.assertEqual(styles.sequence_color('Conclusion'), styles.SEQUENCE_COLORS['conclu'])
+        self.assertEqual(styles.sequence_color('Autre'), styles.PRIMARY)
+        self.assertEqual(styles.sequence_color(None), styles.PRIMARY)

@@ -1,6 +1,7 @@
 import unittest
 
 from animmalle import search, taxhub
+from marshmallow import ValidationError
 
 
 class TextExtractionTests(unittest.TestCase):
@@ -21,6 +22,56 @@ class AccentFoldingTests(unittest.TestCase):
         self.assertEqual(search.fold('Œuf Été'), 'œuf ete')
         self.assertEqual(len(search.fold('Œuf Été')), len('Œuf Été'))
         self.assertEqual(taxhub._plain('Œuf Été'), 'uf ete')
+
+
+class SplitTermsTests(unittest.TestCase):
+    def test_words_are_split_over_several_inputs_without_duplicates(self):
+        self.assertEqual(search.split_terms(['loup  Renard', 'LOUP', 'été']), ['loup', 'Renard', 'été'])
+        self.assertEqual(search.split_terms(['Eté', 'ete']), ['Eté'])
+        self.assertEqual(search.split_terms(['', '   ']), [])
+
+    def test_limits_raise_validation_errors(self):
+        with self.assertRaisesRegex(ValidationError, '100 caractères'):
+            search.split_terms(['x' * 101])
+        with self.assertRaisesRegex(ValidationError, '10 mots maximum'):
+            search.split_terms([' '.join(f'mot{i}' for i in range(11))])
+        self.assertEqual(len(search.split_terms([' '.join(f'mot{i}' for i in range(10))])), 10)
+
+    def test_like_pattern_escapes_wildcards_and_folds(self):
+        self.assertEqual(search.like_pattern('Été'), '%ete%')
+        self.assertEqual(search.like_pattern('100%_\\'), '%100\\%\\_\\\\%')
+
+
+class AfterStartTests(unittest.TestCase):
+    def test_removes_the_part_already_displayed(self):
+        html = '<p>Un loup passe dans la forêt</p>'
+        self.assertEqual(search.after_start(html, 'Un loup passe…'), 'dans la forêt')
+        self.assertEqual(search.after_start(html, ''), 'Un loup passe dans la forêt')
+        self.assertEqual(search.after_start(html, 'Autre début'), 'Un loup passe dans la forêt')
+        self.assertEqual(search.after_start(None, 'x'), '')
+
+
+class SnippetTests(unittest.TestCase):
+    def test_snippet_surrounds_first_match_and_counts_distinct_words(self):
+        text = 'a ' * 60 + 'Le loup rôde près du renard ' + 'b ' * 60
+        extract, count = search.snippet(text, ['LOUP', 'renard', 'ours'])
+        self.assertEqual(count, 2)
+        self.assertIn('loup', extract)
+        self.assertTrue(extract.startswith('…') and extract.endswith('…'))
+        self.assertEqual(search.snippet('rien ici', ['loup']), (None, 0))
+
+    def test_snippet_short_text_has_no_ellipsis(self):
+        self.assertEqual(search.snippet('Un petit loup', ['loup']), ('Un petit loup', 1))
+
+    def test_build_snippets_ranks_by_matched_words_then_order_and_limits(self):
+        fields = [('titre', 'seulement loup'), ('description', '<p>loup et renard</p>'),
+                  ('vide', None), ('autre', 'rien')]
+        result = search.build_snippets(fields, ['loup', 'renard'])
+        self.assertEqual([item['source'] for item in result], ['description', 'titre'])
+        self.assertEqual(result[0]['text'], 'loup et renard')
+        self.assertEqual(search.build_snippets(fields, []), [])
+        many = [(f'champ{i}', 'loup') for i in range(8)]
+        self.assertEqual(len(search.build_snippets(many, ['loup'])), search.MAX_SNIPPETS)
 
 
 if __name__ == '__main__':
