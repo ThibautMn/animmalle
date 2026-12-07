@@ -1,18 +1,5 @@
-// Fenêtre de confirmation : retourne une promesse résolue à true (valider) ou false (annuler).
-let resolver = null
+// Fenêtre de confirmation : façade sur le store Pinia `confirm`.
 export function useConfirm() {
-  const state = useState('confirm', () => ({ open: false, message: '' }))
-  function askConfirm(message) {
-    resolver?.(false)
-    state.value = { open: true, message }
-    return new Promise((resolve) => {
-      resolver = resolve
-    })
-  }
-  function answer(value) {
-    state.value = { open: false, message: '' }
-    resolver?.(value)
-    resolver = null
-  }
-  return { state, askConfirm, answer }
+  const store = useConfirmStore()
+  return { state: store, askConfirm: (message) => store.ask(message), answer: (value) => store.answer(value) }
 }

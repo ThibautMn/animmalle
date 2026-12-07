@@ -2,7 +2,7 @@
 const { state, answer } = useConfirm()
 const dialog = ref(null)
 watch(
-  () => state.value.open,
+  () => state.open,
   (open) => {
     if (open && !dialog.value?.open) dialog.value?.showModal()
     else if (!open && dialog.value?.open) dialog.value.close()

@@ -279,6 +279,13 @@ automatiquement) et `useCssSizeVar` (hauteur d’un élément en variable CSS). 
 logique testable est dans `lib/` (`action`, `neighbors`, `object-urls`,
 `thumbnail`).
 
+États partagés (Pinia, `app/stores/`) : `session`, `catalog` (thésaurus mis en cache :
+`load()` ne requête qu'une fois, `load({ force: true })` recharge après une modification
+du thésaurus ; `version` invalide les pictogrammes), `navigation` (critères de la
+dernière recherche par type) et `confirm` (fenêtre de confirmation). `useCatalog`,
+`useConfirm` et `useNeighbors` restent des façades. Seul l'état d'affichage local de
+`FicheAside` utilise encore `useState`.
+
 Les mots recherchés sont surlignés par le composant `HighlightedText` (`text`,
 `terms`, et `plain` pour un contenu riche), qui ne crée pas d’élément enveloppant.
 Dans les templates, garder les balises collées (`><`) autour de lui : un espace

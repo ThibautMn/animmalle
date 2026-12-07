@@ -41,14 +41,13 @@ const summaryExcluded = computed(() =>
   summary(filters.nonStatuses, [...filters.nonTags, ...filters.nonTypes, ...filters.nonDifficulties])
 )
 // Dernières recherches, réutilisées pour les flèches précédente/suivante des fiches.
-const animationSearch = useState('animation_search', () => null)
-const outilSearch = useState('outil_search', () => null)
+const navigation = useNavigationStore()
 // Pour les flèches de l'aperçu d'un média.
 const mediaFilters = ref(null)
 function remember(criteria) {
-  if (animations) animationSearch.value = criteria
+  if (animations) navigation.animation_search = criteria
   else if (thumbnails) mediaFilters.value = criteria
-  else if (!props.picker) outilSearch.value = criteria
+  else if (!props.picker) navigation.outil_search = criteria
 }
 const durationBounds = createDurationBounds()
 const { items, page, pageCount, busy, error, search, searchSoon, go: goToPage } = usePagedSearch({

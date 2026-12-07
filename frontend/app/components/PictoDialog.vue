@@ -1,6 +1,6 @@
 <script setup>
 const props = defineProps({ item: Object })
-const version = useState('picto_version', () => 0)
+const catalogStore = useCatalogStore()
 const api = useApi()
 const catalog = useCatalog()
 const dialog = ref(null)
@@ -37,8 +37,8 @@ async function save() {
     const body = new FormData()
     body.append('file', file.value)
     await api(`/thesaurus/${props.item.id}/pictogram`, { method: 'PUT', body })
-    await catalog.load()
-    version.value++
+    await catalog.load({ force: true })
+    catalogStore.bumpPictoVersion()
     dialog.value.close()
   })
 }
@@ -52,8 +52,8 @@ async function remove() {
       if (e.status === 404) throw new Error('Ce terme n’a pas de pictogramme.')
       throw e
     }
-    await catalog.load()
-    version.value++
+    await catalog.load({ force: true })
+    catalogStore.bumpPictoVersion()
     dialog.value.close()
   })
 }

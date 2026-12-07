@@ -24,7 +24,7 @@ async function save() {
 }
 async function load() {
   try {
-    await catalog.load()
+    await catalog.load({ force: true })
   } catch (e) {
     error.value = e.message
   }
