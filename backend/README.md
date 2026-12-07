@@ -505,3 +505,15 @@ Changements (`animmalle/taxhub.py`) :
 Validation : 48 tests backend réussis, dont le nouveau `test_taxhub_search_uses_media_list`. Appel réel à
 TaxHub hors Flask (base simulée) : « blai » et « blair » renvoient le blaireau (0,2 à 0,3 s), « bla »
 50 suggestions dont le blaireau (1,4 s avec le premier téléchargement de `tmedias/`).
+
+## Autocomplétion TaxHub simplifiée — 7 décembre 2026
+
+TaxHub accepte `have_media=true` (tiret bas : avec un tiret, le paramètre est ignoré sans erreur) (seuls les taxons ayant au moins un média) et `id_list=50003` (taxons du
+parc national). `taxhub.search_taxa` les envoie désormais à `taxref/allnamebylist` ; il reste le filtre
+sur le nom (écarte les correspondances par auteur), le regroupement par `cd_ref` et le tri.
+
+Supprimés : la liste `tmedias/` en mémoire, la vérification taxon par taxon, le modèle `TaxonMedia` et la
+table `taxon_media` (migration `0015_suppression_taxon_media`, réversible). Les paragraphes ci-dessus sur
+ce cache sont donc périmés. À faire en production : `alembic upgrade head`.
+
+Validation : 137 tests backend réussis, `ruff check` sans erreur. Aucun appel réel à TaxHub n’a été fait.

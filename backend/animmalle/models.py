@@ -227,23 +227,9 @@ class RelMediaThematique(Base):
 
 
 # Tables propres à la nouvelle application : absentes du dump historique, donc ignorées par la restauration.
-APPLICATION_TABLES = frozenset({'taxon_media', 'evenement_usage', 'rel_outil_sequence', 'utilisateur', 'proprietaire'})
+APPLICATION_TABLES = frozenset({'evenement_usage', 'rel_outil_sequence', 'utilisateur', 'proprietaire'})
 
 ROLES = ('administrateur', 'animateur', 'visiteur')
-
-
-class TaxonMedia(Base):
-    """Taxon TaxHub dont au moins un média existe : mémorisé pour ne plus interroger TaxHub."""
-
-    __tablename__ = 'taxon_media'
-    __table_args__ = (UniqueConstraint('cd_ref'),)
-
-    id = mapped_column(Integer, primary_key=True)
-    cd_ref = mapped_column(Integer, nullable=False)
-    lb_nom = mapped_column(String(250), nullable=False)
-    nom_vern = mapped_column(Text, nullable=True)
-    nom_valide = mapped_column(Text, nullable=True)
-    group2_inpn = mapped_column(String(100), nullable=True)
 
 
 class EvenementUsage(Base):

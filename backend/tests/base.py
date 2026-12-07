@@ -105,13 +105,6 @@ class ApiTestCase(unittest.TestCase):
             spec.loader.exec_module(migration)
             migration.op = Operations(MigrationContext.configure(self.connection))
             migration.upgrade()
-            spec = importlib.util.spec_from_file_location(
-                'taxon_api_test', ROOT / 'backend/migrations/versions/0003_taxon_media.py'
-            )
-            migration = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(migration)
-            migration.op = Operations(MigrationContext.configure(self.connection))
-            migration.upgrade()
             self.bind = self.connection
         else:
             engine = create_engine('sqlite:///' + str(root / 'test.sqlite'))

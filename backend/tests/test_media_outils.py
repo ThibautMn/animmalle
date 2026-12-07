@@ -4,13 +4,11 @@ import io
 import json
 from pathlib import Path
 from unittest.mock import patch
-from urllib.error import URLError
 from zipfile import ZipFile
 
 from base import ApiTestCase
-from sqlalchemy import select
 
-from animmalle.models import TaxonMedia, Thesaurus
+from animmalle.models import Thesaurus
 
 
 class MediaOutilsTests(ApiTestCase):
@@ -90,21 +88,13 @@ class MediaOutilsTests(ApiTestCase):
                 'media_url': 'https://taxhub.test/static/medias/92 Salamandre.jpg',
             }
         ]
-        taxa = [
-            {'cd_ref': 92, 'lb_nom': 'Salamandra salamandra', 'nom_vern': 'Salamandre', 'search_name': 'x'},
-            {'cd_ref': 93, 'lb_nom': 'Sans media', 'nom_vern': None},
-        ]
-        taxhub._NO_MEDIA.clear()
-        taxhub._ILLUSTRATED.update(refs=None, at=0.0)
+        taxa = [{'cd_ref': 92, 'lb_nom': 'Salamandra salamandra', 'nom_vern': 'Salamandre', 'search_name': 'x'}]
 
         def fake(url, limit):
             if 'allnamebylist' in url:
+                self.assertIn('id_list=50003', url)
+                self.assertIn('have_media=true', url)
                 return json.dumps(taxa).encode()
-            if url.endswith('/tmedias/'):
-                # Liste globale indisponible : repli sur la vérification taxon par taxon.
-                raise URLError('indisponible')
-            if 'bycdref/93' in url:
-                return b'[]'
             if 'bycdref/92' in url:
                 return json.dumps(medias).encode()
             self.assertEqual(url, 'https://taxhub.test/static/medias/92%20Salamandre.jpg')
@@ -115,14 +105,7 @@ class MediaOutilsTests(ApiTestCase):
                 [item['cd_ref'] for item in self.client.get('/api/taxhub/taxa?q=sala').json['items']], [92]
             )
             self.assertEqual(self.client.get('/api/taxhub/taxa?q=sa').json['items'], [])
-            with self.db() as db:
-                self.assertEqual(list(db.scalars(select(TaxonMedia.cd_ref))), [92])
-            # Un taxon déjà enregistré n'est plus revérifié, même si TaxHub ne publie plus son média.
             medias.clear()
-            taxhub._NO_MEDIA.clear()
-            self.assertEqual(
-                [item['cd_ref'] for item in self.client.get('/api/taxhub/taxa?q=sala').json['items']], [92]
-            )
             medias.append(
                 {
                     'id_media': 5,
@@ -146,44 +129,26 @@ class MediaOutilsTests(ApiTestCase):
             self.assertEqual(response.json['nom'], 'Salamandre')
             self.assertEqual(response.json['extension'], 'jpg')
 
-    def test_taxhub_search_uses_media_list(self):
+    def test_taxhub_search_filters_authors_and_synonyms(self):
         from animmalle import taxhub
 
-        # Le taxon illustré arrive après de nombreux taxons trouvés par leur auteur (« Blainville ») : il doit
-        # rester proposé, sans interroger TaxHub taxon par taxon.
+        # Taxons trouvés par leur seul auteur (« Blainville ») écartés ; synonymes regroupés par cd_ref.
         taxa = [
-            {
-                'cd_ref': 1000 + index,
-                'lb_nom': f'Genre{index}',
-                'nom_vern': None,
-                'nom_valide': f'Genre{index} Blainville, 1816',
-            }
-            for index in range(300)
-        ]
-        taxa += [
+            {'cd_ref': 1001, 'lb_nom': 'Genre', 'nom_vern': None, 'nom_valide': 'Genre Blainville, 1816'},
             {'cd_ref': 60636, 'lb_nom': 'Meles meles', 'nom_vern': 'Blaireau européen, Blaireau'},
-            {'cd_ref': 60637, 'lb_nom': 'Blaireautus', 'nom_vern': None},
-            {'cd_ref': 1001, 'lb_nom': 'Blainvillea', 'nom_vern': None},
+            {'cd_ref': 60636, 'lb_nom': 'Blaireautus', 'nom_vern': None},
         ]
         calls = []
-        taxhub._ILLUSTRATED.update(refs=None, at=0.0)
 
         def fake(url, limit):
             calls.append(url)
-            if 'allnamebylist' in url:
-                self.assertIn(f'limit={taxhub.MAX_CANDIDATES}', url)
-                return json.dumps(taxa).encode()
-            if url.endswith('/tmedias/'):
-                return json.dumps([{'cd_ref': 60636, 'id_media': 1}, {'cd_ref': 1001, 'id_media': 2}]).encode()
-            self.fail(url)
+            self.assertIn(f'limit={taxhub.MAX_CANDIDATES}', url)
+            return json.dumps(taxa).encode()
 
         with patch.object(taxhub, '_get', fake):
             items = self.client.get('/api/taxhub/taxa?q=blai').json['items']
-            self.assertEqual([item['cd_ref'] for item in items], [60636, 1001])
-            # Liste des médias gardée en cache entre deux recherches.
-            self.client.get('/api/taxhub/taxa?q=blair')
-        self.assertEqual(sum(url.endswith('/tmedias/') for url in calls), 1)
-        taxhub._ILLUSTRATED.update(refs=None, at=0.0)
+        self.assertEqual([item['cd_ref'] for item in items], [60636])
+        self.assertEqual(len(calls), 1)
 
     def test_taxhub_sort_by_vernacular_name(self):
         from animmalle import taxhub
