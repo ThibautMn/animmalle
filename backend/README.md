@@ -11,7 +11,7 @@ JSON, le paquet `services/` les règles et écritures métier (`droits`, `animat
 `banners`, `animations`, `media`, `outils`, `search`, `thesaurus`, `pages`, `stats`, `taxhub`, plus `account_routes.py` ;
 `api/delivery.py` envoie les fichiers d’une fiche (`send_preview`, `send_thumbnail`, `send_original`, `send_kit`, communs aux médias, outils et animations ; seuls outils et animations suivent le téléchargement) ; `api/params.py` regroupe les aides de lecture de requête (pagination `page_args`/`paginate_query`/`count_rows`, filtres `filter_reference`/`statut_args`, voisins `neighbors`) ;
 `search.py` fournit aussi `like` et `term_patterns` (critères SQL des mots recherchés) ; `api/__init__.py` les enregistre tous sous `/api`), `auth.py`
-l’authentification, le paquet `files/` les fichiers (`storage` : téléversements et `atomic_write` ; `pictograms` ; `pages` ; `office` ; `previews` : vignettes et aperçus ; `tools` : `run_tool`), `kit.py` les exports, `notifications.py` les mails,
+l’authentification, le paquet `files/` les fichiers (`storage` : téléversements et `atomic_write` ; `pictograms` ; `pages` ; `office` ; `previews` : vignettes et aperçus ; `tools` : `run_tool`), le paquet `kit/` les exports (`styles` : couleurs et styles ODF ; `images` : `OdtBuilder`, vignettes, bande des séquences, tuiles audio ; `odf` : conversion du texte riche et `build_odt` ; `fiches` : données des fiches ; `archive` : `export_kit`, conversions PDF/DOCX), `notifications.py` les mails,
 `errors.py` les réponses d’erreur JSON, `headers.py` les en-têtes communs (CORS, `no-store`,
 `nosniff`), `db.py` le moteur et la session par requête,
 et `__init__.py` la fabrique `create_app()`. Aucun import ne se connecte à la base.
