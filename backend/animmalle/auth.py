@@ -1,6 +1,7 @@
 """Authentification (annuaire, comptes extérieurs), droits et session signée."""
 import secrets
 import ssl
+from contextlib import contextmanager
 
 from flask import current_app, g, request, session, abort
 from werkzeug.security import check_password_hash
@@ -18,6 +19,44 @@ def close_directory(connection):
             connection.unbind()
         except (ldap3.core.exceptions.LDAPException, OSError):
             pass
+
+
+@contextmanager
+def directory_connection(cfg, user, password, *, strict=True):
+    """Ouvre, sécurise (TLS), lie puis ferme une connexion à l'annuaire.
+
+    Toute erreur réseau ou LDAP, y compris dans le corps du `with`, devient un 503 « Annuaire indisponible. ».
+    Si l'annuaire refuse la liaison : 503 par défaut ; avec `strict=False`, la connexion fournie est `None`
+    (identifiants d'un utilisateur erronés, ce qui n'est pas une panne).
+    """
+    import ldap3
+    connection = None
+    try:
+        starttls = not cfg['ssl'] and cfg.get('start_tls', True)
+        server = ldap3.Server(cfg['host'], port=cfg['port'], use_ssl=cfg['ssl'],
+                              tls=directory_tls(cfg) if cfg['ssl'] or cfg.get('start_tls', True) else None,
+                              connect_timeout=cfg['timeout'])
+        connection = ldap3.Connection(server, user=user, password=password,
+                                      receive_timeout=cfg['timeout'], auto_referrals=False)
+        if starttls:
+            connection.open()
+            if not connection.start_tls():
+                abort(503, description='Connexion TLS à l’annuaire impossible.')
+        if not connection.bind():
+            if strict:
+                abort(503, description='Annuaire indisponible.')
+            yield None
+            return
+        yield connection
+    except (ldap3.core.exceptions.LDAPException, ValueError, OSError):
+        abort(503, description='Annuaire indisponible.')
+    finally:
+        close_directory(connection)
+
+
+def service_connection(cfg):
+    """Connexion avec le compte de lecture de l'annuaire (`service_bind_dn`)."""
+    return directory_connection(cfg, cfg['service_bind_dn'], cfg['service_password'])
 
 
 def search_directory_user(connection, cfg, login):
@@ -52,64 +91,34 @@ def local_user(user):
     return with_email({'name': user['name'], 'groups': user['groups']}, [user.get('email')])
 
 
+def _local_user(config, login, password=None):
+    """Compte local de ce login ; si `password` est fourni, il doit aussi correspondre."""
+    for user in config['users']:
+        if secrets.compare_digest(user['login'], login) and (
+                password is None or check_password_hash(user['password_hash'], password)):
+            return local_user(user)
+    return None
+
+
 def authenticate(login, password):
     config = current_app.extensions['settings']['auth']
     if config['mode'] == 'local':
-        for user in config['users']:
-            if secrets.compare_digest(user['login'], login) and check_password_hash(user['password_hash'], password):
-                return local_user(user)
-        return None
-    import ldap3
+        return _local_user(config, login, password)
     from ldap3.utils.dn import escape_rdn
     cfg = config['ldap']
-    connection = None
-    try:
-        server = ldap3.Server(cfg['host'], port=cfg['port'], use_ssl=cfg['ssl'],
-                              tls=directory_tls(cfg) if cfg['ssl'] or cfg.get('start_tls', True) else None,
-                              connect_timeout=cfg['timeout'])
-        connection = ldap3.Connection(server, user=cfg['user_dn'].replace('{login}', escape_rdn(login)),
-                                      password=password, receive_timeout=cfg['timeout'], auto_referrals=False)
-        if not cfg['ssl'] and cfg.get('start_tls', True):
-            connection.open()
-            if not connection.start_tls():
-                abort(503, description='Connexion TLS à l’annuaire impossible.')
-        if not connection.bind():
-            return None
-        return search_directory_user(connection, cfg, login)
-    except (ldap3.core.exceptions.LDAPException, ValueError, OSError):
-        abort(503, description='Annuaire indisponible.')
-    finally:
-        close_directory(connection)
+    with directory_connection(cfg, cfg['user_dn'].replace('{login}', escape_rdn(login)), password,
+                              strict=False) as connection:
+        return search_directory_user(connection, cfg, login) if connection else None
 
 
 def lookup_user(login):
     """Compte correspondant à un login déjà authentifié par OpenID, sans mot de passe ; None si inconnu."""
     config = current_app.extensions['settings']['auth']
     if config['mode'] == 'local':
-        for user in config['users']:
-            if secrets.compare_digest(user['login'], login):
-                return local_user(user)
-        return None
-    import ldap3
+        return _local_user(config, login)
     cfg = config['ldap']
-    connection = None
-    try:
-        server = ldap3.Server(cfg['host'], port=cfg['port'], use_ssl=cfg['ssl'],
-                              tls=directory_tls(cfg) if cfg['ssl'] or cfg.get('start_tls', True) else None,
-                              connect_timeout=cfg['timeout'])
-        connection = ldap3.Connection(server, user=cfg['service_bind_dn'], password=cfg['service_password'],
-                                      receive_timeout=cfg['timeout'], auto_referrals=False)
-        if not cfg['ssl'] and cfg.get('start_tls', True):
-            connection.open()
-            if not connection.start_tls():
-                abort(503, description='Connexion TLS à l’annuaire impossible.')
-        if not connection.bind():
-            abort(503, description='Annuaire indisponible.')
+    with service_connection(cfg) as connection:
         return search_directory_user(connection, cfg, login)
-    except (ldap3.core.exceptions.LDAPException, ValueError, OSError):
-        abort(503, description='Annuaire indisponible.')
-    finally:
-        close_directory(connection)
 
 
 # Routes accessibles sans session.
@@ -195,22 +204,9 @@ def directory_has(field, value):
     cfg = config['ldap']
     if not cfg.get('service_bind_dn') or not cfg.get('service_password'):
         abort(503, description='Vérification impossible : compte de lecture LDAP (service_bind_dn) non configuré.')
-    import ldap3
     from ldap3.utils.conv import escape_filter_chars
     attribute = mail_attribute(cfg) if field == 'email' else cfg['name_attribute']
-    connection = None
-    try:
-        server = ldap3.Server(cfg['host'], port=cfg['port'], use_ssl=cfg['ssl'],
-                              tls=directory_tls(cfg) if cfg['ssl'] or cfg.get('start_tls', True) else None,
-                              connect_timeout=cfg['timeout'])
-        connection = ldap3.Connection(server, user=cfg['service_bind_dn'], password=cfg['service_password'],
-                                      receive_timeout=cfg['timeout'], auto_referrals=False)
-        if not cfg['ssl'] and cfg.get('start_tls', True):
-            connection.open()
-            if not connection.start_tls():
-                abort(503, description='Connexion TLS à l’annuaire impossible.')
-        if not connection.bind():
-            abort(503, description='Annuaire indisponible.')
+    with service_connection(cfg) as connection:
         if connection.search(cfg['base_dn'], f'({attribute}={escape_filter_chars(value)})',
                              attributes=[attribute], size_limit=1):
             return bool(connection.entries)
@@ -219,10 +215,6 @@ def directory_has(field, value):
         if result not in (0, 4):
             abort(503, description='Annuaire indisponible.')
         return result == 4
-    except (ldap3.core.exceptions.LDAPException, ValueError, OSError):
-        abort(503, description='Annuaire indisponible.')
-    finally:
-        close_directory(connection)
 
 
 def directory_users(prefix):
@@ -233,27 +225,10 @@ def directory_users(prefix):
     cfg = config['ldap']
     if not cfg.get('service_bind_dn') or not cfg.get('service_password'):
         return None
-    import ldap3
     from ldap3.utils.conv import escape_filter_chars
-    connection = None
-    try:
-        server = ldap3.Server(cfg['host'], port=cfg['port'], use_ssl=cfg['ssl'],
-                              tls=directory_tls(cfg) if cfg['ssl'] or cfg.get('start_tls', True) else None,
-                              connect_timeout=cfg['timeout'])
-        connection = ldap3.Connection(server, user=cfg['service_bind_dn'], password=cfg['service_password'],
-                                      receive_timeout=cfg['timeout'], auto_referrals=False)
-        if not cfg['ssl'] and cfg.get('start_tls', True):
-            connection.open()
-            if not connection.start_tls():
-                abort(503, description='Connexion TLS à l’annuaire impossible.')
-        if not connection.bind():
-            abort(503, description='Annuaire indisponible.')
+    with service_connection(cfg) as connection:
         if not connection.search(cfg['base_dn'], f"({cfg['name_attribute']}={escape_filter_chars(prefix)}*)",
                                  attributes=[cfg['name_attribute']], size_limit=100):
             if connection.result.get('result') not in (0, 4):
                 abort(503, description='Annuaire indisponible.')
         return sorted({str(entry[cfg['name_attribute']]) for entry in connection.entries})
-    except (ldap3.core.exceptions.LDAPException, ValueError, OSError):
-        abort(503, description='Annuaire indisponible.')
-    finally:
-        close_directory(connection)
