@@ -16,6 +16,9 @@ from werkzeug.exceptions import HTTPException, NotFound
 
 from . import files
 
+# Échecs attendus d'un décodage d'image (fichier illisible, format inconnu, image trop grande).
+IMAGE_ERRORS = (OSError, ValueError, Image.DecompressionBombError)
+
 PRIMARY = '#ed8b00'
 MUTED = '#7a7167'
 OUTIL = '#6a55b8'
@@ -517,7 +520,7 @@ def media_list(entries, pictures, narrow=''):
                 try:
                     size = 3.5 if narrow else 4.0
                     image = f'<text:p text:style-name="VignetteImage">{pictures.thumbnail(thumb, size)}</text:p>'
-                except Exception:
+                except IMAGE_ERRORS:
                     image = ''
             cells.append('<table:table-cell table:style-name="CMedia" office:value-type="string">'
                          f'{image}<text:p text:style-name="VignetteLegende">{escape(label)}</text:p></table:table-cell>')
@@ -552,7 +555,7 @@ def outil_sheet(outil, pictures, narrow=''):
             side += f'<text:p text:style-name="VignetteImage">{pictures.thumbnail(outil["thumb"], 5 if narrow else 5.4)}</text:p>'
             side += f'<text:p text:style-name="VignetteLegende">{escape(outil.get("fichier", ""))}</text:p>'
             side += '<text:p text:style-name="Espace"/>'
-        except Exception:
+        except IMAGE_ERRORS:
             side = ''
     side += block(labels['materiel'], texts.get('materiel'), OUTIL, narrow + 'R')
     columns = narrow + ('L' if side else 'F')
@@ -838,12 +841,12 @@ def thumbnail_bytes(media, source):
         return audio_tile(source.suffix)
     try:
         data = files.thumbnail_file(media).read_bytes()
-    except Exception:
+    except (HTTPException, *IMAGE_ERRORS):
         return None
     if (mimetypes.guess_type(source.name)[0] or '').startswith('video/'):
         try:
             return with_play_badge(data)
-        except Exception:
+        except IMAGE_ERRORS:
             return data
     return data
 

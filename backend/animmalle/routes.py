@@ -10,6 +10,7 @@ from flask import Blueprint, abort, g, jsonify, request, session, current_app, s
 from marshmallow import ValidationError
 from sqlalchemy import select, delete, text, or_, func, String
 from sqlalchemy.orm import aliased, load_only, selectinload
+from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 
 from .auth import authenticate, load_user, login_user, lookup_user, require_admin, require_thesaurus_editor
@@ -1044,8 +1045,10 @@ def update_tag(key):
     require_thesaurus_editor()
     item = svc.get(Thesaurus, key)
     data = payload(ThesaurusSchema(only=('label',)))
-    files.rename_pictogram(item, data['label'], shared=label_shared(item))
+    old_label, shared = item.label, label_shared(item)
     item.label = data['label']
+    g.db.flush()  # contraintes vérifiées (libellé déjà pris : 409) avant de toucher au fichier
+    files.rename_pictogram(item, old_label, shared=shared)
     g.db.commit()
     return ThesaurusSchema().dump(item)
 
@@ -1074,12 +1077,14 @@ def remove_tag(key):
     item = svc.get(Thesaurus, key)
     if item.reference == '' and g.db.scalar(select(Thesaurus.id).where(Thesaurus.reference == item.code)):
         abort(409, description='Catégorie encore utilisée.')
-    if not label_shared(item):
+    shared = label_shared(item)
+    g.db.delete(item)
+    g.db.flush()  # terme encore référencé : 409 avant de supprimer le pictogramme
+    if not shared:
         try:
             files.pictogram_path(item).unlink(missing_ok=True)
-        except Exception:
+        except (OSError, HTTPException):
             pass
-    g.db.delete(item)
     g.db.commit()
     return '', 204
 

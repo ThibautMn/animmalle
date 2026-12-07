@@ -18,6 +18,7 @@ import markdown
 import nh3
 from PIL import Image, ImageOps, ImageStat
 from flask import current_app, abort
+from werkzeug.exceptions import HTTPException, NotFound
 from werkzeug.utils import secure_filename
 
 
@@ -86,7 +87,7 @@ def has_pictogram(item):
     """Vrai si le PNG du terme existe (sans lever d'erreur HTTP)."""
     try:
         return pictogram_path(item).is_file()
-    except Exception:
+    except (HTTPException, OSError):
         return False
 
 
@@ -104,21 +105,19 @@ def store_pictogram(item, file):
     os.replace(temporary, target)
 
 
-def rename_pictogram(item, new_label, shared=False):
-    """Suit le renommage d'un terme ; ne remplace jamais un fichier existant."""
-    if item.label == new_label:
+def rename_pictogram(item, old_label, shared=False):
+    """Suit le renommage d'un terme (`item.label` porte déjà le nouveau libellé) ; ne remplace jamais un fichier existant."""
+    if item.label == old_label:
         return
     try:
-        source = pictogram_path(item)
-        old = Path(source)
-        item_label, item.label = item.label, new_label
-        try:
-            target = pictogram_path(item, must_exist=False)
-        finally:
-            item.label = item_label
+        root = paths()['pictograms'].resolve()
+        old = (root / (old_label + '.png')).resolve()
+        if not old_label or old.parent != root or not old.is_file():
+            return
+        target = pictogram_path(item, must_exist=False)
         if not target.exists():
             (shutil.copyfile if shared else os.rename)(old, target)
-    except Exception:
+    except (HTTPException, OSError):
         # pas de pictogramme ou nom invalide : rien à déplacer
         pass
 
@@ -147,10 +146,7 @@ def write_page(name, content):
     directory.mkdir(parents=True, exist_ok=True)
     try:
         previous = read_page(name)['contenu']
-    except Exception as error:
-        from werkzeug.exceptions import NotFound
-        if not isinstance(error, NotFound):
-            raise
+    except NotFound:
         previous = None
     if previous is not None:
         revision = datetime.now(timezone.utc).strftime('rev_%Y_%m_%d_%H%M%S_%f.md')

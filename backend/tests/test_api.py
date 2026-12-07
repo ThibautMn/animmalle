@@ -896,6 +896,23 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.mutate('put', '/api/thesaurus/1/pictogram', content_type='multipart/form-data',
                                      data={'file': (io.BytesIO(png), 'a.png')}).status_code, 204)
 
+    def test_pictogram_kept_when_database_refuses_change(self):
+        """Renommage vers un libellé pris ou suppression d'un terme référencé : le PNG reste en place."""
+        png = b'\x89PNG\r\n\x1a\n' + b'0' * 20
+        self.login('admin')
+        self.assertEqual(self.mutate('put', '/api/thesaurus/5/pictogram', content_type='multipart/form-data',
+                                     data={'file': (io.BytesIO(png), 'a.png')}).status_code, 204)
+        label = next(i for i in self.client.get('/api/thesaurus').json['items'] if i['id'] == 5)['label']
+        other = next(i for i in self.client.get('/api/thesaurus').json['items'] if i['id'] == 6)['label']
+        self.assertEqual(self.mutate('put', '/api/thesaurus/5', {'label': other}).status_code, 409)
+        self.assertEqual(self.client.get('/api/thesaurus/5/pictogram').data, png)
+        category = next(i for i in self.client.get('/api/thesaurus').json['items'] if i['code'] == 'ref.thematiques')
+        self.assertEqual(self.mutate('put', f"/api/thesaurus/{category['id']}/pictogram", content_type='multipart/form-data',
+                                     data={'file': (io.BytesIO(png), 'a.png')}).status_code, 204)
+        self.assertEqual(self.mutate('delete', f"/api/thesaurus/{category['id']}").status_code, 409)
+        self.assertEqual(self.client.get(f"/api/thesaurus/{category['id']}/pictogram").data, png)
+        self.assertEqual(label, next(i for i in self.client.get('/api/thesaurus').json['items'] if i['id'] == 5)['label'])
+
     def test_thesaurus_update_label(self):
         path = '/api/thesaurus/1'
         self.assertEqual(self.mutate('put', path, {'label': 'Renommé'}).status_code, 403)
