@@ -660,13 +660,13 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(thumbnail.width, 480)
             response.close()
         self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'%PDF casse'), 'casse.pdf')})
-        with patch('animmalle.files.shutil.which', return_value=None):
+        with patch('shutil.which', return_value=None):
             self.assertEqual(self.client.get(f'/api/media/{key}/thumbnail').status_code, 503)
         self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'x'), 'film.mp4')})
-        with patch('animmalle.files.shutil.which', return_value=None):
+        with patch('shutil.which', return_value=None):
             self.assertEqual(self.client.get(f'/api/media/{key}/thumbnail').status_code, 503)
-        with patch('animmalle.files.shutil.which', return_value='/usr/bin/ffmpeg'):
-            with patch('animmalle.files.subprocess.run', side_effect=subprocess.CalledProcessError(1, 'ffmpeg')):
+        with patch('shutil.which', return_value='/usr/bin/ffmpeg'):
+            with patch('subprocess.run', side_effect=subprocess.CalledProcessError(1, 'ffmpeg')):
                 self.assertEqual(self.client.get(f'/api/media/{key}/thumbnail').status_code, 422)
 
     def test_presentation_thumbnail(self):
@@ -684,8 +684,8 @@ class ApiTests(unittest.TestCase):
                 Image.new('RGB', (10, 10)).save(Path(command[command.index('--outdir') + 1]) / (Path(command[-1]).stem + '.pdf'))
             else:
                 Image.new('RGB', (800, 450), 'white').save(command[-1] + '.jpg')
-        with patch('animmalle.files.shutil.which', side_effect=lambda name: f'/usr/bin/{name}'):
-            with patch('animmalle.files.subprocess.run', side_effect=fake_run):
+        with patch('shutil.which', side_effect=lambda name: f'/usr/bin/{name}'):
+            with patch('subprocess.run', side_effect=fake_run):
                 response = self.client.get(f'/api/media/{key}/thumbnail')
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.mimetype, 'image/jpeg')
@@ -698,8 +698,8 @@ class ApiTests(unittest.TestCase):
                              data={'data': json.dumps(self.material_data()),
                                    'file': (io.BytesIO(b'wma'), 'son.wma')})
         key = result.json['id']
-        with patch('animmalle.files.shutil.which', return_value='/usr/bin/ffmpeg'):
-            with patch('animmalle.files.subprocess.Popen') as popen:
+        with patch('shutil.which', return_value='/usr/bin/ffmpeg'):
+            with patch('subprocess.Popen') as popen:
                 def convert(command, **kwargs):
                     self.assertIn('-vn', command[2])
                     Path(command[-1]).write_bytes(b'm4a converti')
@@ -716,10 +716,10 @@ class ApiTests(unittest.TestCase):
                              data={'data': json.dumps(self.material_data()),
                                    'file': (io.BytesIO(b'avi'), 'film.avi')})
         key = result.json['id']
-        with patch('animmalle.files.shutil.which', return_value=None):
+        with patch('shutil.which', return_value=None):
             self.assertEqual(self.client.get(f'/api/media/{key}/preview').status_code, 503)
-        with patch('animmalle.files.shutil.which', return_value='/usr/bin/ffmpeg'):
-            with patch('animmalle.files.subprocess.Popen') as popen:
+        with patch('shutil.which', return_value='/usr/bin/ffmpeg'):
+            with patch('subprocess.Popen') as popen:
                 def convert(command, **kwargs):
                     Path(command[-1]).write_bytes(b'mp4 converti')
                     return MagicMock(wait=MagicMock(return_value=0))
@@ -734,8 +734,8 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(popen.call_count, 1)  # servi depuis le cache
         self.login('admin')
         self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'avi2'), 'autre.avi')})
-        with patch('animmalle.files.shutil.which', return_value='/usr/bin/ffmpeg'):
-            with patch('animmalle.files.subprocess.Popen') as popen:
+        with patch('shutil.which', return_value='/usr/bin/ffmpeg'):
+            with patch('subprocess.Popen') as popen:
                 popen.return_value = MagicMock(wait=MagicMock(side_effect=subprocess.TimeoutExpired('ffmpeg', 40)))
                 self.assertEqual(self.client.get(f'/api/media/{key}/preview').status_code, 503)
 
@@ -753,10 +753,10 @@ class ApiTests(unittest.TestCase):
         self.login('admin')
         self.mutate('post', f'/api/media/{key}/file',
                     data={'file': (io.BytesIO(b'office'), 'test.odt')})
-        with patch('animmalle.files.shutil.which', return_value=None):
+        with patch('shutil.which', return_value=None):
             self.assertEqual(self.client.get(f'/api/media/{key}/preview').status_code, 503)
-        with patch('animmalle.files.shutil.which', return_value='/usr/bin/libreoffice'):
-            with patch('animmalle.files.subprocess.run') as convert:
+        with patch('shutil.which', return_value='/usr/bin/libreoffice'):
+            with patch('subprocess.run') as convert:
                 def produce(command, **kwargs):
                     output = Path(command[command.index('--outdir') + 1])
                     (output / (Path(command[-1]).stem + '.pdf')).write_bytes(b'%PDF converted')
@@ -764,7 +764,7 @@ class ApiTests(unittest.TestCase):
                 response = self.client.get(f'/api/media/{key}/preview')
                 self.assertEqual(response.data, b'%PDF converted')
                 response.close()
-            with patch('animmalle.files.subprocess.run'):
+            with patch('subprocess.run'):
                 self.assertEqual(self.client.get(f'/api/media/{key}/preview').status_code, 422)
         self.assertEqual(self.client.get('/api/media/999999/preview').status_code, 404)
 

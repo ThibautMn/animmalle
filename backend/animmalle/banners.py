@@ -1,12 +1,13 @@
 """Bannières de la page d'accueil : images du dossier paths.banners et hauteur de cadrage de chacune."""
 import json
-import os
 import secrets
 from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 from flask import current_app
 from werkzeug.utils import secure_filename
+
+from .files import atomic_write
 
 POSITIONS = 'positions.json'
 FORMATS = {'JPEG': '.jpg', 'PNG': '.png', 'WEBP': '.webp'}
@@ -44,10 +45,7 @@ def _positions():
 
 
 def _write(data):
-    target = banners_dir() / POSITIONS
-    temp = target.with_name(f'.{POSITIONS}.{secrets.token_hex(4)}')
-    temp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
-    os.replace(temp, target)
+    atomic_write(banners_dir() / POSITIONS, json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def position(name):
