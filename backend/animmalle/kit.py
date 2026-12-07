@@ -15,6 +15,7 @@ from flask import current_app
 from werkzeug.exceptions import HTTPException, NotFound
 
 from . import files
+from .constants import REF_LIEUX, REF_PUBLIC, REF_SAISON, REF_THEMATIQUES, STATUT_LABELS
 
 # Échecs attendus d'un décodage d'image (fichier illisible, format inconnu, image trop grande).
 IMAGE_ERRORS = (OSError, ValueError, Image.DecompressionBombError)
@@ -28,7 +29,6 @@ QUOTE_LINE = '#dcdcdc'
 # Guillemets des citations, comme les « “ » et « ” » de la bulle à l'écran.
 QUOTE_OPEN = '<text:span text:style-name="Guillemet">“</text:span> '
 QUOTE_CLOSE = ' <text:span text:style-name="Guillemet">”</text:span>'
-STATUTS = {1: 'Validée', 2: 'À valider', 3: 'Brouillon', 4: 'Archivée'}
 
 # Couleurs des blocs, reprises de la fiche (id de bloc -> accent)
 ACCENTS = {
@@ -701,7 +701,7 @@ def animation_fiche(item):
     if minutes:
         sequences_label += f' ({format_minutes(minutes)})'
     groups = []
-    for reference in ('ref.thematiques', 'ref.saison', 'ref.public', 'ref.lieux'):
+    for reference in (REF_THEMATIQUES, REF_SAISON, REF_PUBLIC, REF_LIEUX):
         tags = [tag for tag in item.tags if tag.reference == reference]
         groups.append((group_label(reference), tags))
     sequences = []
@@ -723,7 +723,7 @@ def animation_fiche(item):
         })
     return {
         'titre': item.titre,
-        'meta': ' · '.join(part for part in (STATUTS.get(item.statut, ''), item.auteurs,
+        'meta': ' · '.join(part for part in (STATUT_LABELS.get(item.statut, ''), item.auteurs,
                                              f'modifiée le {item.date_modif}' if item.date_modif else '') if part),
         'facts': [(label, value) for label, value in (('Durée', duration), ('Lieu', item.lieu or ''),
                                                       ('Séquences', sequences_label)) if value],
@@ -735,7 +735,7 @@ def animation_fiche(item):
     }
 
 
-GROUP_LABELS = {'ref.thematiques': 'Thématiques', 'ref.saison': 'Saison', 'ref.public': 'Public', 'ref.lieux': 'Lieux'}
+GROUP_LABELS = {REF_THEMATIQUES: 'Thématiques', REF_SAISON: 'Saison', REF_PUBLIC: 'Public', REF_LIEUX: 'Lieux'}
 
 
 def group_label(reference):

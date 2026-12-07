@@ -203,8 +203,8 @@ class EvenementUsage(Base):
 
     id = mapped_column(Integer, primary_key=True)
     date = mapped_column(DateTime, nullable=False, index=True, server_default=text('CURRENT_TIMESTAMP'))
-    type = mapped_column(String(20), nullable=False)  # connexion | consultation | telechargement
-    ressource = mapped_column(String(20), nullable=True)  # animation | outil
+    type = mapped_column(String(20), nullable=False)  # EVENT_* de constants.py
+    ressource = mapped_column(String(20), nullable=True)  # RESSOURCE_* de constants.py
     ressource_id = mapped_column(String(40), nullable=True)
 
 

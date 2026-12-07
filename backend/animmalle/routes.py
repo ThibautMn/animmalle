@@ -12,6 +12,8 @@ from sqlalchemy.orm import aliased, load_only, selectinload
 from werkzeug.exceptions import HTTPException
 
 from .auth import authenticate, directory_users, load_user, login_user, lookup_user, require_admin, require_thesaurus_editor
+from .constants import (EVENT_CONNEXION, EVENT_CONSULTATION, EVENT_TELECHARGEMENT, REF_TYPE_OUTIL, RESSOURCE_ANIMATION,
+                        RESSOURCE_MEDIA, RESSOURCE_OUTIL, Statut)
 from .models import (Animation, Media, OutilFacilitateur, Thesaurus, Commentaire,
                      RelMediaSequence, RelMediaThematique, RelAnimTag, RelAnimSequence, RelOutilSequence, Sequence, EvenementUsage,
                      Utilisateur)
@@ -205,7 +207,7 @@ def login():
         if not user:
             abort(401, description='Identifiants invalides.')
         login_user(acc.sync_directory(login, user), user['groups'])
-    track('connexion')
+    track(EVENT_CONNEXION)
     return auth_session()
 
 
@@ -248,7 +250,7 @@ def oidc_callback():
         current_app.logger.warning('Connexion OpenID refusée : aucun compte pour le login reçu.')
         abort(403, description='Votre compte n’a pas été trouvé.')
     login_user(acc.sync_directory(login, user), user['groups'])
-    track('connexion')
+    track(EVENT_CONNEXION)
     return auth_session()
 
 
@@ -291,13 +293,13 @@ def animation_query(deep=False, filtered=True):
             values = {int(value) for value in statuts}
         except ValueError:
             raise ValidationError({'statut': ['Entier requis.']}) from None
-        if not values <= {1, 2, 3, 4}:
+        if not values <= set(Statut):
             raise ValidationError({'statut': ['Valeur hors limites.']})
         query = query.where(Animation.statut.in_(values))
     # Cases cochées en « - » : les animations portant l'un de ces statuts sont écartées.
     excluded_statuts = id_args('non_statut') if filtered else set()
     if excluded_statuts:
-        if not excluded_statuts <= {1, 2, 3, 4}:
+        if not excluded_statuts <= set(Statut):
             raise ValidationError({'non_statut': ['Valeur hors limites.']})
         query = query.where(Animation.statut.not_in(excluded_statuts))
     # Chaque mot de chaque paramètre q est un critère supplémentaire (ET).
@@ -387,7 +389,7 @@ def home():
                             'animation_id': row[4], 'animation_titre': row[5]} for row in comments_rows],
               'to_validate': None, 'mine': None}
     if g.is_admin:
-        pending = select(Animation.id, Animation.titre, Animation.date_modif).where(Animation.statut == 2).order_by(
+        pending = select(Animation.id, Animation.titre, Animation.date_modif).where(Animation.statut == Statut.A_VALIDER).order_by(
             Animation.date_modif.desc().nulls_last(), Animation.titre)
         result['to_validate'] = [{'id': row[0], 'titre': row[1], 'date_modif': row[2]} for row in g.db.execute(pending)]
     else:
@@ -468,13 +470,13 @@ def animation_neighbors(key):
 def animation(key):
     item = svc.read_animation(key)
     result = svc.animation_dict(item)
-    track('consultation', 'animation', item.id)
+    track(EVENT_CONSULTATION, RESSOURCE_ANIMATION, item.id)
     return result
 
 
 def notify_pending(item):
     """Après enregistrement : prévient les administrateurs si l'animation est « À valider »."""
-    if item.statut == 2:
+    if item.statut == Statut.A_VALIDER:
         notifications.animation_pending(acc.admin_emails(), item.id, item.titre, item.auteurs,
                                         item.description)
 
@@ -496,7 +498,7 @@ def update_animation(key):
     result = svc.animation_dict(item)
     g.db.commit()
     # Seul le passage de « Brouillon » à « À valider » est signalé, pas les modifications suivantes.
-    if previous == 3:
+    if previous == Statut.BROUILLON:
         notify_pending(item)
     return result
 
@@ -512,7 +514,7 @@ def remove_animation(key):
 def validate_animation(key):
     require_admin()
     item = svc.get(Animation, key)
-    item.statut = 1
+    item.statut = Statut.VALIDEE
     item.date_modif = date.today()
     g.db.commit()
     return svc.animation_dict(item)
@@ -664,7 +666,7 @@ def create_media():
     item = svc.save_media(multipart_data(MediaSchema()))
     if file := request.files.get('file'):
         item.url = files.store_upload(file)
-    svc.claim('media', item.id)
+    svc.claim(RESSOURCE_MEDIA, item.id)
     result = svc.media_dict(item)
     g.db.commit()
     return result, 201
@@ -672,7 +674,7 @@ def create_media():
 
 @api.put('/media/<int:key>')
 def update_media(key):
-    svc.require_owner('media', key)
+    svc.require_owner(RESSOURCE_MEDIA, key)
     item = svc.save_media(payload(MediaSchema()), svc.get(Media, key))
     result = svc.media_dict(item)
     g.db.commit()
@@ -685,7 +687,7 @@ def remove_media(key):
     item = svc.get(Media, key)
     for model in (RelMediaSequence, RelMediaThematique):
         g.db.execute(delete(model).where(model.fk_media_id == key))
-    svc.release('media', key)
+    svc.release(RESSOURCE_MEDIA, key)
     g.db.delete(item)
     g.db.commit()
     # Garder les fichiers : d'autres notices peuvent les référencer.
@@ -694,7 +696,7 @@ def remove_media(key):
 
 @api.post('/media/<int:key>/file')
 def upload_media(key):
-    svc.require_owner('media', key)
+    svc.require_owner(RESSOURCE_MEDIA, key)
     return svc.media_dict(upload_file(svc.get(Media, key)))
 
 
@@ -878,7 +880,7 @@ def outil_neighbors(key):
 def outil(key):
     item = svc.get(OutilFacilitateur, key)
     result = svc.outil_dict(item)
-    track('consultation', 'outil', item.id)
+    track(EVENT_CONSULTATION, RESSOURCE_OUTIL, item.id)
     return result
 
 
@@ -887,7 +889,7 @@ def create_outil():
     item = svc.save_outil(multipart_data(OutilSchema()))
     if file := request.files.get('file'):
         item.url = files.store_upload(file)
-    svc.claim('outil', item.id)
+    svc.claim(RESSOURCE_OUTIL, item.id)
     result = svc.outil_dict(item)
     g.db.commit()
     return result, 201
@@ -895,7 +897,7 @@ def create_outil():
 
 @api.put('/outils/<int:key>')
 def update_outil(key):
-    svc.require_owner('outil', key)
+    svc.require_owner(RESSOURCE_OUTIL, key)
     item = svc.save_outil(payload(OutilSchema()), svc.get(OutilFacilitateur, key))
     result = svc.outil_dict(item)
     g.db.commit()
@@ -907,7 +909,7 @@ def remove_outil(key):
     require_admin()
     item = svc.get(OutilFacilitateur, key)
     g.db.execute(delete(RelOutilSequence).where(RelOutilSequence.fk_outil_id == key))
-    svc.release('outil', key)
+    svc.release(RESSOURCE_OUTIL, key)
     g.db.delete(item)
     g.db.commit()
     # Garder les fichiers : d'autres notices peuvent les référencer.
@@ -916,7 +918,7 @@ def remove_outil(key):
 
 @api.post('/outils/<int:key>/file')
 def upload_outil(key):
-    svc.require_owner('outil', key)
+    svc.require_owner(RESSOURCE_OUTIL, key)
     return svc.outil_dict(upload_file(svc.get(OutilFacilitateur, key)))
 
 
@@ -941,7 +943,7 @@ def thumbnail_outil(key):
 def download_outil(key):
     item = svc.get(OutilFacilitateur, key)
     source = files.media_path(item)
-    track('telechargement', 'outil', item.id)
+    track(EVENT_TELECHARGEMENT, RESSOURCE_OUTIL, item.id)
     return send_file(source, as_attachment=True, download_name=source.name)
 
 
@@ -949,7 +951,7 @@ def download_outil(key):
 def export_outil(key):
     item = svc.get(OutilFacilitateur, key)
     archive = kit.export_kit(kit.outil_fiche(item))
-    track('telechargement', 'outil', item.id)
+    track(EVENT_TELECHARGEMENT, RESSOURCE_OUTIL, item.id)
     return send_file(archive, mimetype='application/zip', as_attachment=True,
                      download_name=kit.safe_name(item.nom, 'outil') + '.zip')
 
@@ -984,7 +986,7 @@ def taxhub_import():
                                     'thematiques': data.get('thematiques', [])})
     item = svc.save_media(fields)
     item.url = files.store_upload(file)
-    svc.claim('media', item.id)
+    svc.claim(RESSOURCE_MEDIA, item.id)
     result = svc.media_dict(item)
     g.db.commit()
     return result, 201
@@ -1025,7 +1027,7 @@ def create_tag():
             raise ValidationError({'reference': ['Catégorie introuvable.']})
     elif not data['code']:
         raise ValidationError({'code': ['Code requis pour une catégorie.']})
-    if data['reference'] == 'ref.type_outil' and not data['code']:
+    if data['reference'] == REF_TYPE_OUTIL and not data['code']:
         data['code'] = tool_type_code(data['label'])
     last = g.db.scalar(select(func.max(Thesaurus.position)).where(Thesaurus.reference == data['reference']))
     item = Thesaurus(**data, position=0 if last is None else last + 1)
@@ -1115,18 +1117,18 @@ def usage_stats(dates):
     """Connexions mensuelles et classements des animations et outils les plus consultés/téléchargés."""
     month = func.date_trunc('month', EvenementUsage.date) if g.db.bind.dialect.name == 'postgresql' \
         else func.strftime('%Y-%m-01', EvenementUsage.date)
-    rows = g.db.execute(select(month, func.count()).where(EvenementUsage.type == 'connexion').group_by(month))
+    rows = g.db.execute(select(month, func.count()).where(EvenementUsage.type == EVENT_CONNEXION).group_by(month))
     per_month = {str(row[0])[:7]: row[1] for row in rows}
     result = {'connexions': [per_month.get(day.isoformat()[:7], 0) for day in dates]}
-    models = {'animation': (Animation, Animation.titre), 'outil': (OutilFacilitateur, OutilFacilitateur.nom)}
+    models = {RESSOURCE_ANIMATION: (Animation, Animation.titre), RESSOURCE_OUTIL: (OutilFacilitateur, OutilFacilitateur.nom)}
     for resource, (model, label) in models.items():
-        for kind, name in (('consultation', 'consultes'), ('telechargement', 'telecharges')):
+        for kind, name in ((EVENT_CONSULTATION, 'consultes'), (EVENT_TELECHARGEMENT, 'telecharges')):
             total = func.count(EvenementUsage.id)
             query = (select(model.id, label, total)
                      .join(EvenementUsage, (EvenementUsage.ressource == resource)
                            & (EvenementUsage.ressource_id == func.cast(model.id, String(40)))
                            & (EvenementUsage.type == kind)))
-            if resource == 'animation':
+            if resource == RESSOURCE_ANIMATION:
                 query = query.where(svc.visible_animations())
             query = query.group_by(model.id, label).order_by(total.desc(), label).limit(10)
             result[f'top_{resource}_{name}'] = [{'id': row[0], 'titre': row[1], 'total': row[2]}
@@ -1148,8 +1150,8 @@ def stats():
     def counts(items):
         return [sum(item.date_modif is not None and item.date_modif <= day for item in items) for day in dates]
     return {'dates': [day.isoformat() for day in dates], 'y_anim_all': counts(anims),
-            'y_anim_valid': counts([item for item in anims if item.statut == 1]),
-            'y_anim_unvalid': counts([item for item in anims if item.statut != 1]),
+            'y_anim_valid': counts([item for item in anims if item.statut == Statut.VALIDEE]),
+            'y_anim_unvalid': counts([item for item in anims if item.statut != Statut.VALIDEE]),
             'y_mat_peda': counts(medias),
             'y_outil': counts(outils), **usage_stats(dates)}
 
@@ -1158,7 +1160,7 @@ def stats():
 def export_animation(key):
     item = svc.read_animation(key)
     archive = kit.export_kit(kit.animation_fiche(item), formats=('docx', 'pdf'))
-    track('telechargement', 'animation', item.id)
+    track(EVENT_TELECHARGEMENT, RESSOURCE_ANIMATION, item.id)
     return send_file(archive, mimetype='application/zip', as_attachment=True,
                      download_name=kit.safe_name(item.titre, 'animation') + '.zip')
 

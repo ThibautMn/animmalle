@@ -5,7 +5,8 @@ les services SQLAlchemy, les sessions authentifiées et un point d’entrée Gun
 Les neuf tables et la migration `0001_initial` restent inchangées. Les données
 restaurées aux étapes précédentes sont conservées. Le frontend est implémenté à l’étape 6 (voir `frontend/README.md`).
 
-Organisation : `animmalle/models.py` définit les modèles, `schemas.py` les contrats
+Organisation : `animmalle/models.py` définit les modèles, `constants.py` les constantes
+métier (`Statut`, familles `REF_*` du thésaurus, événements d’usage), `schemas.py` les contrats
 JSON, `services.py` les transactions métier, `routes.py` les routes, `auth.py`
 l’authentification, `files.py` les fichiers et exports, `notifications.py` les mails,
 et `__init__.py` la fabrique `create_app()`. Aucun import ne se connecte à la base.

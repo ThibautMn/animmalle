@@ -4,6 +4,7 @@ import re
 import nh3
 from marshmallow import Schema, fields, validate
 
+from .constants import Statut
 from .files import has_pictogram
 from .models import ROLES
 
@@ -71,7 +72,7 @@ class SequenceSchema(Schema):
 class AnimationSchema(Schema):
     id = fields.String(dump_only=True)
     titre = fields.String(required=True, validate=validate.Length(min=1, max=100))
-    statut = fields.Integer(strict=True, required=True, validate=validate.OneOf([1, 2, 3, 4]))
+    statut = fields.Integer(strict=True, required=True, validate=validate.OneOf(list(Statut)))
     description = rich_field(load_default='')
     auteurs = text_field(dump_only=True)
     pre_anim = rich_field(load_default='')

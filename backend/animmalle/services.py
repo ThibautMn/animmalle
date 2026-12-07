@@ -7,6 +7,8 @@ from flask import g, abort
 from marshmallow import ValidationError
 from sqlalchemy import select, delete, or_
 
+from .constants import (REF_APPROCHES, REF_DIFFICULTE, REF_DUREE, REF_MODALITES, REF_THEMATIQUES, REF_TYPE_MAT,
+                        REF_TYPE_OUTIL, REF_TYPE_SEQ, RESSOURCE_MEDIA, RESSOURCE_OUTIL, Statut)
 from .models import (Animation, Sequence, Media, OutilFacilitateur, Thesaurus, Commentaire,
                      RelAnimSequence, RelAnimTag, RelMediaSequence, RelMediaThematique, RelOutilSequence, Proprietaire)
 from .schemas import AnimationSchema, MediaSchema, OutilSchema, SequenceSchema
@@ -50,18 +52,18 @@ def require_owner(resource, key):
 def visible_animations():
     if g.is_admin:
         return True
-    return or_(Animation.statut == 1, Animation.auteurs == g.user['name'])
+    return or_(Animation.statut == Statut.VALIDEE, Animation.auteurs == g.user['name'])
 
 
 def read_animation(key):
     item = get(Animation, key)
-    if not g.is_admin and item.statut != 1 and item.auteurs != g.user['name']:
+    if not g.is_admin and item.statut != Statut.VALIDEE and item.auteurs != g.user['name']:
         abort(403, description='Animation privée.')
     return item
 
 
 def edit_animation(item):
-    if not g.is_admin and (item.auteurs != g.user['name'] or item.statut == 1):
+    if not g.is_admin and (item.auteurs != g.user['name'] or item.statut == Statut.VALIDEE):
         abort(403, description='Modification interdite.')
 
 
@@ -90,12 +92,12 @@ def save_animation(data, item=None):
     creating = item is None
     if item is not None:
         edit_animation(item)
-    if data['statut'] == 1 and not g.is_admin:
+    if data['statut'] == Statut.VALIDEE and not g.is_admin:
         abort(403, description='Seul un administrateur peut valider une animation.')
-    # « Archivée » (4) est posé par un administrateur ; l'auteur peut seulement le conserver.
-    if data['statut'] == 4 and not g.is_admin and (creating or item.statut != 4):
+    # « Archivée » est posé par un administrateur ; l'auteur peut seulement le conserver.
+    if data['statut'] == Statut.ARCHIVEE and not g.is_admin and (creating or item.statut != Statut.ARCHIVEE):
         abort(403, description='Seul un administrateur peut archiver une animation.')
-    reference(data['fk_duree_id'], ['ref.duree'])
+    reference(data['fk_duree_id'], [REF_DUREE])
     for key in data['tags']:
         reference(key)
     sequences = data.pop('sequences')
@@ -106,8 +108,8 @@ def save_animation(data, item=None):
     if len(submitted_ids) != len(set(submitted_ids)) or not set(submitted_ids) <= old_ids:
         raise ValidationError({'sequences': ['Séquence dupliquée ou appartenant à une autre animation.']})
     for seq in sequences:
-        for key, family in (('fk_modalite_id', 'ref.modalites'),
-                            ('fk_approche_id', 'ref.approches'), ('fk_type_seq_id', 'ref.type_seq')):
+        for key, family in (('fk_modalite_id', REF_MODALITES),
+                            ('fk_approche_id', REF_APPROCHES), ('fk_type_seq_id', REF_TYPE_SEQ)):
             reference(seq[key], [family])
         for key in seq['materiel']:
             if not g.db.get(Media, key):
@@ -160,9 +162,9 @@ def delete_animation(item):
 
 
 def save_media(data, item=None):
-    reference(data['fk_type_mat_id'], ['ref.type_mat'])
+    reference(data['fk_type_mat_id'], [REF_TYPE_MAT])
     for key in data['thematiques']:
-        reference(key, ['ref.thematiques'])
+        reference(key, [REF_THEMATIQUES])
     themes = data.pop('thematiques')
     if item is None:
         item = Media(url='')
@@ -178,9 +180,9 @@ def save_media(data, item=None):
 
 
 def save_outil(data, item=None):
-    reference(data['fk_type_outil_id'], ['ref.type_outil'])
-    reference(data['difficulte_id'], ['ref.difficulte'])
-    reference(data['fk_type_mat_outil_id'], ['ref.type_mat'])
+    reference(data['fk_type_outil_id'], [REF_TYPE_OUTIL])
+    reference(data['difficulte_id'], [REF_DIFFICULTE])
+    reference(data['fk_type_mat_outil_id'], [REF_TYPE_MAT])
     if item is None:
         item = OutilFacilitateur(url='')
         g.db.add(item)
@@ -213,11 +215,11 @@ def file_info(result, item):
 def media_dict(item):
     result = file_info(MediaSchema(exclude=['thematiques', 'url']).dump(item), item)
     result['thematiques'] = [tag.id for tag in item.thematiques]
-    result['can_edit'] = can_edit_resource('media', item.id)
+    result['can_edit'] = can_edit_resource(RESSOURCE_MEDIA, item.id)
     return result
 
 
 def outil_dict(item):
     result = file_info(OutilSchema(exclude=['url']).dump(item), item)
-    result['can_edit'] = can_edit_resource('outil', item.id)
+    result['can_edit'] = can_edit_resource(RESSOURCE_OUTIL, item.id)
     return result
