@@ -1,11 +1,11 @@
 """Animations : liste, accueil, séquences, fiche, validation, commentaires, auteurs et export."""
-from flask import Blueprint, g, request, send_file
+from flask import Blueprint, g, request
 from marshmallow import ValidationError
 from sqlalchemy import select, or_, func, literal
 from sqlalchemy.orm import aliased, load_only
 
 from ..auth import directory_users, require_admin
-from ..constants import (EVENT_CONSULTATION, EVENT_TELECHARGEMENT, RESSOURCE_ANIMATION,
+from ..constants import (EVENT_CONSULTATION, RESSOURCE_ANIMATION,
                          Statut)
 from ..models import (Animation, Media, OutilFacilitateur, Thesaurus, Commentaire,
                       RelMediaSequence, RelAnimTag, RelAnimSequence, RelOutilSequence, Sequence, Utilisateur)
@@ -16,6 +16,7 @@ from .. import notifications
 from .. import kit
 from .. import search as finder
 from ..search import like
+from .delivery import send_kit
 from .params import (TaggedQuery, apply_sort, count_rows, id_args, integer_arg, neighbors, page_args,
                      payload, statut_args, track)
 
@@ -333,7 +334,5 @@ def users():
 @bp.get('/animations/<key>/download')
 def export_animation(key):
     item = svc.read_animation(key)
-    archive = kit.export_kit(kit.animation_fiche(item), formats=('docx', 'pdf'))
-    track(EVENT_TELECHARGEMENT, RESSOURCE_ANIMATION, item.id)
-    return send_file(archive, mimetype='application/zip', as_attachment=True,
-                     download_name=kit.safe_name(item.titre, 'animation') + '.zip')
+    return send_kit(item, kit.animation_fiche(item), item.titre, 'animation', RESSOURCE_ANIMATION,
+                    formats=('docx', 'pdf'))

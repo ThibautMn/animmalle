@@ -1,5 +1,5 @@
 """Médiathèque."""
-from flask import Blueprint, g, request, send_file
+from flask import Blueprint, g, request
 from sqlalchemy import select, distinct, func, literal, or_
 from sqlalchemy.orm import aliased, selectinload
 
@@ -8,10 +8,10 @@ from ..constants import RESSOURCE_MEDIA
 from ..models import Media, Thesaurus, RelMediaThematique
 from ..schemas import MediaSchema
 from .. import services as svc
-from .. import files
 from .. import kit
 from .. import search as finder
 from ..search import like
+from .delivery import send_kit, send_original, send_preview, send_thumbnail
 from .params import (TaggedQuery, apply_sort, filter_reference, id_args, multipart_data, neighbors, paginate_query,
                      payload, upload_file)
 
@@ -106,29 +106,20 @@ def upload_media(key):
 
 @bp.get('/media/<int:key>/preview')
 def preview_media(key):
-    source, mime = files.preview_file(svc.get(Media, key), native=request.args.get('natif') == '1')
-    response = send_file(source, mimetype=mime, download_name='apercu.pdf' if mime == 'application/pdf' else None)
-    response.headers['Cache-Control'] = 'no-store'
-    response.headers['X-Content-Type-Options'] = 'nosniff'
-    return response
+    return send_preview(svc.get(Media, key))
 
 
 @bp.get('/media/<int:key>/thumbnail')
 def thumbnail_media(key):
-    response = send_file(files.thumbnail_file(svc.get(Media, key)), mimetype='image/jpeg')
-    response.headers['Cache-Control'] = 'private, max-age=86400'
-    response.headers['X-Content-Type-Options'] = 'nosniff'
-    return response
+    return send_thumbnail(svc.get(Media, key))
 
 
 @bp.get('/media/<int:key>/file')
 def download_media(key):
-    source = files.media_path(svc.get(Media, key))
-    return send_file(source, as_attachment=True, download_name=source.name)
+    return send_original(svc.get(Media, key))
 
 
 @bp.get('/media/<int:key>/download')
 def export_media(key):
     item = svc.get(Media, key)
-    return send_file(kit.export_kit(kit.media_fiche(item)), mimetype='application/zip', as_attachment=True,
-                     download_name=kit.safe_name(item.nom, 'media') + '.zip')
+    return send_kit(item, kit.media_fiche(item), item.nom, 'media')

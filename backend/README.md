@@ -9,7 +9,7 @@ Organisation : `animmalle/models.py` définit les modèles, `constants.py` les c
 métier (`Statut`, familles `REF_*` du thésaurus, événements d’usage), `schemas.py` les contrats
 JSON, le paquet `services/` les règles et écritures métier (`droits`, `animations`, `catalogue`, `thesaurus`, `commentaires`, `serialization`, `common` ; sans commit, les routes valident la transaction), le paquet `api/` les routes (un blueprint par domaine : `system`, `auth`,
 `banners`, `animations`, `media`, `outils`, `search`, `thesaurus`, `pages`, `stats`, `taxhub`, plus `account_routes.py` ;
-`api/params.py` regroupe les aides de lecture de requête (pagination `page_args`/`paginate_query`/`count_rows`, filtres `filter_reference`/`statut_args`, voisins `neighbors`) ;
+`api/delivery.py` envoie les fichiers d’une fiche (`send_preview`, `send_thumbnail`, `send_original`, `send_kit`, communs aux médias, outils et animations ; seuls outils et animations suivent le téléchargement) ; `api/params.py` regroupe les aides de lecture de requête (pagination `page_args`/`paginate_query`/`count_rows`, filtres `filter_reference`/`statut_args`, voisins `neighbors`) ;
 `search.py` fournit aussi `like` et `term_patterns` (critères SQL des mots recherchés) ; `api/__init__.py` les enregistre tous sous `/api`), `auth.py`
 l’authentification, le paquet `files/` les fichiers (`storage` : téléversements et `atomic_write` ; `pictograms` ; `pages` ; `office` ; `previews` : vignettes et aperçus ; `tools` : `run_tool`), `kit.py` les exports, `notifications.py` les mails,
 `errors.py` les réponses d’erreur JSON, `headers.py` les en-têtes communs (CORS, `no-store`,

@@ -18,7 +18,6 @@ def banner_image(name):
         abort(404, description='Bannière introuvable.')
     response = send_file(path, mimetype=banners.mime(name))
     response.headers['Cache-Control'] = 'no-cache'
-    response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
 
 
@@ -29,9 +28,7 @@ def random_banner():
     if not names:
         abort(404, description='Aucune bannière.')
     name = random.choice(names)
-    response = jsonify({'name': name, 'position': banners.position(name)})
-    response.headers['Cache-Control'] = 'no-store'
-    return response
+    return jsonify({'name': name, 'position': banners.position(name)})
 
 
 @bp.get('/banners')

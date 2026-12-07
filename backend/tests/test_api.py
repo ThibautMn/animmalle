@@ -781,6 +781,50 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.mutate('delete', f'/api/media/{key}').status_code, 204)
         self.assertEqual(self.client.get(f"/api/animations/{anim['id']}").json['sequences'][0]['materiel'], [])
 
+    def test_file_routes_headers_and_tracking(self):
+        """Mêmes en-têtes et mêmes événements de suivi pour les fichiers des médias et des outils."""
+        from PIL import Image
+        from sqlalchemy import select
+        from animmalle.models import EvenementUsage
+        picture = io.BytesIO()
+        Image.new('RGB', (40, 20), 'red').save(picture, 'PNG')
+        media = self.mutate('post', '/api/media', content_type='multipart/form-data',
+                            data={'data': json.dumps(self.material_data()),
+                                  'file': (io.BytesIO(picture.getvalue()), 'image.png')})
+        tool = self.mutate('post', '/api/outils', content_type='multipart/form-data',
+                           data={'data': json.dumps({'nom': 'Un outil', 'fk_type_outil_id': 7, 'difficulte_id': 8}),
+                                 'file': (io.BytesIO(b'%PDF test'), 'outil.pdf')})
+        self.assertEqual((media.status_code, tool.status_code), (201, 201), (media.json, tool.json))
+
+        for base, key, preview_type in (('media', media.json['id'], 'image/png'), ('outils', tool.json['id'], 'application/pdf')):
+            with self.subTest(base=base):
+                preview = self.client.get(f'/api/{base}/{key}/preview')
+                self.assertEqual((preview.status_code, preview.mimetype), (200, preview_type))
+                self.assertEqual(preview.headers['Cache-Control'], 'no-store')
+                self.assertEqual(preview.headers['X-Content-Type-Options'], 'nosniff')
+                preview.close()
+                if base == 'media':
+                    thumbnail = self.client.get(f'/api/{base}/{key}/thumbnail')
+                    self.assertEqual(thumbnail.mimetype, 'image/jpeg')
+                    self.assertEqual(thumbnail.headers['Cache-Control'], 'private, max-age=86400')
+                    self.assertEqual(thumbnail.headers['X-Content-Type-Options'], 'nosniff')
+                    thumbnail.close()
+                original = self.client.get(f'/api/{base}/{key}/file')
+                self.assertIn('attachment', original.headers['Content-Disposition'])
+                self.assertEqual(original.headers['Cache-Control'], 'no-store')
+                original.close()
+                kit = self.client.get(f'/api/{base}/{key}/download')
+                self.assertEqual(kit.mimetype, 'application/zip')
+                self.assertIn('.zip', kit.headers['Content-Disposition'])
+                kit.close()
+        self.assertEqual(self.client.get('/api/media/999999/file').status_code, 404)
+        self.assertEqual(self.client.get('/api/outils/999999/download').status_code, 404)
+        # Seuls les outils enregistrent un téléchargement (fichier et kit).
+        with self.db() as db:
+            events = db.execute(select(EvenementUsage.ressource, EvenementUsage.ressource_id)
+                                .where(EvenementUsage.type == 'telechargement')).all()
+        self.assertEqual([tuple(row) for row in events], [('outil', str(tool.json['id']))] * 2)
+
     def test_banners_admin_crud_and_random(self):
         from PIL import Image
         root = Path(self.settings['paths']['banners'])

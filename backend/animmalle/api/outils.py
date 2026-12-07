@@ -1,17 +1,17 @@
 """Outils facilitateurs."""
-from flask import Blueprint, g, request, send_file
+from flask import Blueprint, g, request
 from sqlalchemy import select, or_
 from sqlalchemy.orm import aliased
 
 from ..auth import require_admin
-from ..constants import EVENT_CONSULTATION, EVENT_TELECHARGEMENT, RESSOURCE_OUTIL
+from ..constants import EVENT_CONSULTATION, RESSOURCE_OUTIL
 from ..models import OutilFacilitateur, Thesaurus
 from ..schemas import OutilSchema
 from .. import services as svc
-from .. import files
 from .. import kit
 from .. import search as finder
 from ..search import like
+from .delivery import send_kit, send_original, send_preview, send_thumbnail
 from .params import apply_sort, filter_reference, multipart_data, neighbors, paginate_query, payload, track, upload_file
 
 bp = Blueprint('outils', __name__)
@@ -87,33 +87,20 @@ def upload_outil(key):
 
 @bp.get('/outils/<int:key>/preview')
 def preview_outil(key):
-    source, mime = files.preview_file(svc.get(OutilFacilitateur, key), native=request.args.get('natif') == '1')
-    response = send_file(source, mimetype=mime, download_name='apercu.pdf' if mime == 'application/pdf' else None)
-    response.headers['Cache-Control'] = 'no-store'
-    response.headers['X-Content-Type-Options'] = 'nosniff'
-    return response
+    return send_preview(svc.get(OutilFacilitateur, key))
 
 
 @bp.get('/outils/<int:key>/thumbnail')
 def thumbnail_outil(key):
-    response = send_file(files.thumbnail_file(svc.get(OutilFacilitateur, key)), mimetype='image/jpeg')
-    response.headers['Cache-Control'] = 'private, max-age=86400'
-    response.headers['X-Content-Type-Options'] = 'nosniff'
-    return response
+    return send_thumbnail(svc.get(OutilFacilitateur, key))
 
 
 @bp.get('/outils/<int:key>/file')
 def download_outil(key):
-    item = svc.get(OutilFacilitateur, key)
-    source = files.media_path(item)
-    track(EVENT_TELECHARGEMENT, RESSOURCE_OUTIL, item.id)
-    return send_file(source, as_attachment=True, download_name=source.name)
+    return send_original(svc.get(OutilFacilitateur, key), RESSOURCE_OUTIL)
 
 
 @bp.get('/outils/<int:key>/download')
 def export_outil(key):
     item = svc.get(OutilFacilitateur, key)
-    archive = kit.export_kit(kit.outil_fiche(item))
-    track(EVENT_TELECHARGEMENT, RESSOURCE_OUTIL, item.id)
-    return send_file(archive, mimetype='application/zip', as_attachment=True,
-                     download_name=kit.safe_name(item.nom, 'outil') + '.zip')
+    return send_kit(item, kit.outil_fiche(item), item.nom, 'outil', RESSOURCE_OUTIL)
