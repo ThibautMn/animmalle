@@ -9,6 +9,8 @@ Organisation : `animmalle/models.py` définit les modèles, `constants.py` les c
 métier (`Statut`, familles `REF_*` du thésaurus, événements d’usage), `schemas.py` les contrats
 JSON, `services.py` les transactions métier, `routes.py` les routes, `auth.py`
 l’authentification, `files.py` les fichiers et exports, `notifications.py` les mails,
+`errors.py` les réponses d’erreur JSON, `headers.py` les en-têtes communs (CORS, `no-store`,
+`nosniff`), `db.py` le moteur et la session par requête,
 et `__init__.py` la fabrique `create_app()`. Aucun import ne se connecte à la base.
 Aucun démarrage applicatif ne crée de table : seul Alembic gère le schéma.
 L’étude du schéma historique reste dans [reprise_historique.md](docs/reprise_historique.md).
