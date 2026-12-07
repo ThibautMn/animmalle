@@ -1,13 +1,15 @@
 """Services métier : écritures testées sans HTTP, sur une base SQLite en mémoire."""
-from datetime import date
+
 import unittest
+from datetime import date
 
 from flask import Flask, g
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from werkzeug.exceptions import Conflict, NotFound
 
-from animmalle import search, services as svc
+from animmalle import search
+from animmalle import services as svc
 from animmalle.models import Base, Media, OutilFacilitateur, Thesaurus
 
 
@@ -35,7 +37,9 @@ class ServiceTests(unittest.TestCase):
     def media(self, **data):
         self.tag('Types', code='ref.type_mat')
         kind = self.tag('Photo', reference='ref.type_mat').id
-        return svc.apply_fields(Media, {'nom': 'Photo', 'description': '', 'fk_type_mat_id': kind, **data}, None, url='')
+        return svc.apply_fields(
+            Media, {'nom': 'Photo', 'description': '', 'fk_type_mat_id': kind, **data}, None, url=''
+        )
 
     def test_touch_and_apply_fields(self):
         item = self.media(description='')
@@ -49,8 +53,9 @@ class ServiceTests(unittest.TestCase):
     def test_taxhub_fields(self):
         info = {'titre': '', 'auteur': 'A', 'source': '', 'licence': 'CC'}
         fields = svc.taxhub_fields(info, 'loup.v2.jpg', {'thematiques': [3]})
-        self.assertEqual(fields, {'nom': 'loup.v2', 'fk_type_mat_id': None, 'description': 'Crédit : A - CC',
-                                  'thematiques': [3]})
+        self.assertEqual(
+            fields, {'nom': 'loup.v2', 'fk_type_mat_id': None, 'description': 'Crédit : A - CC', 'thematiques': [3]}
+        )
         empty = {'titre': 'T' * 150, 'auteur': '', 'source': '', 'licence': ''}
         fields = svc.taxhub_fields(empty, 'x.png', {})
         self.assertEqual((len(fields['nom']), fields['description'], fields['thematiques']), (100, '', []))

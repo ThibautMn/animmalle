@@ -1,4 +1,5 @@
 """Client minimal de l'API TaxHub du PNC : recherche Taxref, médias d'un taxon, import d'un média."""
+
 import io
 import json
 import threading
@@ -80,8 +81,9 @@ def _illustrated(base):
         except Exception:
             # Nouvel essai à la prochaine recherche ; la liste périmée reste plus utile qu'aucune.
             return _ILLUSTRATED['refs']
-        _ILLUSTRATED['refs'] = frozenset(row['cd_ref'] for row in rows
-                                         if isinstance(row, dict) and type(row.get('cd_ref')) is int)
+        _ILLUSTRATED['refs'] = frozenset(
+            row['cd_ref'] for row in rows if isinstance(row, dict) and type(row.get('cd_ref')) is int
+        )
         _ILLUSTRATED['at'] = time.monotonic()
         return _ILLUSTRATED['refs']
 
@@ -100,9 +102,15 @@ def _remember(taxa):
     for item in taxa:
         try:
             with g.db.begin_nested():
-                g.db.add(TaxonMedia(cd_ref=item['cd_ref'], lb_nom=(item['lb_nom'] or '')[:250],
-                                    nom_vern=item['nom_vern'], nom_valide=item['nom_valide'],
-                                    group2_inpn=(item['group2_inpn'] or None) and item['group2_inpn'][:100]))
+                g.db.add(
+                    TaxonMedia(
+                        cd_ref=item['cd_ref'],
+                        lb_nom=(item['lb_nom'] or '')[:250],
+                        nom_vern=item['nom_vern'],
+                        nom_valide=item['nom_valide'],
+                        group2_inpn=(item['group2_inpn'] or None) and item['group2_inpn'][:100],
+                    )
+                )
             g.db.commit()
         except SQLAlchemyError:
             # Déjà enregistré par une requête concurrente, ou table absente.
@@ -161,8 +169,11 @@ def search_taxa(term):
     if not isinstance(rows, list):
         abort(502, description='Réponse TaxHub invalide.')
     plain = _plain(term.strip())
-    candidates = [{key: row.get(key) for key in ('cd_ref', 'lb_nom', 'nom_vern', 'nom_valide', 'group2_inpn')}
-                  for row in rows[:MAX_CANDIDATES] if isinstance(row, dict) and type(row.get('cd_ref')) is int]
+    candidates = [
+        {key: row.get(key) for key in ('cd_ref', 'lb_nom', 'nom_vern', 'nom_valide', 'group2_inpn')}
+        for row in rows[:MAX_CANDIDATES]
+        if isinstance(row, dict) and type(row.get('cd_ref')) is int
+    ]
     candidates = [item for item in candidates if _matches(item, plain)]
     # Les synonymes partagent le cd_ref de leur taxon de référence : une seule entrée par cd_ref.
     seen = set()
@@ -180,8 +191,8 @@ def search_taxa(term):
         candidates = candidates[:MAX_CHECKED]
         with ThreadPoolExecutor(max_workers=20) as pool:
             flags = list(pool.map(lambda item: _has_media(base, item['cd_ref'], known), candidates))
-        result = [item for item, flag in zip(candidates, flags) if flag is not False]
-        confirmed = {item['cd_ref'] for item, flag in zip(candidates, flags) if flag}
+        result = [item for item, flag in zip(candidates, flags, strict=False) if flag is not False]
+        confirmed = {item['cd_ref'] for item, flag in zip(candidates, flags, strict=False) if flag}
     result.sort(key=lambda item: _sort_key(item, term))
     result = result[:MAX_RESULTS]
     _remember([item for item in result if item['cd_ref'] in confirmed and item['cd_ref'] not in known])
@@ -192,18 +203,30 @@ def taxon(cd_ref):
     row = _json(f'taxref/{int(cd_ref)}')
     if not isinstance(row, dict):
         abort(502, description='Réponse TaxHub invalide.')
-    return {key: row.get(key) for key in ('cd_nom', 'cd_ref', 'lb_nom', 'nom_valide', 'nom_vern', 'regne', 'group2_inpn')}
+    return {
+        key: row.get(key) for key in ('cd_nom', 'cd_ref', 'lb_nom', 'nom_valide', 'nom_vern', 'regne', 'group2_inpn')
+    }
 
 
 def media_list(cd_ref):
     rows = _json(f'tmedias/bycdref/{int(cd_ref)}')
     if not isinstance(rows, list):
         abort(502, description='Réponse TaxHub invalide.')
-    return [{'id_media': row['id_media'], 'titre': row.get('titre') or '', 'auteur': row.get('auteur') or '',
-             'source': row.get('source') or '', 'licence': row.get('licence') or '', 'id_type': row.get('id_type'),
-             'url': row.get('media_url') or row.get('url') or ''}
-            for row in rows if isinstance(row, dict) and type(row.get('id_media')) is int
-            and urlsplit(row.get('media_url') or row.get('url') or '').scheme in ('http', 'https')]
+    return [
+        {
+            'id_media': row['id_media'],
+            'titre': row.get('titre') or '',
+            'auteur': row.get('auteur') or '',
+            'source': row.get('source') or '',
+            'licence': row.get('licence') or '',
+            'id_type': row.get('id_type'),
+            'url': row.get('media_url') or row.get('url') or '',
+        }
+        for row in rows
+        if isinstance(row, dict)
+        and type(row.get('id_media')) is int
+        and urlsplit(row.get('media_url') or row.get('url') or '').scheme in ('http', 'https')
+    ]
 
 
 class Download:

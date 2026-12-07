@@ -1,8 +1,9 @@
 """Envoi SMTP facultatif ; aucun secret ni contenu de message dans les erreurs."""
-from email.message import EmailMessage
-from html import escape
+
 import smtplib
 import ssl
+from email.message import EmailMessage
+from html import escape
 from threading import Thread
 
 from flask import current_app
@@ -25,8 +26,9 @@ def send(recipients, subject, body, html=None):
     try:
         if settings.get('use_ssl', False):
             # TLS dès la connexion (port 465 en général), certificat vérifié.
-            connection = smtplib.SMTP_SSL(settings['host'], settings['port'], timeout=5,
-                                          context=ssl.create_default_context())
+            connection = smtplib.SMTP_SSL(
+                settings['host'], settings['port'], timeout=5, context=ssl.create_default_context()
+            )
         else:
             connection = smtplib.SMTP(settings['host'], settings['port'], timeout=5)
         with connection as client:
@@ -48,6 +50,7 @@ def send_later(recipients, subject, body, html=None):
     def deliver():
         with app.app_context():
             send(recipients, subject, body, html)
+
     Thread(target=deliver, daemon=True).start()
     return 'queued'
 
@@ -62,12 +65,14 @@ def animation_pending(recipients, key, title, author, description):
     text = search.first_lines(description, lines=200, limit=5000)
     formatted = richmail.render(description) if text else '<p>Aucune description.</p>'
     text = text or 'Aucune description.'
-    body = ('Bonjour,\n\n'
-            'Une animation est EN ATTENTE DE VALIDATION dans Anim’Malle.\n\n'
-            f'Titre : {title}\n'
-            f'Créateur : {author}\n\n'
-            f'Description :\n{text}\n\n'
-            f'Consulter la fiche : {link}\n')
+    body = (
+        'Bonjour,\n\n'
+        'Une animation est EN ATTENTE DE VALIDATION dans Anim’Malle.\n\n'
+        f'Titre : {title}\n'
+        f'Créateur : {author}\n\n'
+        f'Description :\n{text}\n\n'
+        f'Consulter la fiche : {link}\n'
+    )
     # Styles en ligne : beaucoup de messageries ignorent les feuilles de style.
     html = f"""<!doctype html>
 <html lang="fr">
@@ -94,12 +99,14 @@ def animation_commented(recipients, key, title, author, comment):
     link = f'{frontend}/animations/{key}'
     title = ' '.join(title.split())
     author = ' '.join(author.split())
-    body = ('Bonjour,\n\n'
-            'Un nouveau commentaire a été laissé sur votre animation dans Anim’Malle.\n\n'
-            f'Animation : {title}\n'
-            f'Auteur du commentaire : {author}\n\n'
-            f'Commentaire :\n{comment}\n\n'
-            f'Consulter la fiche : {link}\n')
+    body = (
+        'Bonjour,\n\n'
+        'Un nouveau commentaire a été laissé sur votre animation dans Anim’Malle.\n\n'
+        f'Animation : {title}\n'
+        f'Auteur du commentaire : {author}\n\n'
+        f'Commentaire :\n{comment}\n\n'
+        f'Consulter la fiche : {link}\n'
+    )
     # Le commentaire est un texte brut : échappé, sauts de ligne conservés.
     formatted = '<br>'.join(escape(line) for line in comment.splitlines())
     html = f"""<!doctype html>
@@ -121,5 +128,8 @@ def animation_commented(recipients, key, title, author, comment):
 
 def page_changed(name):
     settings = current_app.extensions['settings'].get('mail', {})
-    return send(settings.get('recipients'), f'[Animmalle] Page modifiée : {name}',
-                f'La page {name} a été modifiée dans Animmalle.')
+    return send(
+        settings.get('recipients'),
+        f'[Animmalle] Page modifiée : {name}',
+        f'La page {name} a été modifiée dans Animmalle.',
+    )

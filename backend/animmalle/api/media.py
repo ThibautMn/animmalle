@@ -1,19 +1,29 @@
 """Médiathèque."""
+
 from flask import Blueprint, g, request
-from sqlalchemy import select, distinct, func, literal, or_
+from sqlalchemy import distinct, func, literal, or_, select
 from sqlalchemy.orm import aliased, selectinload
 
-from ..auth import require_admin
-from ..constants import RESSOURCE_MEDIA
-from ..models import Media, Thesaurus, RelMediaThematique
-from ..schemas import MediaSchema
-from .. import services as svc
 from .. import kit
 from .. import search as finder
+from .. import services as svc
+from ..auth import require_admin
+from ..constants import RESSOURCE_MEDIA
+from ..models import Media, RelMediaThematique, Thesaurus
+from ..schemas import MediaSchema
 from ..search import like
 from .delivery import send_kit, send_original, send_preview, send_thumbnail
-from .params import (TaggedQuery, apply_sort, filter_reference, id_args, multipart_data, neighbors, paginate_query,
-                     payload, upload_file)
+from .params import (
+    TaggedQuery,
+    apply_sort,
+    filter_reference,
+    id_args,
+    multipart_data,
+    neighbors,
+    paginate_query,
+    payload,
+    upload_file,
+)
 
 bp = Blueprint('media', __name__)
 
@@ -28,15 +38,27 @@ def media_query(filtered=True):
     query = filter_reference(query, Media.fk_type_mat_id, 'type', 'non_type', filtered)
     for pattern, extension in finder.term_patterns(request.args.getlist('q')):
         theme_alias = aliased(Thesaurus)
-        theme = (select(RelMediaThematique.id)
-                 .join(theme_alias, theme_alias.id == RelMediaThematique.fk_thes_id)
-                 .where(RelMediaThematique.fk_media_id == Media.id, like(theme_alias.label, pattern)))
-        query = query.where(or_(finder.contains(Media.recherche, pattern), like(Media.url, extension),
-                                like(type_alias.label, pattern), theme.exists()))
+        theme = (
+            select(RelMediaThematique.id)
+            .join(theme_alias, theme_alias.id == RelMediaThematique.fk_thes_id)
+            .where(RelMediaThematique.fk_media_id == Media.id, like(theme_alias.label, pattern))
+        )
+        query = query.where(
+            or_(
+                finder.contains(Media.recherche, pattern),
+                like(Media.url, extension),
+                like(type_alias.label, pattern),
+                theme.exists(),
+            )
+        )
     tags = id_args('tag') if filtered else set()
     if tags:
-        counts = (select(RelMediaThematique.fk_media_id, func.count(distinct(RelMediaThematique.fk_thes_id)).label('matched'))
-                  .where(RelMediaThematique.fk_thes_id.in_(tags)).group_by(RelMediaThematique.fk_media_id).subquery())
+        counts = (
+            select(RelMediaThematique.fk_media_id, func.count(distinct(RelMediaThematique.fk_thes_id)).label('matched'))
+            .where(RelMediaThematique.fk_thes_id.in_(tags))
+            .group_by(RelMediaThematique.fk_media_id)
+            .subquery()
+        )
         query = query.join(counts, counts.c.fk_media_id == Media.id).add_columns(counts.c.matched)
         ordered = (counts.c.matched.desc(), Media.nom, Media.id)
     else:
@@ -44,8 +66,11 @@ def media_query(filtered=True):
         ordered = (Media.nom, Media.id)
     excluded_tags = id_args('non_tag') if filtered else set()
     if excluded_tags:
-        query = query.where(~select(RelMediaThematique.id).where(RelMediaThematique.fk_media_id == Media.id,
-                                                                RelMediaThematique.fk_thes_id.in_(excluded_tags)).exists())
+        query = query.where(
+            ~select(RelMediaThematique.id)
+            .where(RelMediaThematique.fk_media_id == Media.id, RelMediaThematique.fk_thes_id.in_(excluded_tags))
+            .exists()
+        )
     return TaggedQuery(apply_sort(query.order_by(*ordered), Media, Media.nom), tags)
 
 

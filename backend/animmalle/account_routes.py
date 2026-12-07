@@ -1,4 +1,5 @@
 """Gestion des comptes (administrateurs) et définition du mot de passe (comptes extérieurs)."""
+
 from flask import Blueprint, abort, current_app, g, request
 from sqlalchemy import delete, select
 
@@ -31,8 +32,10 @@ def keep_own_role(item, role):
 def account_list():
     require_admin()
     items = sorted(g.db.scalars(select(Utilisateur)), key=lambda item: (item.nom.casefold(), item.id))
-    return {'items': [acc.account_dict(item) for item in items],
-            'mail_enabled': current_app.extensions['settings'].get('mail', {}).get('enabled', False)}
+    return {
+        'items': [acc.account_dict(item) for item in items],
+        'mail_enabled': current_app.extensions['settings'].get('mail', {}).get('enabled', False),
+    }
 
 
 @accounts_api.get('/accounts/check-email')

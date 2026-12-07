@@ -1,4 +1,5 @@
 """Recherche générale, mots et statistiques."""
+
 from datetime import datetime
 
 from base import ApiTestCase
@@ -6,20 +7,45 @@ from base import ApiTestCase
 
 class RechercheApiTests(ApiTestCase):
     def test_general_search_and_words(self):
-        outil = self.mutate('post', '/api/outils', {'nom': 'Cartes du castor', 'fk_type_outil_id': 7, 'difficulte_id': 8,
-                                                  'description': '<p>Un jeu de cartes</p>', 'variante': '', 'materiel': ''}).json
-        media = self.mutate('post', '/api/media', {'nom': 'Photo de loutre', 'fk_type_mat_id': 6, 'thematiques': [5],
-                                                  'description': '<p>Le castor et la loutre au bord de l’eau</p>'}).json
+        outil = self.mutate(
+            'post',
+            '/api/outils',
+            {
+                'nom': 'Cartes du castor',
+                'fk_type_outil_id': 7,
+                'difficulte_id': 8,
+                'description': '<p>Un jeu de cartes</p>',
+                'variante': '',
+                'materiel': '',
+            },
+        ).json
+        media = self.mutate(
+            'post',
+            '/api/media',
+            {
+                'nom': 'Photo de loutre',
+                'fk_type_mat_id': 6,
+                'thematiques': [5],
+                'description': '<p>Le castor et la loutre au bord de l’eau</p>',
+            },
+        ).json
         data = self.animation_data()
         data.update(titre='Les rivières', description='<p>Découverte du milieu</p>')
-        data['sequences'][0].update(titre='Intro', description='<p>Les enfants construisent un barrage pour le castor</p>',
-                                    outils=[outil['id']], materiel=[media['id']])
+        data['sequences'][0].update(
+            titre='Intro',
+            description='<p>Les enfants construisent un barrage pour le castor</p>',
+            outils=[outil['id']],
+            materiel=[media['id']],
+        )
         response = self.mutate('post', '/api/animations', data)
         self.assertEqual(response.status_code, 201, response.json)
         item = response.json
         other = self.mutate('post', '/api/animations', {**self.animation_data(), 'titre': 'Autre'}).json
         # Tri explicite par nom (A→Z, Z→A) ; valeur inconnue refusée.
-        titles = lambda **args: [row['titre'] for row in self.client.get('/api/animations', query_string=args).json['items']]
+
+        def titles(**args):
+            return [row['titre'] for row in self.client.get('/api/animations', query_string=args).json['items']]
+
         self.assertEqual(titles(tri='nom'), sorted(titles(tri='nom')))
         self.assertEqual(titles(tri='nom', ordre='desc'), titles(tri='nom')[::-1])
         self.assertEqual(self.client.get('/api/animations', query_string={'tri': 'x'}).status_code, 422)
@@ -45,19 +71,35 @@ class RechercheApiTests(ApiTestCase):
         sources = {extract['source'] for extract in response.json['items'][0]['extraits']}
         self.assertNotIn('Description', sources)
         self.assertIn('Média « Photo de loutre » · Description', sources)
-        self.assertTrue(all('castor' in extract['text'].casefold() or 'loutre' in extract['text'].casefold()
-                            for extract in response.json['items'][0]['extraits']))
+        self.assertTrue(
+            all(
+                'castor' in extract['text'].casefold() or 'loutre' in extract['text'].casefold()
+                for extract in response.json['items'][0]['extraits']
+            )
+        )
         response = self.client.get('/api/search?q=castor&kind=outils')
         self.assertEqual([entry['id'] for entry in response.json['items']], [outil['id']])
         self.assertEqual(response.json['counts'], {'animations': 1, 'outils': 1, 'media': 1})
         self.assertEqual(response.json['items'][0]['debut'], 'Un jeu de cartes')
         self.assertEqual(response.json['items'][0]['extraits'], [])
-        long = self.mutate('post', '/api/outils', {'nom': 'Long', 'fk_type_outil_id': 7, 'difficulte_id': 8, 'variante': '', 'materiel': '',
-                                                  'description': ''.join(f'<p>ligne {n}</p>' for n in range(1, 7)) + '<p>le zorglub final</p>'}).json
+        long = self.mutate(
+            'post',
+            '/api/outils',
+            {
+                'nom': 'Long',
+                'fk_type_outil_id': 7,
+                'difficulte_id': 8,
+                'variante': '',
+                'materiel': '',
+                'description': ''.join(f'<p>ligne {n}</p>' for n in range(1, 7)) + '<p>le zorglub final</p>',
+            },
+        ).json
         response = self.client.get('/api/search?q=zorglub&kind=outils')
         self.assertEqual(response.json['items'][0]['debut'], 'ligne 1\nligne 2\nligne 3\nligne 4')
-        self.assertEqual([e['text'] for e in response.json['items'][0]['extraits']], ['ligne 5 ligne 6 le zorglub final'])
-        self.mutate('delete', f"/api/outils/{long['id']}")
+        self.assertEqual(
+            [e['text'] for e in response.json['items'][0]['extraits']], ['ligne 5 ligne 6 le zorglub final']
+        )
+        self.mutate('delete', f'/api/outils/{long["id"]}')
         response = self.client.get('/api/search?q=castor&kind=media')
         self.assertEqual([entry['id'] for entry in response.json['items']], [media['id']])
         self.assertIn('castor', response.json['items'][0]['extraits'][0]['text'])
@@ -86,17 +128,29 @@ class RechercheApiTests(ApiTestCase):
         self.assertEqual((response.json['duree_min'], response.json['duree_max']), (10, 10))
         self.assertEqual(response.json['items'][0]['fk_duree_id'], 1)
         self.assertEqual(self.client.get('/api/animations?tag=999').json['total'], 0)
-        for query, total in (('duree_min=10&duree_max=10', 1), ('duree_min=5&duree_max=15', 1), ('duree_min=11', 0),
-                             ('duree_max=9', 0), ('duree_min=0', 1)):
+        for query, total in (
+            ('duree_min=10&duree_max=10', 1),
+            ('duree_min=5&duree_max=15', 1),
+            ('duree_min=11', 0),
+            ('duree_max=9', 0),
+            ('duree_min=0', 1),
+        ):
             self.assertEqual(self.client.get(f'/api/animations?{query}').json['total'], total, query)
         self.assertEqual(self.client.get('/api/animations?duree_min=x').status_code, 422)
         self.assertEqual(self.client.get('/api/animations?page_size=0').status_code, 422)
         # `statut` et `non_statut` : mêmes messages pour les mêmes entrées invalides.
         for name in ('statut', 'non_statut'):
-            for value, message in (('x', 'Entier requis.'), ('', 'Entier requis.'), ('0', 'Valeur hors limites.'),
-                                   ('-1', 'Valeur hors limites.'), ('99', 'Valeur hors limites.')):
+            for value, message in (
+                ('x', 'Entier requis.'),
+                ('', 'Entier requis.'),
+                ('0', 'Valeur hors limites.'),
+                ('-1', 'Valeur hors limites.'),
+                ('99', 'Valeur hors limites.'),
+            ):
                 response = self.client.get('/api/animations', query_string={name: value})
-                self.assertEqual((response.status_code, response.json['error']['fields']), (422, {name: [message]}), (name, value))
+                self.assertEqual(
+                    (response.status_code, response.json['error']['fields']), (422, {name: [message]}), (name, value)
+                )
             self.assertEqual(self.client.get(f'/api/animations?{name}=3').status_code, 200)
         self.assertEqual(self.client.get('/api/media?type=no').status_code, 422)
         stats = self.client.get('/api/stats').json

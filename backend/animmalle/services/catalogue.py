@@ -1,11 +1,11 @@
 """Médias et outils facilitateurs : écritures, suppression, fichiers et import TaxHub."""
+
 from flask import g
 from sqlalchemy import delete
 
-from ..constants import (REF_DIFFICULTE, REF_THEMATIQUES, REF_TYPE_MAT, REF_TYPE_OUTIL, RESSOURCE_MEDIA,
-                         RESSOURCE_OUTIL)
-from ..models import Media, OutilFacilitateur, RelMediaSequence, RelMediaThematique, RelOutilSequence
 from .. import files
+from ..constants import REF_DIFFICULTE, REF_THEMATIQUES, REF_TYPE_MAT, REF_TYPE_OUTIL, RESSOURCE_MEDIA, RESSOURCE_OUTIL
+from ..models import Media, OutilFacilitateur, RelMediaSequence, RelMediaThematique, RelOutilSequence
 from .common import apply_fields, reference, replace_links, touch
 from .droits import claim, release
 
@@ -72,6 +72,9 @@ def taxhub_fields(info, filename, data):
     """Champs d'un média créé depuis TaxHub : nom, crédit (auteur, source, licence), type et thématiques."""
     nom = (info['titre'] or filename.rsplit('.', 1)[0])[:100]
     credit = ' - '.join(part for part in (info['auteur'], info['source'], info['licence']) if part)
-    return {'nom': nom, 'fk_type_mat_id': data.get('fk_type_mat_id'),
-            'description': f'Crédit : {credit}' if credit else '',
-            'thematiques': data.get('thematiques', [])}
+    return {
+        'nom': nom,
+        'fk_type_mat_id': data.get('fk_type_mat_id'),
+        'description': f'Crédit : {credit}' if credit else '',
+        'thematiques': data.get('thematiques', []),
+    }

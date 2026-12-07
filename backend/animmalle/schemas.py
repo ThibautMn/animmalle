@@ -1,4 +1,5 @@
 """Contrats JSON : identifiants étrangers explicites, champs inconnus refusés."""
+
 import re
 
 import nh3
@@ -9,7 +10,33 @@ from .files import has_pictogram
 from .models import ROLES
 from .oidc import RE_VERIFIER
 
-RICH_TAGS = {'span', 'i', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'colgroup', 'col', 'p', 'br', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'a', 'h1', 'h2', 'h3', 'blockquote'}
+RICH_TAGS = {
+    'span',
+    'i',
+    'hr',
+    'table',
+    'thead',
+    'tbody',
+    'tr',
+    'th',
+    'td',
+    'colgroup',
+    'col',
+    'p',
+    'br',
+    'strong',
+    'em',
+    'u',
+    's',
+    'ul',
+    'ol',
+    'li',
+    'a',
+    'h1',
+    'h2',
+    'h3',
+    'blockquote',
+}
 
 
 ICON_CLASS = re.compile(r'^pi pi-[a-z0-9-]+$')
@@ -24,12 +51,27 @@ def rich_attribute(tag, attribute, value):
 
 def clean_rich(value):
     """HTML réduit aux éléments et attributs que produit l'éditeur WYSIWYG."""
-    return nh3.clean(value, tags=RICH_TAGS, attributes={'a': {'href'}, 'i': {'class'}, 'table': {'style'}, 'col': {'style'},
-                                 'th': {'colspan', 'rowspan', 'data-colwidth'},
-                                 'td': {'colspan', 'rowspan', 'data-colwidth'}, 'span': {'style'}, 'p': {'style'},
-                                 'h1': {'style'}, 'h2': {'style'}, 'h3': {'style'}},
-                     filter_style_properties={'color', 'text-align', 'font-size', 'width', 'min-width'}, attribute_filter=rich_attribute,
-                     url_schemes={'http', 'https', 'mailto'}, link_rel='noopener noreferrer')
+    return nh3.clean(
+        value,
+        tags=RICH_TAGS,
+        attributes={
+            'a': {'href'},
+            'i': {'class'},
+            'table': {'style'},
+            'col': {'style'},
+            'th': {'colspan', 'rowspan', 'data-colwidth'},
+            'td': {'colspan', 'rowspan', 'data-colwidth'},
+            'span': {'style'},
+            'p': {'style'},
+            'h1': {'style'},
+            'h2': {'style'},
+            'h3': {'style'},
+        },
+        filter_style_properties={'color', 'text-align', 'font-size', 'width', 'min-width'},
+        attribute_filter=rich_attribute,
+        url_schemes={'http', 'https', 'mailto'},
+        link_rel='noopener noreferrer',
+    )
 
 
 class RichText(fields.String):
@@ -143,6 +185,7 @@ class RoleSchema(Schema):
 
 class AccountSchema(RoleSchema):
     """Compte extérieur : l'organisme est déduit et le mot de passe n'est jamais saisi par un administrateur."""
+
     nom = fields.String(required=True, validate=validate.Length(min=1, max=100))
     email = fields.String(required=True, validate=validate.Length(min=3, max=254))
 
@@ -153,8 +196,13 @@ class ForgotPasswordSchema(Schema):
 
 class NewPasswordSchema(Schema):
     token = fields.String(required=True, validate=validate.Length(min=20, max=100))
-    password = fields.String(required=True, load_only=True, validate=validate.Length(
-        min=10, max=128, error='Le mot de passe doit contenir entre {min} et {max} caractères.'))
+    password = fields.String(
+        required=True,
+        load_only=True,
+        validate=validate.Length(
+            min=10, max=128, error='Le mot de passe doit contenir entre {min} et {max} caractères.'
+        ),
+    )
 
 
 class LenientSchema(Schema):
@@ -165,20 +213,33 @@ class LenientSchema(Schema):
 
 
 class BannerPositionSchema(LenientSchema):
-    position = fields.Integer(strict=True, required=True, validate=validate.Range(min=0, max=100, error='Entier entre 0 et 100 requis.'), error_messages={
-        'required': 'Entier entre 0 et 100 requis.', 'null': 'Entier entre 0 et 100 requis.',
-        'invalid': 'Entier entre 0 et 100 requis.'})
+    position = fields.Integer(
+        strict=True,
+        required=True,
+        validate=validate.Range(min=0, max=100, error='Entier entre 0 et 100 requis.'),
+        error_messages={
+            'required': 'Entier entre 0 et 100 requis.',
+            'null': 'Entier entre 0 et 100 requis.',
+            'invalid': 'Entier entre 0 et 100 requis.',
+        },
+    )
 
 
 class TagMoveSchema(LenientSchema):
-    direction = fields.String(required=True, validate=validate.OneOf(('up', 'down'), error='Valeur attendue : up ou down.'),
-                              error_messages={'required': 'Valeur attendue : up ou down.',
-                                              'null': 'Valeur attendue : up ou down.',
-                                              'invalid': 'Valeur attendue : up ou down.'})
+    direction = fields.String(
+        required=True,
+        validate=validate.OneOf(('up', 'down'), error='Valeur attendue : up ou down.'),
+        error_messages={
+            'required': 'Valeur attendue : up ou down.',
+            'null': 'Valeur attendue : up ou down.',
+            'invalid': 'Valeur attendue : up ou down.',
+        },
+    )
 
 
 class TaxhubImportSchema(LenientSchema):
     """`cd_ref` et `id_media` entiers ; l'erreur unique est portée par `id_media`, comme avant."""
+
     cd_ref = fields.Raw()
     id_media = fields.Raw()
 

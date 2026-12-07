@@ -1,4 +1,5 @@
 """Pictogrammes PNG des termes du thésaurus."""
+
 import os
 import shutil
 
@@ -41,7 +42,10 @@ def store_pictogram(item, file):
 
 
 def rename_pictogram(item, old_label, shared=False):
-    """Suit le renommage d'un terme (`item.label` porte déjà le nouveau libellé) ; ne remplace jamais un fichier existant."""
+    """Suit le renommage d'un terme (`item.label` porte déjà le nouveau libellé).
+
+    Ne remplace jamais un fichier existant.
+    """
     if item.label == old_label:
         return
     try:

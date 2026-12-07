@@ -1,19 +1,21 @@
 """Aides de lecture des requêtes partagées par les routes (corps, pagination, tri, filtres, envoi de fichier)."""
-from dataclasses import dataclass
+
 import json
+from dataclasses import dataclass
 
-from flask import abort, g, request, current_app
+from flask import abort, current_app, g, request
 from marshmallow import ValidationError
-from sqlalchemy import select, func, or_
+from sqlalchemy import func, or_, select
 
+from .. import services as svc
 from ..constants import Statut
 from ..models import EvenementUsage
-from .. import services as svc
 
 
 @dataclass
 class TaggedQuery:
     """Requête de liste et identifiants des tags demandés (pertinence) ; la 2e colonne des lignes est `matched`."""
+
     query: object
     tags: object
 
@@ -134,9 +136,13 @@ def neighbors(rows, key, brief=lambda row: row[0]):
     position = next((index for index, row in enumerate(rows) if row[0] == key), None)
     if position is None:
         return {'found': False, 'previous': None, 'next': None, 'position': None, 'total': len(rows)}
-    return {'found': True, 'position': position + 1, 'total': len(rows),
-            'previous': brief(rows[position - 1]) if position > 0 else None,
-            'next': brief(rows[position + 1]) if position + 1 < len(rows) else None}
+    return {
+        'found': True,
+        'position': position + 1,
+        'total': len(rows),
+        'previous': brief(rows[position - 1]) if position > 0 else None,
+        'next': brief(rows[position + 1]) if position + 1 < len(rows) else None,
+    }
 
 
 def multipart_data(schema):

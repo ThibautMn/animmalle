@@ -1,9 +1,11 @@
 """Animations, séquences, commentaires et voisinage."""
+
 import copy
 
-from animmalle.models import Sequence, Thesaurus
 from base import ApiTestCase
 from sqlalchemy import func, select
+
+from animmalle.models import Sequence, Thesaurus
 
 
 class AnimationsTests(ApiTestCase):
@@ -21,9 +23,9 @@ class AnimationsTests(ApiTestCase):
         self.assertEqual(self.mutate('post', f'/api/animations/{key}/validate').status_code, 200)
         self.login('bob')
         self.assertEqual(self.client.get(f'/api/animations/{key}').status_code, 200)
-        self.assertEqual(self.mutate('delete', f"/api/animations/{key}/comments/{comment.json['id']}").status_code, 403)
+        self.assertEqual(self.mutate('delete', f'/api/animations/{key}/comments/{comment.json["id"]}').status_code, 403)
         self.login('alice')
-        self.assertEqual(self.mutate('delete', f"/api/animations/{key}/comments/{comment.json['id']}").status_code, 204)
+        self.assertEqual(self.mutate('delete', f'/api/animations/{key}/comments/{comment.json["id"]}').status_code, 204)
         self.assertEqual(self.mutate('delete', f'/api/animations/{key}').status_code, 403)
         self.login('admin')
         self.assertEqual(self.mutate('delete', f'/api/animations/{key}').status_code, 204)
@@ -71,16 +73,22 @@ class AnimationsTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/sequences?type=x').status_code, 422)
         # Copie : une séquence sans identifiant crée une séquence distincte, l'originale reste intacte.
         copy_data = self.animation_data()
-        copy_data['sequences'] = [{key: value for key, value in result['items'][1].items() if key not in ('id', 'animation')}]
+        copy_data['sequences'] = [
+            {key: value for key, value in result['items'][1].items() if key not in ('id', 'animation')}
+        ]
         copy_data['sequences'][0]['titre'] = 'Copie modifiée'
         created = self.mutate('post', '/api/animations', copy_data)
         self.assertEqual(created.status_code, 201, created.json)
         self.assertNotIn(created.json['sequences'][0]['id'], [s['id'] for s in result['items']])
-        self.assertEqual(self.client.get(f"/api/animations/{other['id']}").json['sequences'][0]['titre'], 'Jeu du castor')
+        self.assertEqual(
+            self.client.get(f'/api/animations/{other["id"]}').json['sequences'][0]['titre'], 'Jeu du castor'
+        )
         self.assertEqual(self.client.get('/api/sequences').json['total'], 3)
         # Une copie non modifiée n'apparaît pas une seconde fois dans la liste.
         same = self.animation_data()
-        same['sequences'] = [{key: value for key, value in result['items'][1].items() if key not in ('id', 'animation')}]
+        same['sequences'] = [
+            {key: value for key, value in result['items'][1].items() if key not in ('id', 'animation')}
+        ]
         self.assertEqual(self.mutate('post', '/api/animations', same).status_code, 201)
         self.assertEqual(self.client.get('/api/sequences').json['total'], 3)
         # Les séquences d'animations privées restent invisibles aux autres utilisateurs.
@@ -91,7 +99,7 @@ class AnimationsTests(ApiTestCase):
         first, second = self.create_animation(), self.create_animation()
         data = self.animation_data()
         data['sequences'][0]['id'] = first['sequences'][0]['id']
-        self.assertEqual(self.mutate('put', f"/api/animations/{second['id']}", data).status_code, 422)
+        self.assertEqual(self.mutate('put', f'/api/animations/{second["id"]}', data).status_code, 422)
         data = self.animation_data()
         data['statut'] = 1
         self.assertEqual(self.mutate('post', '/api/animations', data).status_code, 403)

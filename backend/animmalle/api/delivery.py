@@ -1,10 +1,10 @@
 """Envoi des fichiers d’une fiche (aperçu, vignette, original, kit ZIP), commun aux médias et aux outils."""
+
 from flask import request, send_file
 
-from .. import files
-from .. import kit
-from .params import track
+from .. import files, kit
 from ..constants import EVENT_TELECHARGEMENT
+from .params import track
 
 
 def send_preview(item):
@@ -33,5 +33,6 @@ def send_kit(item, fiche, name, fallback, resource=None, **options):
     archive = kit.export_kit(fiche, **options)
     if resource:
         track(EVENT_TELECHARGEMENT, resource, item.id)
-    return send_file(archive, mimetype='application/zip', as_attachment=True,
-                     download_name=kit.safe_name(name, fallback) + '.zip')
+    return send_file(
+        archive, mimetype='application/zip', as_attachment=True, download_name=kit.safe_name(name, fallback) + '.zip'
+    )

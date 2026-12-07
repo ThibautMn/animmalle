@@ -1,7 +1,7 @@
 """Lecture de la connexion depuis l'unique configuration YAML centrale."""
 
-from pathlib import Path
 import re
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import yaml
@@ -15,6 +15,7 @@ DEFAULT_BANNERS = 'backend/bannières'
 
 
 # --- Lecture et petits validateurs réutilisables -----------------------------------------
+
 
 def _read_yaml(path):
     """Lit le YAML central ; message unique si le fichier est absent ou illisible."""
@@ -68,6 +69,7 @@ def _section(data, name):
 
 # --- Connexion à la base ------------------------------------------------------------------
 
+
 def load_database_url(path=CONFIG_PATH):
     data = _read_yaml(path)
     pg = data.get('postgresql') if isinstance(data, dict) else None
@@ -78,12 +80,18 @@ def load_database_url(path=CONFIG_PATH):
             raise ValueError(f'Champ postgresql.{key} requis et non vide.')
     if not _is_port(pg.get('port')):
         raise ValueError('Port PostgreSQL invalide.')
-    return URL.create('postgresql+psycopg', username=pg['username'],
-                      password=pg['password'], host=pg['host'], port=pg['port'],
-                      database=pg['database'])
+    return URL.create(
+        'postgresql+psycopg',
+        username=pg['username'],
+        password=pg['password'],
+        host=pg['host'],
+        port=pg['port'],
+        database=pg['database'],
+    )
 
 
 # --- Validation par section ---------------------------------------------------------------
+
 
 def _validate_backend(backend):
     secret = backend.get('secret_key')
@@ -120,9 +128,12 @@ def _validate_local_auth(auth):
     if not isinstance(users, list) or not users:
         raise ValueError('auth.users requis en mode local (mots de passe hachés).')
     for user in users:
-        if (not isinstance(user, dict)
-                or not all(isinstance(user.get(k), str) and user[k] for k in ('login', 'name', 'password_hash'))
-                or len(user['name']) > 100 or not _is_str_list(user.get('groups'))):
+        if (
+            not isinstance(user, dict)
+            or not all(isinstance(user.get(k), str) and user[k] for k in ('login', 'name', 'password_hash'))
+            or len(user['name']) > 100
+            or not _is_str_list(user.get('groups'))
+        ):
             raise ValueError('Compte local invalide.')
     if len({u['login'] for u in users}) != len(users) or len({u['name'] for u in users}) != len(users):
         raise ValueError('Les identités locales doivent être uniques.')
@@ -135,11 +146,17 @@ def _validate_ldap_auth(auth):
     for key in ('host', 'base_dn', 'user_dn', 'login_attribute', 'name_attribute', 'group_attribute'):
         if not isinstance(ldap.get(key), str) or not ldap[key]:
             raise ValueError(f'auth.ldap.{key} requis.')
-    names = [ldap[k] for k in ('login_attribute', 'name_attribute', 'group_attribute')] + [ldap.get('mail_attribute') or 'mail']
+    names = [ldap[k] for k in ('login_attribute', 'name_attribute', 'group_attribute')] + [
+        ldap.get('mail_attribute') or 'mail'
+    ]
     if not all(isinstance(name, str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9-]*', name) for name in names):
         raise ValueError('Attribut LDAP invalide.')
-    if ('{login}' not in ldap['user_dn'] or not _is_port(ldap.get('port')) or not _is_bool(ldap.get('ssl'))
-            or not _is_int(ldap.get('timeout'), 1, 60)):
+    if (
+        '{login}' not in ldap['user_dn']
+        or not _is_port(ldap.get('port'))
+        or not _is_bool(ldap.get('ssl'))
+        or not _is_int(ldap.get('timeout'), 1, 60)
+    ):
         raise ValueError('Configuration LDAP invalide.')
     if not _is_bool(ldap.get('start_tls', True)):
         raise ValueError('auth.ldap.start_tls doit être un booléen.')
@@ -164,11 +181,15 @@ def validate_oidc(auth, public):
     only = oidc.get('only_oidc_connexion', False)
     if not _is_bool(only):
         raise ValueError('auth.oidc.only_oidc_connexion doit être un booléen.')
-    cfg = {'provider_name': oidc.get('provider_name') or 'OpenID', 'discovery_url': oidc.get('discovery_url') or '',
-           'client_id': oidc.get('client_id') or '', 'client_secret': oidc.get('client_secret') or '',
-           'scope': oidc.get('scope') or 'openid profile email',
-           'redirect_uri': oidc.get('redirect_uri') or public['frontend_url'].rstrip('/') + '/oidc',
-           'only_oidc_connexion': only}
+    cfg = {
+        'provider_name': oidc.get('provider_name') or 'OpenID',
+        'discovery_url': oidc.get('discovery_url') or '',
+        'client_id': oidc.get('client_id') or '',
+        'client_secret': oidc.get('client_secret') or '',
+        'scope': oidc.get('scope') or 'openid profile email',
+        'redirect_uri': oidc.get('redirect_uri') or public['frontend_url'].rstrip('/') + '/oidc',
+        'only_oidc_connexion': only,
+    }
     for key in ('provider_name', 'discovery_url', 'client_id', 'client_secret', 'scope', 'redirect_uri'):
         if not _single_line(cfg[key]):
             raise ValueError(f'auth.oidc.{key} invalide.')
@@ -177,8 +198,12 @@ def validate_oidc(auth, public):
             raise ValueError('auth.oidc.discovery_url doit être une adresse HTTP(S).')
         if not cfg['client_secret']:
             raise ValueError('auth.oidc.client_secret requis.')
-        if auth['mode'] == 'ldap' and not (auth.get('ldap', {}).get('service_bind_dn') and auth['ldap'].get('service_password')):
-            raise ValueError('OpenID avec LDAP requiert auth.ldap.service_bind_dn et service_password (recherche du compte).')
+        if auth['mode'] == 'ldap' and not (
+            auth.get('ldap', {}).get('service_bind_dn') and auth['ldap'].get('service_password')
+        ):
+            raise ValueError(
+                'OpenID avec LDAP requiert auth.ldap.service_bind_dn et service_password (recherche du compte).'
+            )
     auth['oidc'] = cfg
 
 
@@ -215,13 +240,20 @@ def _resolve_paths(data):
 
 def _validate_extensions(backend):
     extensions = backend.get('allowed_extensions')
-    if not isinstance(extensions, list) or not extensions or not all(isinstance(x, str) and x.isalnum() for x in extensions):
+    if (
+        not isinstance(extensions, list)
+        or not extensions
+        or not all(isinstance(x, str) and x.isalnum() for x in extensions)
+    ):
         raise ValueError('backend.allowed_extensions invalide.')
 
 
 def _validate_gunicorn(gunicorn):
-    if (not isinstance(gunicorn.get('bind'), str) or not gunicorn['bind']
-            or not all(_is_int(gunicorn.get(k), 1) for k in ('workers', 'timeout'))):
+    if (
+        not isinstance(gunicorn.get('bind'), str)
+        or not gunicorn['bind']
+        or not all(_is_int(gunicorn.get(k), 1) for k in ('workers', 'timeout'))
+    ):
         raise ValueError('Configuration gunicorn invalide.')
 
 
@@ -243,8 +275,11 @@ def _validate_mail(data):
         raise ValueError('Configuration mail invalide.')
     if not mail.get('enabled'):
         return
-    if (not all(_single_line(mail.get(k)) and mail[k] for k in ('host', 'sender'))
-            or not _is_port(mail.get('port')) or not _is_bool(mail.get('starttls'))):
+    if (
+        not all(_single_line(mail.get(k)) and mail[k] for k in ('host', 'sender'))
+        or not _is_port(mail.get('port'))
+        or not _is_bool(mail.get('starttls'))
+    ):
         raise ValueError('Configuration SMTP invalide.')
     if not _is_bool(mail.get('use_ssl', False)):
         raise ValueError('mail.use_ssl doit être un booléen.')

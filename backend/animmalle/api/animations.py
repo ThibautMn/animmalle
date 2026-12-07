@@ -1,50 +1,81 @@
 """Animations : liste, accueil, séquences, fiche, validation, commentaires, auteurs et export."""
+
 from flask import Blueprint, g, request
 from marshmallow import ValidationError
-from sqlalchemy import select, or_, func, literal
+from sqlalchemy import func, literal, or_, select
 from sqlalchemy.orm import aliased, load_only
 
-from ..auth import directory_users, require_admin
-from ..constants import (EVENT_CONSULTATION, RESSOURCE_ANIMATION,
-                         Statut)
-from ..models import (Animation, Media, OutilFacilitateur, Thesaurus, Commentaire,
-                      RelMediaSequence, RelAnimTag, RelAnimSequence, RelOutilSequence, Sequence, Utilisateur)
-from ..schemas import AnimationSchema, CommentSchema, AuthorSchema
 from .. import accounts as acc
-from .. import services as svc
-from .. import notifications
-from .. import kit
+from .. import kit, notifications
 from .. import search as finder
+from .. import services as svc
+from ..auth import directory_users, require_admin
+from ..constants import EVENT_CONSULTATION, RESSOURCE_ANIMATION, Statut
+from ..models import (
+    Animation,
+    Commentaire,
+    Media,
+    OutilFacilitateur,
+    RelAnimSequence,
+    RelAnimTag,
+    RelMediaSequence,
+    RelOutilSequence,
+    Sequence,
+    Thesaurus,
+    Utilisateur,
+)
+from ..schemas import AnimationSchema, AuthorSchema, CommentSchema
 from ..search import like
 from .delivery import send_kit
-from .params import (TaggedQuery, apply_sort, count_rows, id_args, integer_arg, neighbors, page_args,
-                     payload, statut_args, track)
+from .params import (
+    TaggedQuery,
+    apply_sort,
+    count_rows,
+    id_args,
+    integer_arg,
+    neighbors,
+    page_args,
+    payload,
+    statut_args,
+    track,
+)
 
 bp = Blueprint('animations', __name__)
 
 
 def animation_content_matches(pattern):
     """Le motif figure dans les informations générales, une séquence, un outil ou un média de l'animation."""
-    in_sequence = (select(RelAnimSequence.id)
-                   .join(Sequence, Sequence.id == RelAnimSequence.fk_sequence_id)
-                   .where(RelAnimSequence.fk_anim_id == Animation.id, finder.contains(Sequence.recherche, pattern)))
-    in_outil = (select(RelOutilSequence.id)
-                .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == RelOutilSequence.fk_sequence_id)
-                .join(OutilFacilitateur, OutilFacilitateur.id == RelOutilSequence.fk_outil_id)
-                .where(RelAnimSequence.fk_anim_id == Animation.id, finder.contains(OutilFacilitateur.recherche, pattern)))
-    in_media = (select(RelMediaSequence.id)
-                .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == RelMediaSequence.fk_sequence_id)
-                .join(Media, Media.id == RelMediaSequence.fk_media_id)
-                .where(RelAnimSequence.fk_anim_id == Animation.id, finder.contains(Media.recherche, pattern)))
-    return or_(finder.contains(Animation.recherche, pattern), in_sequence.exists(), in_outil.exists(), in_media.exists())
+    in_sequence = (
+        select(RelAnimSequence.id)
+        .join(Sequence, Sequence.id == RelAnimSequence.fk_sequence_id)
+        .where(RelAnimSequence.fk_anim_id == Animation.id, finder.contains(Sequence.recherche, pattern))
+    )
+    in_outil = (
+        select(RelOutilSequence.id)
+        .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == RelOutilSequence.fk_sequence_id)
+        .join(OutilFacilitateur, OutilFacilitateur.id == RelOutilSequence.fk_outil_id)
+        .where(RelAnimSequence.fk_anim_id == Animation.id, finder.contains(OutilFacilitateur.recherche, pattern))
+    )
+    in_media = (
+        select(RelMediaSequence.id)
+        .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == RelMediaSequence.fk_sequence_id)
+        .join(Media, Media.id == RelMediaSequence.fk_media_id)
+        .where(RelAnimSequence.fk_anim_id == Animation.id, finder.contains(Media.recherche, pattern))
+    )
+    return or_(
+        finder.contains(Animation.recherche, pattern), in_sequence.exists(), in_outil.exists(), in_media.exists()
+    )
 
 
 def tags_by_animation(ids):
     """Identifiants des tags de chacune des animations `ids`, dans l'ordre d'enregistrement."""
     result = {key: [] for key in ids}
     if ids:
-        for anim_id, tag_id in g.db.execute(select(RelAnimTag.fk_anim_id, RelAnimTag.fk_thes_id)
-                                            .where(RelAnimTag.fk_anim_id.in_(ids)).order_by(RelAnimTag.id)):
+        for anim_id, tag_id in g.db.execute(
+            select(RelAnimTag.fk_anim_id, RelAnimTag.fk_thes_id)
+            .where(RelAnimTag.fk_anim_id.in_(ids))
+            .order_by(RelAnimTag.id)
+        ):
             result[anim_id].append(tag_id)
     return result
 
@@ -57,9 +88,21 @@ def animation_query(deep=False, filtered=True):
     `deep` étend la recherche texte à tout le contenu (séquences, outils et médias rattachés) ;
     `filtered=False` ne conserve que la recherche texte et la visibilité (compteurs de la recherche générale).
     """
-    query = select(Animation).options(load_only(Animation.id, Animation.titre, Animation.statut,
-                                                 Animation.description, Animation.auteurs,
-                                                 Animation.objectifs)).where(svc.visible_animations()).order_by(Animation.titre, Animation.id)
+    query = (
+        select(Animation)
+        .options(
+            load_only(
+                Animation.id,
+                Animation.titre,
+                Animation.statut,
+                Animation.description,
+                Animation.auteurs,
+                Animation.objectifs,
+            )
+        )
+        .where(svc.visible_animations())
+        .order_by(Animation.titre, Animation.id)
+    )
     if filtered and 'auteur' in request.args:
         query = query.where(Animation.auteurs == request.args['auteur'])
     statuts = statut_args('statut') if filtered else set()
@@ -77,27 +120,40 @@ def animation_query(deep=False, filtered=True):
             query = query.where(finder.contains(Animation.recherche_liste, pattern))
     # Durée cumulée des séquences comprise entre duree_min et duree_max (bornes incluses, en minutes).
     if filtered and ('duree_min' in request.args or 'duree_max' in request.args):
-        total = (select(func.coalesce(func.sum(Sequence.duree_minutes), 0))
-                 .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == Sequence.id)
-                 .where(RelAnimSequence.fk_anim_id == Animation.id).scalar_subquery())
+        total = (
+            select(func.coalesce(func.sum(Sequence.duree_minutes), 0))
+            .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == Sequence.id)
+            .where(RelAnimSequence.fk_anim_id == Animation.id)
+            .scalar_subquery()
+        )
         if 'duree_min' in request.args:
             query = query.where(total >= integer_arg('duree_min', 0, minimum=0, maximum=100000))
         if 'duree_max' in request.args:
             query = query.where(total <= integer_arg('duree_max', 0, minimum=0, maximum=100000))
     tags = id_args('tag') if filtered else []
     if tags:
-        counts = (select(RelAnimTag.fk_anim_id, func.count().label('matched'))
-                  .where(RelAnimTag.fk_thes_id.in_(tags)).group_by(RelAnimTag.fk_anim_id).subquery())
-        query = (query.join(counts, counts.c.fk_anim_id == Animation.id)
-                 .order_by(None).order_by(counts.c.matched.desc(), Animation.titre, Animation.id))
+        counts = (
+            select(RelAnimTag.fk_anim_id, func.count().label('matched'))
+            .where(RelAnimTag.fk_thes_id.in_(tags))
+            .group_by(RelAnimTag.fk_anim_id)
+            .subquery()
+        )
+        query = (
+            query.join(counts, counts.c.fk_anim_id == Animation.id)
+            .order_by(None)
+            .order_by(counts.c.matched.desc(), Animation.titre, Animation.id)
+        )
         query = query.add_columns(counts.c.matched)
     else:
         query = query.add_columns(literal(0).label('matched'))
     query = apply_sort(query, Animation, Animation.titre)
     excluded_tags = id_args('non_tag') if filtered else set()
     if excluded_tags:
-        query = query.where(~select(RelAnimTag.id).where(RelAnimTag.fk_anim_id == Animation.id,
-                                                          RelAnimTag.fk_thes_id.in_(excluded_tags)).exists())
+        query = query.where(
+            ~select(RelAnimTag.id)
+            .where(RelAnimTag.fk_anim_id == Animation.id, RelAnimTag.fk_thes_id.in_(excluded_tags))
+            .exists()
+        )
     return TaggedQuery(query, tags)
 
 
@@ -112,26 +168,52 @@ def animations():
     # Durée totale = somme des durées de séquences de chaque animation de la page.
     totals = {}
     if ids:
-        totals = dict(g.db.execute(select(RelAnimSequence.fk_anim_id, func.sum(Sequence.duree_minutes))
-                                   .join(Sequence, Sequence.id == RelAnimSequence.fk_sequence_id)
-                                   .where(RelAnimSequence.fk_anim_id.in_(ids))
-                                   .group_by(RelAnimSequence.fk_anim_id)).all())
+        totals = dict(
+            g.db.execute(
+                select(RelAnimSequence.fk_anim_id, func.sum(Sequence.duree_minutes))
+                .join(Sequence, Sequence.id == RelAnimSequence.fk_sequence_id)
+                .where(RelAnimSequence.fk_anim_id.in_(ids))
+                .group_by(RelAnimSequence.fk_anim_id)
+            ).all()
+        )
     # Bornes des durées cumulées parmi toutes les animations visibles, indépendamment des filtres.
     # Une animation sans séquence compte pour 0 minute.
-    per_animation = (select(func.coalesce(func.sum(Sequence.duree_minutes), 0).label('total'))
-                     .select_from(Animation)
-                     .outerjoin(RelAnimSequence, RelAnimSequence.fk_anim_id == Animation.id)
-                     .outerjoin(Sequence, Sequence.id == RelAnimSequence.fk_sequence_id)
-                     .where(svc.visible_animations()).group_by(Animation.id).subquery())
-    shortest, longest = (int(value or 0) for value in g.db.execute(
-        select(func.min(per_animation.c.total), func.max(per_animation.c.total))).one())
-    items = [{'id': row[0].id, 'titre': row[0].titre, 'statut': row[0].statut,
-              'description': row[0].description, 'objectifs': row[0].objectifs, 'auteurs': row[0].auteurs,
-              'tags': tags_by_anim[row[0].id], 'duree_minutes': int(totals.get(row[0].id, 0)),
-              'fk_duree_id': row[0].fk_duree_id,
-              'pertinence': {'matched': row[1], 'requested': len(listed.tags)}}
-             for row in rows]
-    return {'items': items, 'total': total, 'page': page, 'page_size': size, 'duree_min': shortest, 'duree_max': longest}
+    per_animation = (
+        select(func.coalesce(func.sum(Sequence.duree_minutes), 0).label('total'))
+        .select_from(Animation)
+        .outerjoin(RelAnimSequence, RelAnimSequence.fk_anim_id == Animation.id)
+        .outerjoin(Sequence, Sequence.id == RelAnimSequence.fk_sequence_id)
+        .where(svc.visible_animations())
+        .group_by(Animation.id)
+        .subquery()
+    )
+    shortest, longest = (
+        int(value or 0)
+        for value in g.db.execute(select(func.min(per_animation.c.total), func.max(per_animation.c.total))).one()
+    )
+    items = [
+        {
+            'id': row[0].id,
+            'titre': row[0].titre,
+            'statut': row[0].statut,
+            'description': row[0].description,
+            'objectifs': row[0].objectifs,
+            'auteurs': row[0].auteurs,
+            'tags': tags_by_anim[row[0].id],
+            'duree_minutes': int(totals.get(row[0].id, 0)),
+            'fk_duree_id': row[0].fk_duree_id,
+            'pertinence': {'matched': row[1], 'requested': len(listed.tags)},
+        }
+        for row in rows
+    ]
+    return {
+        'items': items,
+        'total': total,
+        'page': page,
+        'page_size': size,
+        'duree_min': shortest,
+        'duree_max': longest,
+    }
 
 
 @bp.get('/home')
@@ -139,22 +221,49 @@ def home():
     """Encarts de la page d'accueil : derniers commentaires et animations, animations à valider (admins)."""
     visible = svc.visible_animations()
     recent = (Animation.date_modif.desc().nulls_last(), Animation.titre)
-    latest = g.db.execute(select(Animation.id, Animation.titre, Animation.description, Animation.auteurs,
-                                 Animation.date_modif).where(visible).order_by(*recent).limit(1)).mappings().first()
-    comments_rows = g.db.execute(select(Commentaire.id, Commentaire.date, Commentaire.auteur, Commentaire.commentaire,
-                                        Animation.id.label('animation_id'), Animation.titre.label('animation_titre'))
-                                 .join(Animation, Animation.id == Commentaire.fk_id_anim_id).where(visible)
-                                 .order_by(Commentaire.date.desc(), Commentaire.id.desc()).limit(5)).mappings()
-    result = {'latest': None if latest is None else dict(latest),
-              'comments': [dict(row) for row in comments_rows],
-              'to_validate': None, 'mine': None}
+    latest = (
+        g.db.execute(
+            select(Animation.id, Animation.titre, Animation.description, Animation.auteurs, Animation.date_modif)
+            .where(visible)
+            .order_by(*recent)
+            .limit(1)
+        )
+        .mappings()
+        .first()
+    )
+    comments_rows = g.db.execute(
+        select(
+            Commentaire.id,
+            Commentaire.date,
+            Commentaire.auteur,
+            Commentaire.commentaire,
+            Animation.id.label('animation_id'),
+            Animation.titre.label('animation_titre'),
+        )
+        .join(Animation, Animation.id == Commentaire.fk_id_anim_id)
+        .where(visible)
+        .order_by(Commentaire.date.desc(), Commentaire.id.desc())
+        .limit(5)
+    ).mappings()
+    result = {
+        'latest': None if latest is None else dict(latest),
+        'comments': [dict(row) for row in comments_rows],
+        'to_validate': None,
+        'mine': None,
+    }
     if g.is_admin:
-        pending = (select(Animation.id, Animation.titre, Animation.date_modif)
-                   .where(Animation.statut == Statut.A_VALIDER).order_by(*recent))
+        pending = (
+            select(Animation.id, Animation.titre, Animation.date_modif)
+            .where(Animation.statut == Statut.A_VALIDER)
+            .order_by(*recent)
+        )
         result['to_validate'] = [dict(row) for row in g.db.execute(pending).mappings()]
     else:
-        mine = (select(Animation.id, Animation.titre, Animation.statut)
-                .where(Animation.auteurs == g.user['name']).order_by(*recent))
+        mine = (
+            select(Animation.id, Animation.titre, Animation.statut)
+            .where(Animation.auteurs == g.user['name'])
+            .order_by(*recent)
+        )
         result['mine'] = [dict(row) for row in g.db.execute(mine).mappings()]
     return result
 
@@ -167,36 +276,58 @@ def sequences_list():
     et `q` répété (ET) sur le titre, les textes et les libellés de référence.
     """
     type_alias, approach_alias, modality_alias = (aliased(Thesaurus) for _ in range(3))
-    query = (select(Sequence, Animation.id, Animation.titre)
-             .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == Sequence.id)
-             .join(Animation, Animation.id == RelAnimSequence.fk_anim_id)
-             .join(type_alias, type_alias.id == Sequence.fk_type_seq_id)
-             .join(approach_alias, approach_alias.id == Sequence.fk_approche_id)
-             .join(modality_alias, modality_alias.id == Sequence.fk_modalite_id)
-             .where(svc.visible_animations())
-             .order_by(Sequence.titre, Sequence.id))
-    for name, column in (('type', Sequence.fk_type_seq_id), ('approche', Sequence.fk_approche_id),
-                         ('modalite', Sequence.fk_modalite_id)):
+    query = (
+        select(Sequence, Animation.id, Animation.titre)
+        .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == Sequence.id)
+        .join(Animation, Animation.id == RelAnimSequence.fk_anim_id)
+        .join(type_alias, type_alias.id == Sequence.fk_type_seq_id)
+        .join(approach_alias, approach_alias.id == Sequence.fk_approche_id)
+        .join(modality_alias, modality_alias.id == Sequence.fk_modalite_id)
+        .where(svc.visible_animations())
+        .order_by(Sequence.titre, Sequence.id)
+    )
+    for name, column in (
+        ('type', Sequence.fk_type_seq_id),
+        ('approche', Sequence.fk_approche_id),
+        ('modalite', Sequence.fk_modalite_id),
+    ):
         values = id_args(name)
         if values:
             query = query.where(column.in_(values))
     for pattern, _ in finder.term_patterns(request.args.getlist('q')):
-        query = query.where(or_(
-            finder.contains(Sequence.recherche, pattern),
-            like(Animation.titre, pattern), like(type_alias.label, pattern),
-            like(approach_alias.label, pattern), like(modality_alias.label, pattern)))
+        query = query.where(
+            or_(
+                finder.contains(Sequence.recherche, pattern),
+                like(Animation.titre, pattern),
+                like(type_alias.label, pattern),
+                like(approach_alias.label, pattern),
+                like(modality_alias.label, pattern),
+            )
+        )
     # Les séquences au contenu identique (copies non modifiées) ne sont listées qu'une fois : la plus ancienne.
-    content = (Sequence.titre, Sequence.objectifs, Sequence.description, Sequence.materiel_div, Sequence.duree_minutes,
-               Sequence.fk_type_seq_id, Sequence.fk_approche_id, Sequence.fk_modalite_id)
-    ranked = (query.order_by(None)
-              .add_columns(func.row_number().over(partition_by=content, order_by=Sequence.id).label('rank'))
-              .subquery())
-    unique = (select(ranked.c.id).where(ranked.c.rank == 1).subquery())
-    query = (select(Sequence, Animation.id, Animation.titre)
-             .join(unique, unique.c.id == Sequence.id)
-             .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == Sequence.id)
-             .join(Animation, Animation.id == RelAnimSequence.fk_anim_id)
-             .order_by(Sequence.titre, Sequence.id))
+    content = (
+        Sequence.titre,
+        Sequence.objectifs,
+        Sequence.description,
+        Sequence.materiel_div,
+        Sequence.duree_minutes,
+        Sequence.fk_type_seq_id,
+        Sequence.fk_approche_id,
+        Sequence.fk_modalite_id,
+    )
+    ranked = (
+        query.order_by(None)
+        .add_columns(func.row_number().over(partition_by=content, order_by=Sequence.id).label('rank'))
+        .subquery()
+    )
+    unique = select(ranked.c.id).where(ranked.c.rank == 1).subquery()
+    query = (
+        select(Sequence, Animation.id, Animation.titre)
+        .join(unique, unique.c.id == Sequence.id)
+        .join(RelAnimSequence, RelAnimSequence.fk_sequence_id == Sequence.id)
+        .join(Animation, Animation.id == RelAnimSequence.fk_anim_id)
+        .order_by(Sequence.titre, Sequence.id)
+    )
     total = g.db.scalar(select(func.count()).select_from(unique))
     page, size = page_args(20, 200)
     items = []
@@ -225,8 +356,7 @@ def animation(key):
 def notify_pending(item):
     """Après enregistrement : prévient les administrateurs si l'animation est « À valider »."""
     if item.statut == Statut.A_VALIDER:
-        notifications.animation_pending(acc.admin_emails(), item.id, item.titre, item.auteurs,
-                                        item.description)
+        notifications.animation_pending(acc.admin_emails(), item.id, item.titre, item.auteurs, item.description)
 
 
 @bp.post('/animations')
@@ -280,7 +410,13 @@ def change_author(key):
 @bp.get('/animations/<key>/comments')
 def comments(key):
     svc.read_animation(key)
-    return {'items': CommentSchema(many=True).dump(g.db.scalars(select(Commentaire).where(Commentaire.fk_id_anim_id == key).order_by(Commentaire.date, Commentaire.id)))}
+    return {
+        'items': CommentSchema(many=True).dump(
+            g.db.scalars(
+                select(Commentaire).where(Commentaire.fk_id_anim_id == key).order_by(Commentaire.date, Commentaire.id)
+            )
+        )
+    }
 
 
 @bp.post('/animations/<key>/comments')
@@ -291,8 +427,9 @@ def add_comment(key):
     result = CommentSchema().dump(item)
     # Le créateur n'est pas prévenu de ses propres commentaires.
     if animation.auteurs != item.auteur:
-        notifications.animation_commented(acc.emails_by_name(animation.auteurs), animation.id, animation.titre,
-                                          item.auteur, item.commentaire)
+        notifications.animation_commented(
+            acc.emails_by_name(animation.auteurs), animation.id, animation.titre, item.auteur, item.commentaire
+        )
     return result, 201
 
 
@@ -326,13 +463,17 @@ def users():
     else:
         source = 'directory'
     # Les comptes extérieurs peuvent aussi se voir attribuer une fiche.
-    externals = [name for name in g.db.scalars(select(Utilisateur.nom).where(Utilisateur.origine == 'externe'))
-                 if finder.fold(name).startswith(finder.fold(prefix))]
+    externals = [
+        name
+        for name in g.db.scalars(select(Utilisateur.nom).where(Utilisateur.origine == 'externe'))
+        if finder.fold(name).startswith(finder.fold(prefix))
+    ]
     return {'items': sorted({*result, *externals}), 'source': source}
 
 
 @bp.get('/animations/<key>/download')
 def export_animation(key):
     item = svc.read_animation(key)
-    return send_kit(item, kit.animation_fiche(item), item.titre, 'animation', RESSOURCE_ANIMATION,
-                    formats=('docx', 'pdf'))
+    return send_kit(
+        item, kit.animation_fiche(item), item.titre, 'animation', RESSOURCE_ANIMATION, formats=('docx', 'pdf')
+    )

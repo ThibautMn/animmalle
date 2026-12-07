@@ -1,4 +1,5 @@
 """Fiche ODT : conversion du texte riche, tableaux, blocs et assemblage du document."""
+
 import io
 import re
 from html.parser import HTMLParser
@@ -18,14 +19,15 @@ QUOTE_CLOSE = ' <text:span text:style-name="Guillemet">”</text:span>'
 
 class RichConverter(HTMLParser):
     """HTML nettoyé (issu de Markdown ou de l'éditeur) vers paragraphes ODF."""
+
     INLINE = {'strong': 'B', 'b': 'B', 'em': 'I', 'i': 'I', 'u': 'U', 'code': 'C', 's': 'S', 'del': 'S'}
 
     def __init__(self, para_style='Corps'):
         super().__init__(convert_charrefs=True)
         self.base = para_style
         self.out = []
-        self.styles = []      # pile de styles de caractères
-        self.lists = []       # pile ('ul'|'ol')
+        self.styles = []  # pile de styles de caractères
+        self.lists = []  # pile ('ul'|'ol')
         self.open_p = False
         self.pending_href = []
         self.item_counter = []
@@ -142,10 +144,15 @@ class RichConverter(HTMLParser):
         if not self.open_p:
             self.start_paragraph()
             self.span_open()
-        if self.out and self.out[-1].endswith('<text:s text:c="2"/>') or self.out and self.out[-1].startswith('<text:p'):
+        if (
+            self.out
+            and self.out[-1].endswith('<text:s text:c="2"/>')
+            or self.out
+            and self.out[-1].startswith('<text:p')
+        ):
             data = data.lstrip()
         text = escape(data.replace('\n', ' '))
-        text = re.sub(r' {2,}', lambda m: ' <text:s text:c="%d"/>' % (len(m.group()) - 1), text)
+        text = re.sub(r' {2,}', lambda m: f' <text:s text:c="{len(m.group()) - 1}"/>', text)
         if self.styles and not self.out[-1].startswith('<text:span'):
             self.span_open()
         self.out.append(text)
@@ -153,6 +160,7 @@ class RichConverter(HTMLParser):
     def result(self):
         self.end_paragraph()
         return ''.join(self.out)
+
 
 def rich(text, style='Corps'):
     """Texte Markdown/HTML de la fiche converti en paragraphes ODF."""
@@ -163,7 +171,6 @@ def rich(text, style='Corps'):
     converter.feed(files.render(value))
     converter.close()
     return converter.result()
-
 
 
 def block(builder, label, text, accent, width='', white=False):
@@ -178,12 +185,13 @@ def block(builder, label, text, accent, width='', white=False):
     key = accent[1:]
     tool = width not in ('', 'S')
     cell = (f'CW{key}' if tool else f'CF{key}') if white else (f'CT{key}' if tool else f'CB{key}')
-    return (f'<table:table table:name="Bloc{builder.next_id()}" table:style-name="TB{width}{key}">'
-            f'<table:table-column table:style-name="Pleine{width}"/>'
-            f'<table:table-row><table:table-cell table:style-name="{cell}" office:value-type="string">'
-            f'<text:p text:style-name="Legende{key}">{escape(label.upper())}</text:p>{body}'
-            '</table:table-cell></table:table-row></table:table><text:p text:style-name="Espace"/>')
-
+    return (
+        f'<table:table table:name="Bloc{builder.next_id()}" table:style-name="TB{width}{key}">'
+        f'<table:table-column table:style-name="Pleine{width}"/>'
+        f'<table:table-row><table:table-cell table:style-name="{cell}" office:value-type="string">'
+        f'<text:p text:style-name="Legende{key}">{escape(label.upper())}</text:p>{body}'
+        '</table:table-cell></table:table-row></table:table><text:p text:style-name="Espace"/>'
+    )
 
 
 def chips(values, duration):
@@ -200,10 +208,13 @@ def facts_table(facts):
         '<table:table-cell table:style-name="CFaits" office:value-type="string">'
         f'<text:p text:style-name="FaitLabel">{escape(label.upper())}</text:p>'
         f'<text:p text:style-name="FaitValeur">{escape(value)}</text:p></table:table-cell>'
-        for label, value in facts)
+        for label, value in facts
+    )
     columns = ''.join('<table:table-column/>' for _ in facts)
-    return (f'<table:table table:name="Faits" table:style-name="TFaits">{columns}'
-            f'<table:table-row>{cells}</table:table-row></table:table><text:p text:style-name="Espace"/>')
+    return (
+        f'<table:table table:name="Faits" table:style-name="TFaits">{columns}'
+        f'<table:table-row>{cells}</table:table-row></table:table><text:p text:style-name="Espace"/>'
+    )
 
 
 def tag_groups_xml(groups, builder):
@@ -220,8 +231,10 @@ def tag_groups_xml(groups, builder):
             except HTTPException:
                 pass
             items.append(f'{image}{escape(tag.label or "")}')
-        out.append(f'<text:p text:style-name="Etiquette">{escape(label.upper())}</text:p>'
-                   f'<text:p text:style-name="Tags">{separator.join(items)}</text:p>')
+        out.append(
+            f'<text:p text:style-name="Etiquette">{escape(label.upper())}</text:p>'
+            f'<text:p text:style-name="Tags">{separator.join(items)}</text:p>'
+        )
     return ''.join(out)
 
 
@@ -238,7 +251,7 @@ def media_list(entries, builder, narrow=''):
     rows = []
     for start in range(0, len(entries), MEDIA_COLUMNS):
         cells = []
-        for label, thumb in entries[start:start + MEDIA_COLUMNS]:
+        for label, thumb in entries[start : start + MEDIA_COLUMNS]:
             image = ''
             if thumb:
                 try:
@@ -246,27 +259,36 @@ def media_list(entries, builder, narrow=''):
                     image = f'<text:p text:style-name="VignetteImage">{builder.thumbnail(thumb, size)}</text:p>'
                 except IMAGE_ERRORS:
                     image = ''
-            cells.append('<table:table-cell table:style-name="CMedia" office:value-type="string">'
-                         f'{image}<text:p text:style-name="VignetteLegende">{escape(label)}</text:p></table:table-cell>')
-        cells += ['<table:table-cell table:style-name="CMedia" office:value-type="string"><text:p/></table:table-cell>'
-                  ] * (MEDIA_COLUMNS - len(cells))
+            cells.append(
+                '<table:table-cell table:style-name="CMedia" office:value-type="string">'
+                f'{image}<text:p text:style-name="VignetteLegende">{escape(label)}</text:p></table:table-cell>'
+            )
+        cells += [
+            '<table:table-cell table:style-name="CMedia" office:value-type="string"><text:p/></table:table-cell>'
+        ] * (MEDIA_COLUMNS - len(cells))
         rows.append(f'<table:table-row>{"".join(cells)}</table:table-row>')
     # Dans une séquence, largeur explicite : Writer répartit sinon les colonnes inégalement.
     column = '<table:table-column table:style-name="ColMediaS"/>' if narrow else '<table:table-column/>'
     columns = column * MEDIA_COLUMNS
-    return ('<text:p text:style-name="Etiquette">MÉDIAS</text:p>'
-            f'<table:table table:name="Medias{builder.next_id()}" table:style-name="TFaits{narrow}">{columns}{"".join(rows)}</table:table>'
-            '<text:p text:style-name="Espace"/>')
+    return (
+        '<text:p text:style-name="Etiquette">MÉDIAS</text:p>'
+        f'<table:table table:name="Medias{builder.next_id()}" table:style-name="TFaits{narrow}">'
+        f'{columns}{"".join(rows)}</table:table>'
+        '<text:p text:style-name="Espace"/>'
+    )
 
 
 def outil_sheet(outil, builder, narrow=''):
     """Encart d'un outil facilitateur, comme `OutilSheet` à l'écran : fond lavande, bordure violette,
     pastilles type/difficulté ; à gauche description (fond blanc) et variante (orange), à droite
     la vignette du fichier et le matériel."""
-    badges = '<text:s/>'.join(f'<text:span text:style-name="ChipOutil"> {escape(v)} </text:span>'
-                              for v in outil['badges'] if v)
-    inner = ['<text:p text:style-name="OutilEtiquette">OUTIL FACILITATEUR</text:p>',
-             f'<text:p text:style-name="OutilTitre">{escape(outil["titre"])}</text:p>']
+    badges = '<text:s/>'.join(
+        f'<text:span text:style-name="ChipOutil"> {escape(v)} </text:span>' for v in outil['badges'] if v
+    )
+    inner = [
+        '<text:p text:style-name="OutilEtiquette">OUTIL FACILITATEUR</text:p>',
+        f'<text:p text:style-name="OutilTitre">{escape(outil["titre"])}</text:p>',
+    ]
     if outil.get('meta'):
         inner.append(f'<text:p text:style-name="Meta">{escape(outil["meta"])}</text:p>')
     if badges:
@@ -276,15 +298,17 @@ def outil_sheet(outil, builder, narrow=''):
     side = ''
     if outil.get('thumb'):
         try:
-            side += f'<text:p text:style-name="VignetteImage">{builder.thumbnail(outil["thumb"], 5 if narrow else 5.4)}</text:p>'
+            image = builder.thumbnail(outil['thumb'], 5 if narrow else 5.4)
+            side += f'<text:p text:style-name="VignetteImage">{image}</text:p>'
             side += f'<text:p text:style-name="VignetteLegende">{escape(outil.get("fichier", ""))}</text:p>'
             side += '<text:p text:style-name="Espace"/>'
         except IMAGE_ERRORS:
             side = ''
     side += block(builder, labels['materiel'], texts.get('materiel'), OUTIL, narrow + 'R')
     columns = narrow + ('L' if side else 'F')
-    left = (block(builder, labels['description'], texts.get('description') or 'Non renseigné', OUTIL, columns, white=True)
-            + block(builder, labels['variante'], texts.get('variante'), ACCENTS['variante'], columns))
+    left = block(
+        builder, labels['description'], texts.get('description') or 'Non renseigné', OUTIL, columns, white=True
+    ) + block(builder, labels['variante'], texts.get('variante'), ACCENTS['variante'], columns)
     if side:
         inner.append(
             f'<table:table table:name="OutilCorps{builder.next_id()}" table:style-name="TOutilCorps{narrow}">'
@@ -293,13 +317,16 @@ def outil_sheet(outil, builder, narrow=''):
             '<table:table-row>'
             f'<table:table-cell table:style-name="COutil{narrow}G" office:value-type="string">{left}</table:table-cell>'
             f'<table:table-cell table:style-name="COutilD" office:value-type="string">{side}</table:table-cell>'
-            '</table:table-row></table:table>')
+            '</table:table-row></table:table>'
+        )
     else:
         inner.append(left)
-    return (f'<table:table table:name="Outil{builder.next_id()}" table:style-name="TOutil{narrow}">'
-            f'<table:table-column table:style-name="Pleine{narrow}"/>'
-            '<table:table-row><table:table-cell table:style-name="COutil" office:value-type="string">'
-            f'{"".join(inner)}</table:table-cell></table:table-row></table:table><text:p text:style-name="Espace"/>')
+    return (
+        f'<table:table table:name="Outil{builder.next_id()}" table:style-name="TOutil{narrow}">'
+        f'<table:table-column table:style-name="Pleine{narrow}"/>'
+        '<table:table-row><table:table-cell table:style-name="COutil" office:value-type="string">'
+        f'{"".join(inner)}</table:table-cell></table:table-row></table:table><text:p text:style-name="Espace"/>'
+    )
 
 
 def sequence_table(index, seq, builder):
@@ -308,22 +335,27 @@ def sequence_table(index, seq, builder):
     La ligne peut se poursuivre sur la page suivante ; la bande et la carte continuent alors.
     """
     key = seq['color'][1:]
-    card = [f'<text:p text:style-name="SeqTitre">{escape(seq["titre"])}</text:p>',
-            f'<text:p text:style-name="Puces">{chips(seq["chips"], seq["duree"])}</text:p>']
+    card = [
+        f'<text:p text:style-name="SeqTitre">{escape(seq["titre"])}</text:p>',
+        f'<text:p text:style-name="Puces">{chips(seq["chips"], seq["duree"])}</text:p>',
+    ]
     for name, label, text in seq['blocks']:
         # « Déroulement » sur fond blanc, les autres blocs gardent leur fond teinté.
         card.append(block(builder, label, text, ACCENTS.get(name, PRIMARY), 'S', white=(name == 'description')))
     card.extend(outil_sheet(outil, builder, 'S') for outil in seq.get('outils', []))
     card.append(media_list(seq['medias'], builder, 'S'))
-    return (f'<table:table table:name="Sequence{builder.next_id()}" table:style-name="TSequence">'
-            '<table:table-column table:style-name="ColRail"/><table:table-column table:style-name="ColEcart"/>'
-            '<table:table-column table:style-name="ColCarte"/>'
-            '<table:table-row table:style-name="LigneSequence">'
-            f'<table:table-cell table:style-name="CRail{key}" office:value-type="string">'
-            f'<text:p text:style-name="Rail">{builder.rail(index, seq["partie"], seq["color"])}</text:p></table:table-cell>'
-            '<table:table-cell table:style-name="CEcart"><text:p text:style-name="Rail"/></table:table-cell>'
-            f'<table:table-cell table:style-name="CCarte{key}" office:value-type="string">{"".join(card)}</table:table-cell>'
-            '</table:table-row></table:table><text:p text:style-name="Espace"/>')
+    return (
+        f'<table:table table:name="Sequence{builder.next_id()}" table:style-name="TSequence">'
+        '<table:table-column table:style-name="ColRail"/><table:table-column table:style-name="ColEcart"/>'
+        '<table:table-column table:style-name="ColCarte"/>'
+        '<table:table-row table:style-name="LigneSequence">'
+        f'<table:table-cell table:style-name="CRail{key}" office:value-type="string">'
+        f'<text:p text:style-name="Rail">{builder.rail(index, seq["partie"], seq["color"])}</text:p></table:table-cell>'
+        '<table:table-cell table:style-name="CEcart"><text:p text:style-name="Rail"/></table:table-cell>'
+        f'<table:table-cell table:style-name="CCarte{key}" office:value-type="string">'
+        f'{"".join(card)}</table:table-cell>'
+        '</table:table-row></table:table><text:p text:style-name="Espace"/>'
+    )
 
 
 def build_odt(fiche, builder):
@@ -349,38 +381,48 @@ def build_odt(fiche, builder):
     body.append(media_list(fiche.get('medias', []), builder))
     seq_styles = sequence_styles({seq['color'] for seq in sequences})
     static = STATIC_STYLES.replace('\n', '')
-    namespaces = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
-                  'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
-                  'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
-                  'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
-                  'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" '
-                  'xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" '
-                  'xmlns:xlink="http://www.w3.org/1999/xlink" '
-                  'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" '
-                  'xmlns:dc="http://purl.org/dc/elements/1.1/"')
-    content = ('<?xml version="1.0" encoding="UTF-8"?>'
-               f'<office:document-content {namespaces} office:version="1.2">'
-               f'<office:automatic-styles>{static}{block_styles(accents)}{text_styles()}{seq_styles}</office:automatic-styles>'
-               f'<office:body><office:text>{"".join(body)}</office:text></office:body></office:document-content>')
-    styles = ('<?xml version="1.0" encoding="UTF-8"?>'
-              f'<office:document-styles {namespaces} office:version="1.2">'
-              '<office:styles><style:default-style style:family="paragraph"><style:text-properties '
-              'fo:font-family="\'Liberation Sans\', Arial, sans-serif" fo:font-size="10.5pt" fo:language="fr" fo:country="FR"/>'
-              '</style:default-style></office:styles>'
-              '<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties '
-              'fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="1.6cm" fo:margin-bottom="1.6cm" '
-              'fo:margin-left="1.8cm" fo:margin-right="1.8cm"/></style:page-layout></office:automatic-styles>'
-              '<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/>'
-              '</office:master-styles></office:document-styles>')
+    namespaces = (
+        'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+        'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
+        'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+        'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+        'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" '
+        'xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" '
+        'xmlns:xlink="http://www.w3.org/1999/xlink" '
+        'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" '
+        'xmlns:dc="http://purl.org/dc/elements/1.1/"'
+    )
+    content = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        f'<office:document-content {namespaces} office:version="1.2">'
+        f'<office:automatic-styles>{static}{block_styles(accents)}{text_styles()}{seq_styles}</office:automatic-styles>'
+        f'<office:body><office:text>{"".join(body)}</office:text></office:body></office:document-content>'
+    )
+    styles = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        f'<office:document-styles {namespaces} office:version="1.2">'
+        '<office:styles><style:default-style style:family="paragraph"><style:text-properties '
+        'fo:font-family="\'Liberation Sans\', Arial, sans-serif" fo:font-size="10.5pt" '
+        'fo:language="fr" fo:country="FR"/>'
+        '</style:default-style></office:styles>'
+        '<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties '
+        'fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="1.6cm" fo:margin-bottom="1.6cm" '
+        'fo:margin-left="1.8cm" fo:margin-right="1.8cm"/></style:page-layout></office:automatic-styles>'
+        '<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/>'
+        '</office:master-styles></office:document-styles>'
+    )
     manifest_entries = ''.join(
         f'<manifest:file-entry manifest:full-path="{name}" manifest:media-type="{mime}"/>'
-        for name, (_, mime) in builder.entries.items())
-    manifest = ('<?xml version="1.0" encoding="UTF-8"?><manifest:manifest '
-                'xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">'
-                '<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/>'
-                '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>'
-                '<manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>'
-                f'{manifest_entries}</manifest:manifest>')
+        for name, (_, mime) in builder.entries.items()
+    )
+    manifest = (
+        '<?xml version="1.0" encoding="UTF-8"?><manifest:manifest '
+        'xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">'
+        '<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/>'
+        '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>'
+        '<manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>'
+        f'{manifest_entries}</manifest:manifest>'
+    )
     output = io.BytesIO()
     with ZipFile(output, 'w') as archive:
         archive.writestr('mimetype', 'application/vnd.oasis.opendocument.text', compress_type=ZIP_STORED)

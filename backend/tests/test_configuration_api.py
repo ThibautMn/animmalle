@@ -1,15 +1,18 @@
 """Validation de la configuration à la création de l'application."""
+
 import copy
 from unittest.mock import patch
 
 import yaml
-from animmalle.config import load_settings
 from base import ROOT, ApiTestCase
+
+from animmalle.config import load_settings
 
 
 class ConfigurationApiTests(ApiTestCase):
     def test_configuration_validation(self):
         import runpy
+
         with patch('animmalle.config.load_settings', return_value=load_settings(self.config_path)):
             config = runpy.run_path(str(ROOT / 'backend/gunicorn.conf.py'))
             self.assertEqual(config['bind'], '127.0.0.1:8000')

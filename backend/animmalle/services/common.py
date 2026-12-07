@@ -1,7 +1,8 @@
 """Outils communs aux services : lecture, références du thésaurus, relations, date de modification."""
+
 from datetime import date
 
-from flask import g, abort
+from flask import abort, g
 from marshmallow import ValidationError
 from sqlalchemy import delete
 

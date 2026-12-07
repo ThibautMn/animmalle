@@ -3,10 +3,10 @@
 Cet outil ne convertit ni ne restaure les données. Les sorties sont des agrégats.
 """
 
+import re
 from collections import Counter
 from datetime import date
 from pathlib import Path
-import re
 
 DUMP_PATH = Path(__file__).resolve().parents[2] / 'installation/dump_bdd/bdd.dump'
 
@@ -32,8 +32,7 @@ def read_dump(path=DUMP_PATH):
                         position += 1
                         if char == '\\':
                             char = sql[position]
-                            value += {'n': '\n', 'r': '\r', 't': '\t',
-                                      '0': '\0', 'Z': '\x1a'}.get(char, char)
+                            value += {'n': '\n', 'r': '\r', 't': '\t', '0': '\0', 'Z': '\x1a'}.get(char, char)
                             position += 1
                         elif char == "'":
                             if sql[position] == "'":
@@ -59,7 +58,7 @@ def read_dump(path=DUMP_PATH):
                     raise ValueError('Format INSERT non pris en charge.')
             if len(row) != len(schemas[match[1]]):
                 raise ValueError('Nombre de colonnes incompatible.')
-            tables[match[1]].append(dict(zip(schemas[match[1]], row)))
+            tables[match[1]].append(dict(zip(schemas[match[1]], row, strict=False)))
             if sql[position] == ';':
                 break
             if sql[position] != ',':
@@ -73,8 +72,11 @@ def read_dump(path=DUMP_PATH):
 def audit(path=DUMP_PATH):
     tables = read_dump(path)
     for name, rows in tables.items():
-        nulls = {key: sum(row[key] is None for row in rows)
-                 for key in rows[0] if any(row[key] is None for row in rows)} if rows else {}
+        nulls = (
+            {key: sum(row[key] is None for row in rows) for key in rows[0] if any(row[key] is None for row in rows)}
+            if rows
+            else {}
+        )
         maximum = max((row['id'] for row in rows), default=None)
         print(name, 'lignes', len(rows), 'max_id', maximum, 'nulls', nulls)
         for column in (key for key in rows[0] if key.endswith('_id')) if rows else ():
@@ -106,6 +108,7 @@ def audit(path=DUMP_PATH):
 def validate_models(tables):
     # Import facultatif : exécuter avec PYTHONPATH=backend et les dépendances installées.
     from sqlalchemy import Date, String
+
     from animmalle.models import APPLICATION_TABLES, Base
 
     if set(tables) != set(Base.metadata.tables) - APPLICATION_TABLES:
@@ -129,6 +132,7 @@ def validate_models(tables):
 
 if __name__ == '__main__':
     import sys
+
     result = audit()
     if '--models' in sys.argv[1:]:
         validate_models(result)

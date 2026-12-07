@@ -1,7 +1,8 @@
 """Commentaires des animations."""
+
 from datetime import date
 
-from flask import g, abort
+from flask import abort, g
 
 from ..models import Commentaire
 from .common import get

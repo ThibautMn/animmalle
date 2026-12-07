@@ -1,4 +1,5 @@
 """Tests unitaires de l'accès à l'annuaire (LDAP simulé) et des comptes locaux."""
+
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -7,14 +8,24 @@ from flask import Flask
 from werkzeug.exceptions import ServiceUnavailable
 
 from animmalle import auth
-from animmalle.auth import (PUBLIC_PATHS, authenticate, directory_connection, directory_has, directory_users,
-                            lookup_user)
+from animmalle.auth import PUBLIC_PATHS, authenticate, directory_connection, directory_has, directory_users, lookup_user
 
 
 def ldap_config(**changes):
-    cfg = {'host': 'annuaire', 'port': 389, 'ssl': False, 'start_tls': True, 'timeout': 5,
-           'user_dn': 'cn={login},dc=x', 'base_dn': 'dc=x', 'login_attribute': 'uid', 'name_attribute': 'cn',
-           'group_attribute': 'memberOf', 'service_bind_dn': 'reader', 'service_password': 'secret'}
+    cfg = {
+        'host': 'annuaire',
+        'port': 389,
+        'ssl': False,
+        'start_tls': True,
+        'timeout': 5,
+        'user_dn': 'cn={login},dc=x',
+        'base_dn': 'dc=x',
+        'login_attribute': 'uid',
+        'name_attribute': 'cn',
+        'group_attribute': 'memberOf',
+        'service_bind_dn': 'reader',
+        'service_password': 'secret',
+    }
     cfg.update(changes)
     return cfg
 
@@ -136,9 +147,19 @@ class LocalAccountsTests(DirectoryTestCase):
     def setUp(self):
         super().setUp()
         from werkzeug.security import generate_password_hash
-        self.auth.update(mode='local', users=[
-            {'login': 'eva', 'password_hash': generate_password_hash('bon'), 'name': 'Eva', 'groups': ['g'],
-             'email': 'eva@x.org'}])
+
+        self.auth.update(
+            mode='local',
+            users=[
+                {
+                    'login': 'eva',
+                    'password_hash': generate_password_hash('bon'),
+                    'name': 'Eva',
+                    'groups': ['g'],
+                    'email': 'eva@x.org',
+                }
+            ],
+        )
 
     def test_authenticate_and_lookup(self):
         expected = {'name': 'Eva', 'groups': ['g'], 'email': 'eva@x.org'}

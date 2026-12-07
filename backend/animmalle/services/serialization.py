@@ -1,4 +1,5 @@
 """Représentations JSON des fiches (animations, séquences, médias, outils)."""
+
 from pathlib import Path
 
 from ..constants import RESSOURCE_MEDIA, RESSOURCE_OUTIL

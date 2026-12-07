@@ -1,4 +1,5 @@
 """Thésaurus et pictogrammes."""
+
 import io
 
 from base import ApiTestCase
@@ -23,14 +24,16 @@ class ThesaurusTests(ApiTestCase):
         self.assertEqual(self.mutate('post', '/api/thesaurus', data).status_code, 201)
 
     def test_thesaurus_duplicates_references_and_delete(self):
-        self.assertEqual(self.mutate('post', '/api/thesaurus', {'label': 'Tag', 'reference': 'ref.thematiques'}).status_code, 403)
+        self.assertEqual(
+            self.mutate('post', '/api/thesaurus', {'label': 'Tag', 'reference': 'ref.thematiques'}).status_code, 403
+        )
         self.login('admin')
         data = {'label': 'Tag', 'reference': 'ref.thematiques'}
         created = self.mutate('post', '/api/thesaurus', data)
         self.assertEqual(created.status_code, 201)
         self.assertEqual(self.mutate('post', '/api/thesaurus', data).status_code, 409)
         self.assertEqual(self.mutate('delete', '/api/thesaurus/105').status_code, 409)
-        self.assertEqual(self.mutate('delete', f"/api/thesaurus/{created.json['id']}").status_code, 204)
+        self.assertEqual(self.mutate('delete', f'/api/thesaurus/{created.json["id"]}').status_code, 204)
         self.create_animation()
         self.assertEqual(self.mutate('delete', '/api/thesaurus/1').status_code, 409)
 
@@ -58,17 +61,27 @@ class ThesaurusTests(ApiTestCase):
             return [item['label'] for item in items if item['label'] in ('A', 'B')]
 
         self.assertEqual(order(), ['B', 'A'])
-        self.assertEqual(self.mutate('put', f"/api/thesaurus/{second['id']}/move", {'direction': 'up'}).status_code, 200)
+        self.assertEqual(
+            self.mutate('put', f'/api/thesaurus/{second["id"]}/move', {'direction': 'up'}).status_code, 200
+        )
         self.assertEqual(order(), ['A', 'B'])
-        self.assertEqual(self.mutate('put', f"/api/thesaurus/{second['id']}/move", {'direction': 'up'}).status_code, 200)
+        self.assertEqual(
+            self.mutate('put', f'/api/thesaurus/{second["id"]}/move', {'direction': 'up'}).status_code, 200
+        )
         self.assertEqual(order(), ['A', 'B'])
-        self.assertEqual(self.mutate('put', f"/api/thesaurus/{second['id']}/move", {'direction': 'x'}).status_code, 422)
+        self.assertEqual(self.mutate('put', f'/api/thesaurus/{second["id"]}/move', {'direction': 'x'}).status_code, 422)
 
     def test_pictogram_upload_replace_rename_delete(self):
         png = b'\x89PNG\r\n\x1a\n' + b'0' * 20
+
         def send(data, name='a.png'):
-            return self.mutate('put', '/api/thesaurus/5/pictogram', content_type='multipart/form-data',
-                               data={'file': (io.BytesIO(data), name)})
+            return self.mutate(
+                'put',
+                '/api/thesaurus/5/pictogram',
+                content_type='multipart/form-data',
+                data={'file': (io.BytesIO(data), name)},
+            )
+
         self.assertEqual(send(png).status_code, 403)
         self.login('admin')
         item = next(i for i in self.client.get('/api/thesaurus').json['items'] if i['id'] == 5)
@@ -86,25 +99,48 @@ class ThesaurusTests(ApiTestCase):
         self.assertEqual(send(png).status_code, 204)
         self.assertEqual(self.mutate('put', '/api/thesaurus/5', {'label': 'a/b'}).status_code, 200)
         self.assertEqual(send(png).status_code, 422)
-        self.assertEqual(self.mutate('put', '/api/thesaurus/1/pictogram', content_type='multipart/form-data',
-                                     data={'file': (io.BytesIO(png), 'a.png')}).status_code, 204)
+        self.assertEqual(
+            self.mutate(
+                'put',
+                '/api/thesaurus/1/pictogram',
+                content_type='multipart/form-data',
+                data={'file': (io.BytesIO(png), 'a.png')},
+            ).status_code,
+            204,
+        )
 
     def test_pictogram_kept_when_database_refuses_change(self):
         """Renommage vers un libellé pris ou suppression d'un terme référencé : le PNG reste en place."""
         png = b'\x89PNG\r\n\x1a\n' + b'0' * 20
         self.login('admin')
-        self.assertEqual(self.mutate('put', '/api/thesaurus/5/pictogram', content_type='multipart/form-data',
-                                     data={'file': (io.BytesIO(png), 'a.png')}).status_code, 204)
+        self.assertEqual(
+            self.mutate(
+                'put',
+                '/api/thesaurus/5/pictogram',
+                content_type='multipart/form-data',
+                data={'file': (io.BytesIO(png), 'a.png')},
+            ).status_code,
+            204,
+        )
         label = next(i for i in self.client.get('/api/thesaurus').json['items'] if i['id'] == 5)['label']
         other = next(i for i in self.client.get('/api/thesaurus').json['items'] if i['id'] == 6)['label']
         self.assertEqual(self.mutate('put', '/api/thesaurus/5', {'label': other}).status_code, 409)
         self.assertEqual(self.fetch('/api/thesaurus/5/pictogram').data, png)
         category = next(i for i in self.client.get('/api/thesaurus').json['items'] if i['code'] == 'ref.thematiques')
-        self.assertEqual(self.mutate('put', f"/api/thesaurus/{category['id']}/pictogram", content_type='multipart/form-data',
-                                     data={'file': (io.BytesIO(png), 'a.png')}).status_code, 204)
-        self.assertEqual(self.mutate('delete', f"/api/thesaurus/{category['id']}").status_code, 409)
-        self.assertEqual(self.fetch(f"/api/thesaurus/{category['id']}/pictogram").data, png)
-        self.assertEqual(label, next(i for i in self.client.get('/api/thesaurus').json['items'] if i['id'] == 5)['label'])
+        self.assertEqual(
+            self.mutate(
+                'put',
+                f'/api/thesaurus/{category["id"]}/pictogram',
+                content_type='multipart/form-data',
+                data={'file': (io.BytesIO(png), 'a.png')},
+            ).status_code,
+            204,
+        )
+        self.assertEqual(self.mutate('delete', f'/api/thesaurus/{category["id"]}').status_code, 409)
+        self.assertEqual(self.fetch(f'/api/thesaurus/{category["id"]}/pictogram').data, png)
+        self.assertEqual(
+            label, next(i for i in self.client.get('/api/thesaurus').json['items'] if i['id'] == 5)['label']
+        )
 
     def test_thesaurus_update_label(self):
         path = '/api/thesaurus/1'

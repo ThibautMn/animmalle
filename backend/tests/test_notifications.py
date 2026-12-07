@@ -1,12 +1,14 @@
 """Notifications par courriel et proxy sortant."""
+
 import re
 from unittest.mock import patch
 
 import yaml
+from base import ROOT, ApiTestCase
+
 from animmalle import richmail
 from animmalle.config import load_settings
 from animmalle.models import Utilisateur
-from base import ROOT, ApiTestCase
 
 
 class NotificationsTests(ApiTestCase):
@@ -43,7 +45,11 @@ class NotificationsTests(ApiTestCase):
                 db.get(Utilisateur, self.account_id(name)).email = f'{name}@test.org'
             db.commit()
         self.login('alice')
-        data = {**self.animation_data(), 'titre': 'Les <loups>', 'description': '<p>Première</p><p>Seconde &amp; fin</p>'}
+        data = {
+            **self.animation_data(),
+            'titre': 'Les <loups>',
+            'description': '<p>Première</p><p>Seconde &amp; fin</p>',
+        }
         with patch('animmalle.notifications.send_later') as send:
             key = self.mutate('post', '/api/animations', data).json['id']
             send.assert_not_called()  # Brouillon
@@ -59,14 +65,26 @@ class NotificationsTests(ApiTestCase):
             self.assertIn('Créateur : alice', body)
             self.assertIn('Créateur : <strong>alice</strong>', html)
             self.assertIn('Seconde &amp; fin', html)
-            rich = ('<p style="text-align: center"><strong>Gras</strong> <em>italique</em> <i class="pi pi-star"></i></p>'
-                    '<blockquote><p>Cité</p></blockquote><table><tbody><tr><th><p>Titre</p></th></tr>'
-                    '<tr><td colspan="2"><p>Case</p></td></tr></tbody></table><ul><li><p>Puce</p></li></ul>')
+            rich = (
+                '<p style="text-align: center"><strong>Gras</strong> <em>italique</em> <i class="pi pi-star"></i></p>'
+                '<blockquote><p>Cité</p></blockquote><table><tbody><tr><th><p>Titre</p></th></tr>'
+                '<tr><td colspan="2"><p>Case</p></td></tr></tbody></table><ul><li><p>Puce</p></li></ul>'
+            )
             formatted = richmail.render(rich + '<script>alert(1)</script>')
-            for expected in ('<strong>Gras</strong>', '<em>italique</em>', 'margin: 0 0 0.5em; text-align:center',
-                             '<blockquote style="', '“', '”', '<table style="border-collapse: collapse',
-                             '<th style="border: 1px solid', '<td colspan="2" style="border', '<p style="margin: 0">Case',
-                             '<ul style="', 'Puce'):
+            for expected in (
+                '<strong>Gras</strong>',
+                '<em>italique</em>',
+                'margin: 0 0 0.5em; text-align:center',
+                '<blockquote style="',
+                '“',
+                '”',
+                '<table style="border-collapse: collapse',
+                '<th style="border: 1px solid',
+                '<td colspan="2" style="border',
+                '<p style="margin: 0">Case',
+                '<ul style="',
+                'Puce',
+            ):
                 self.assertIn(expected, formatted)
             self.assertNotIn('<script', formatted)
             self.assertNotIn('pi-star', formatted)
@@ -97,7 +115,12 @@ class NotificationsTests(ApiTestCase):
             account.email, account.role = 'alice@test.org', 'administrateur'
             db.commit()
         self.app.extensions['settings']['mail'] = {
-            'enabled': True, 'host': 'smtp.test', 'port': 587, 'starttls': True, 'sender': 'app@test.org'}
+            'enabled': True,
+            'host': 'smtp.test',
+            'port': 587,
+            'starttls': True,
+            'sender': 'app@test.org',
+        }
         with patch('animmalle.notifications.Thread') as thread, patch('animmalle.notifications.smtplib.SMTP') as smtp:
             response = self.mutate('post', '/api/animations', {**self.animation_data(), 'statut': 2})
             self.assertEqual(response.status_code, 201)
@@ -113,8 +136,13 @@ class NotificationsTests(ApiTestCase):
     def test_notification_and_proxy(self):
         self.login('admin')
         self.app.extensions['settings']['mail'] = {
-            'enabled': True, 'host': 'smtp.test', 'port': 587, 'starttls': True,
-            'sender': 'app@test.org', 'recipients': ['admin@test.org']}
+            'enabled': True,
+            'host': 'smtp.test',
+            'port': 587,
+            'starttls': True,
+            'sender': 'app@test.org',
+            'recipients': ['admin@test.org'],
+        }
         with patch('animmalle.notifications.smtplib.SMTP') as smtp:
             response = self.mutate('put', '/api/pages/notice', {'contenu': 'Notice'})
             self.assertEqual(response.json['notification'], 'sent')
@@ -124,7 +152,10 @@ class NotificationsTests(ApiTestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json['notification'], 'failed')
         self.app.extensions['settings']['mail'].update(use_ssl=True, starttls=False, port=465)
-        with patch('animmalle.notifications.smtplib.SMTP') as plain, patch('animmalle.notifications.smtplib.SMTP_SSL') as secure:
+        with (
+            patch('animmalle.notifications.smtplib.SMTP') as plain,
+            patch('animmalle.notifications.smtplib.SMTP_SSL') as secure,
+        ):
             response = self.mutate('put', '/api/pages/notice', {'contenu': 'Notice chiffrée'})
             self.assertEqual(response.json['notification'], 'sent')
             plain.assert_not_called()

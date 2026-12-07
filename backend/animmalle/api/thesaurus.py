@@ -1,13 +1,14 @@
 """Thésaurus et pictogrammes."""
+
 from flask import Blueprint, g, request, send_file
 from marshmallow import ValidationError
 from sqlalchemy import select
 
+from .. import files
+from .. import services as svc
 from ..auth import require_thesaurus_editor
 from ..models import Thesaurus
 from ..schemas import TagMoveSchema, ThesaurusSchema
-from .. import services as svc
-from .. import files
 from .params import lenient_payload, payload
 
 bp = Blueprint('thesaurus', __name__)

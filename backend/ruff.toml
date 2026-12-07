@@ -5,3 +5,12 @@ extend-exclude = ["migrations/versions", "bannières", "pages", "pictograms", "u
 
 [lint]
 select = ["E", "F", "W", "I", "B", "UP"]
+
+[lint.per-file-ignores]
+# Gabarits XML ODF : les couper nuirait à la lisibilité.
+"animmalle/kit/styles.py" = ["E501"]
+# Gabarits HTML des courriels.
+"animmalle/notifications.py" = ["E501"]
+
+[format]
+quote-style = "single"

@@ -1,12 +1,13 @@
 """Session, connexion locale/annuaire et OpenID."""
-from marshmallow import ValidationError
-from flask import Blueprint, abort, g, request, session, current_app
 
+from flask import Blueprint, abort, current_app, g, request, session
+from marshmallow import ValidationError
+
+from .. import accounts as acc
+from .. import oidc
 from ..auth import authenticate, load_user, login_user, lookup_user
 from ..constants import EVENT_CONNEXION
 from ..schemas import LoginSchema, OidcCallbackSchema
-from .. import accounts as acc
-from .. import oidc
 from .params import lenient_payload, payload, track
 
 bp = Blueprint('auth', __name__)
@@ -15,10 +16,20 @@ bp = Blueprint('auth', __name__)
 @bp.get('/auth/session')
 def auth_session():
     if not load_user():
-        return {'user': None, 'role': None, 'is_admin': False, 'can_edit_thesaurus': False,
-                'csrf_token': session['csrf_token']}
-    return {'user': g.user, 'role': g.role, 'is_admin': g.is_admin, 'can_edit_thesaurus': g.can_edit_thesaurus,
-            'csrf_token': session['csrf_token']}
+        return {
+            'user': None,
+            'role': None,
+            'is_admin': False,
+            'can_edit_thesaurus': False,
+            'csrf_token': session['csrf_token'],
+        }
+    return {
+        'user': g.user,
+        'role': g.role,
+        'is_admin': g.is_admin,
+        'can_edit_thesaurus': g.can_edit_thesaurus,
+        'csrf_token': session['csrf_token'],
+    }
 
 
 @bp.post('/auth/login')

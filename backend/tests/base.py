@@ -1,4 +1,5 @@
 """Base commune des tests d'API : application jetable (SQLite ou PostgreSQL isolé), connexion et jeton CSRF."""
+
 import hashlib
 import importlib.util
 import json
@@ -10,12 +11,13 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import yaml
-from animmalle import create_app, search
-from animmalle.config import load_database_url
-from animmalle.models import APPLICATION_TABLES, Base, Thesaurus, Utilisateur
 from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.orm import sessionmaker
 from werkzeug.security import generate_password_hash
+
+from animmalle import create_app, search
+from animmalle.config import load_database_url
+from animmalle.models import APPLICATION_TABLES, Base, Thesaurus, Utilisateur
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -37,7 +39,16 @@ class ApiTestCase(unittest.TestCase):
                 for name in sorted(set(Base.metadata.tables) - APPLICATION_TABLES):
                     rows = connection.execute(text(f'SELECT * FROM public.{name} ORDER BY id')).all()
                     digest.update(json.dumps([list(row) for row in rows], default=str, ensure_ascii=False).encode())
-                schemas = connection.execute(text("SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'test_api_%' ORDER BY schema_name")).scalars().all()
+                schemas = (
+                    connection.execute(
+                        text(
+                            'SELECT schema_name FROM information_schema.schemata '
+                            "WHERE schema_name LIKE 'test_api_%' ORDER BY schema_name"
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
                 return digest.hexdigest(), schemas
         finally:
             engine.dispose()
@@ -55,9 +66,19 @@ class ApiTestCase(unittest.TestCase):
         settings = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())
         settings['backend'].update(secret_key='x' * 64, cookie_secure=False)
         settings['public'] = {'frontend_url': 'http://front.test', 'api_url': 'http://api.test'}
-        settings['auth'] = {'mode': 'local', 'admin_groups': ['admin'], 'users': [
-            {'login': name, 'name': name, 'groups': ['admin'] if name == 'admin' else [], 'password_hash': self.password_hash}
-            for name in ('admin', 'alice', 'bob')]}
+        settings['auth'] = {
+            'mode': 'local',
+            'admin_groups': ['admin'],
+            'users': [
+                {
+                    'login': name,
+                    'name': name,
+                    'groups': ['admin'] if name == 'admin' else [],
+                    'password_hash': self.password_hash,
+                }
+                for name in ('admin', 'alice', 'bob')
+            ],
+        }
         settings['paths'] = {key: str(root / key) for key in (*settings['paths'], 'banners')}
         self.config_path = root / 'config.yaml'
         self.config_path.write_text(yaml.safe_dump(settings))
@@ -76,12 +97,17 @@ class ApiTestCase(unittest.TestCase):
             # Migration réelle dans un schéma isolé, jamais dans public.
             from alembic.migration import MigrationContext
             from alembic.operations import Operations
-            spec = importlib.util.spec_from_file_location('initial_api_test', ROOT / 'backend/migrations/versions/0001_initial.py')
+
+            spec = importlib.util.spec_from_file_location(
+                'initial_api_test', ROOT / 'backend/migrations/versions/0001_initial.py'
+            )
             migration = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(migration)
             migration.op = Operations(MigrationContext.configure(self.connection))
             migration.upgrade()
-            spec = importlib.util.spec_from_file_location('taxon_api_test', ROOT / 'backend/migrations/versions/0003_taxon_media.py')
+            spec = importlib.util.spec_from_file_location(
+                'taxon_api_test', ROOT / 'backend/migrations/versions/0003_taxon_media.py'
+            )
             migration = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(migration)
             migration.op = Operations(MigrationContext.configure(self.connection))
@@ -90,19 +116,35 @@ class ApiTestCase(unittest.TestCase):
         else:
             engine = create_engine('sqlite:///' + str(root / 'test.sqlite'))
             self.addCleanup(engine.dispose)
+
             @event.listens_for(engine, 'connect')
             def foreign_keys(connection, _):
                 connection.execute('PRAGMA foreign_keys=ON')
+
             search.install(engine)  # `fold`, utilisée par les colonnes générées `recherche`.
             Base.metadata.create_all(engine)  # Uniquement base jetable de test.
             self.bind = engine
         self.app = create_app(self.config_path, engine=self.bind)
         self.app.config['TESTING'] = True
         if self.connection is not None:
-            self.app.extensions['db_sessions'] = sessionmaker(self.connection, join_transaction_mode='create_savepoint', expire_on_commit=False)
+            self.app.extensions['db_sessions'] = sessionmaker(
+                self.connection, join_transaction_mode='create_savepoint', expire_on_commit=False
+            )
         self.client = self.app.test_client()
         with self.db() as db:
-            for key, family in enumerate(['ref.duree', 'ref.modalites', 'ref.approches', 'ref.type_seq', 'ref.thematiques', 'ref.type_mat', 'ref.type_outil', 'ref.difficulte'], 1):
+            for key, family in enumerate(
+                [
+                    'ref.duree',
+                    'ref.modalites',
+                    'ref.approches',
+                    'ref.type_seq',
+                    'ref.thematiques',
+                    'ref.type_mat',
+                    'ref.type_outil',
+                    'ref.difficulte',
+                ],
+                1,
+            ):
                 db.add(Thesaurus(id=100 + key, label='Catégorie ' + family, reference='', code=family))
                 db.add(Thesaurus(id=key, label=family, reference=family, code='briseglace' if key == 7 else ''))
             if self.connection is not None:
@@ -131,9 +173,23 @@ class ApiTestCase(unittest.TestCase):
         return getattr(self.client, method)(path, headers={'X-CSRF-Token': self.token}, **kwargs)
 
     def animation_data(self):
-        return {'titre': 'Une animation', 'statut': 3, 'fk_duree_id': 1, 'tags': [5, 5],
-                'sequences': [{'titre': 'Introduction', 'description': 'Texte <&>', 'duree_minutes': 10,
-                               'fk_modalite_id': 2, 'fk_approche_id': 3, 'fk_type_seq_id': 4, 'materiel': []}]}
+        return {
+            'titre': 'Une animation',
+            'statut': 3,
+            'fk_duree_id': 1,
+            'tags': [5, 5],
+            'sequences': [
+                {
+                    'titre': 'Introduction',
+                    'description': 'Texte <&>',
+                    'duree_minutes': 10,
+                    'fk_modalite_id': 2,
+                    'fk_approche_id': 3,
+                    'fk_type_seq_id': 4,
+                    'materiel': [],
+                }
+            ],
+        }
 
     def create_animation(self):
         response = self.mutate('post', '/api/animations', self.animation_data())
@@ -147,7 +203,9 @@ class ApiTestCase(unittest.TestCase):
         with self.db() as db:
             return db.scalar(select(Utilisateur.id).where(Utilisateur.nom == name))
 
-    def external_account(self, email='ext@exemple.org', role='animateur', nom='Eva Externe', password='mot-de-passe-solide'):
+    def external_account(
+        self, email='ext@exemple.org', role='animateur', nom='Eva Externe', password='mot-de-passe-solide'
+    ):
         """Crée un compte depuis l'administration et définit son mot de passe via le lien envoyé."""
         self.login('admin')
         with patch('animmalle.notifications.send', return_value='sent') as send:
@@ -155,7 +213,9 @@ class ApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.json)
         token = send.call_args.args[2].split('/mot-de-passe#')[1].split()[0]
         if password:
-            self.assertEqual(self.mutate('post', '/api/auth/password/reset', {'token': token, 'password': password}).status_code, 204)
+            self.assertEqual(
+                self.mutate('post', '/api/auth/password/reset', {'token': token, 'password': password}).status_code, 204
+            )
         return response.json, token
 
     def login_with(self, login, password, expected=200):
@@ -167,8 +227,13 @@ class ApiTestCase(unittest.TestCase):
         return response
 
     def enable_oidc(self, only=False):
-        self.settings['auth']['oidc'] = {'provider_name': 'Échange', 'discovery_url': 'http://idp.test/.well-known',
-                                         'client_id': 'cid', 'client_secret': 'secret', 'only_oidc_connexion': only}
+        self.settings['auth']['oidc'] = {
+            'provider_name': 'Échange',
+            'discovery_url': 'http://idp.test/.well-known',
+            'client_id': 'cid',
+            'client_secret': 'secret',
+            'only_oidc_connexion': only,
+        }
         self.config_path.write_text(yaml.safe_dump(self.settings))
         self.client = create_app(self.config_path, engine=self.app.extensions['db_engine']).test_client()
         self.client.application.config['TESTING'] = True

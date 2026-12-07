@@ -36,9 +36,15 @@ class CitationTests(unittest.TestCase):
 class SequenceLayoutTests(unittest.TestCase):
     def test_part_is_written_in_the_sequence_band(self):
         part = 'Développement optionnel'
-        sequence = {'titre': 'Écouter', 'color': styles.sequence_color(part), 'partie': part,
-                    'chips': ['Sensorielle'], 'duree': '10 min', 'medias': [],
-                    'blocks': [('description', 'Déroulement', 'Texte')]}
+        sequence = {
+            'titre': 'Écouter',
+            'color': styles.sequence_color(part),
+            'partie': part,
+            'chips': ['Sensorielle'],
+            'duree': '10 min',
+            'medias': [],
+            'blocks': [('description', 'Déroulement', 'Texte')],
+        }
         builder = images.OdtBuilder()
         with patch.object(odf.files, 'render', lambda value: f'<p>{value}</p>'):
             odt = odf.build_odt({'titre': 'Démo', 'sequences': [sequence]}, builder)
@@ -65,16 +71,21 @@ class DocumentTests(unittest.TestCase):
             return parseString(archive.read('content.xml')).documentElement.toxml(), archive.read('styles.xml')
 
     def test_content_is_well_formed_with_expected_sections(self):
-        fiche = {'titre': 'Démo & <essai>', 'meta': 'Publiée', 'facts': [('Durée', '1 h')],
-                 'tag_groups': [], 'sequences': [],
-                 'blocks': [('description', 'Description', 'Texte'), ('objectifs', 'Objectifs', '')],
-                 'medias': [('Son.mp3', None)]}
+        fiche = {
+            'titre': 'Démo & <essai>',
+            'meta': 'Publiée',
+            'facts': [('Durée', '1 h')],
+            'tag_groups': [],
+            'sequences': [],
+            'blocks': [('description', 'Description', 'Texte'), ('objectifs', 'Objectifs', '')],
+            'medias': [('Son.mp3', None)],
+        }
         content, styles_xml = self.build(fiche)
         parseString(styles_xml)
         self.assertIn('Démo &amp; &lt;essai&gt;', content)
         self.assertIn('table:style-name="TFaits"', content)
         self.assertIn('DESCRIPTION', content)
-        self.assertNotIn('OBJECTIFS', content)      # bloc vide : omis
+        self.assertNotIn('OBJECTIFS', content)  # bloc vide : omis
         self.assertIn('MÉDIAS', content)
 
     def test_table_names_restart_with_each_document(self):
@@ -87,8 +98,9 @@ class DocumentTests(unittest.TestCase):
 
 class FicheTests(unittest.TestCase):
     def test_format_minutes(self):
-        self.assertEqual([fiches.format_minutes(value) for value in (None, 0, 45, 60, 90)],
-                         ['', '', '45 min', '1 h', '1 h 30'])
+        self.assertEqual(
+            [fiches.format_minutes(value) for value in (None, 0, 45, 60, 90)], ['', '', '45 min', '1 h', '1 h 30']
+        )
 
     def test_unique_name_and_safe_name(self):
         taken = set()

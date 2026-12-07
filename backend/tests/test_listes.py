@@ -1,6 +1,7 @@
 """Utilitaires des requêtes de liste : voisins, statuts, motifs de recherche, cumuls et mois SQL."""
-from datetime import date
+
 import unittest
+from datetime import date
 
 from marshmallow import ValidationError
 from sqlalchemy import column, select
@@ -21,11 +22,14 @@ class ListUtilityTests(unittest.TestCase):
         first = neighbors(rows, 1, brief)
         self.assertEqual((first['previous'], first['next']), (None, {'id': 2, 'nom': 'b'}))
         self.assertIsNone(neighbors(rows, 3, brief)['next'])
-        self.assertEqual(neighbors(rows, 9), {'found': False, 'previous': None, 'next': None, 'position': None, 'total': 3})
+        self.assertEqual(
+            neighbors(rows, 9), {'found': False, 'previous': None, 'next': None, 'position': None, 'total': 3}
+        )
         self.assertEqual(neighbors([], 1)['total'], 0)
 
     def test_statut_args(self):
         from flask import Flask
+
         app = Flask(__name__)
         with app.test_request_context('/?statut=3&statut=1&non_statut=2'):
             self.assertEqual(statut_args('statut'), {Statut.VALIDEE, Statut.BROUILLON})
@@ -37,8 +41,9 @@ class ListUtilityTests(unittest.TestCase):
             self.assertEqual(caught.exception.messages, {'non_statut': [message]})
 
     def test_term_patterns_escape_and_fold(self):
-        self.assertEqual(list(search.term_patterns(['Été  100%', 'été'])),
-                         [('%ete%', '%.ete'), ('%100\\%%', '%.100\\%')])
+        self.assertEqual(
+            list(search.term_patterns(['Été  100%', 'été'])), [('%ete%', '%.ete'), ('%100\\%%', '%.100\\%')]
+        )
         self.assertEqual(list(search.term_patterns([])), [])
         with self.assertRaises(ValidationError):
             list(search.term_patterns(['x' * 101]))

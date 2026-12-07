@@ -1,7 +1,21 @@
 """Schéma métier historique adapté à PostgreSQL, sans connexion implicite."""
 
-from sqlalchemy import (Boolean, CheckConstraint, Computed, Date, Index, DateTime, ForeignKey, Integer, MetaData, String, Text,
-                        UniqueConstraint, false, text)
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Computed,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, mapped_column, relationship
 
 from .search import searchable
@@ -13,12 +27,14 @@ def search_column(*names):
 
 
 class Base(DeclarativeBase):
-    metadata = MetaData(naming_convention={
-        'pk': 'pk_%(table_name)s',
-        'fk': 'fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s',
-        'uq': 'uq_%(table_name)s_%(column_0_name)s',
-        'ix': 'ix_%(table_name)s_%(column_0_name)s',
-    })
+    metadata = MetaData(
+        naming_convention={
+            'pk': 'pk_%(table_name)s',
+            'fk': 'fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s',
+            'uq': 'uq_%(table_name)s_%(column_0_name)s',
+            'ix': 'ix_%(table_name)s_%(column_0_name)s',
+        }
+    )
 
 
 class Thesaurus(Base):
@@ -36,8 +52,18 @@ class Thesaurus(Base):
 class Animation(Base):
     __tablename__ = 'animation'
     __table_args__ = (
-        Index('ix_animation_recherche_trgm', 'recherche', postgresql_using='gin', postgresql_ops={'recherche': 'gin_trgm_ops'}),
-        Index('ix_animation_recherche_liste_trgm', 'recherche_liste', postgresql_using='gin', postgresql_ops={'recherche_liste': 'gin_trgm_ops'}),
+        Index(
+            'ix_animation_recherche_trgm',
+            'recherche',
+            postgresql_using='gin',
+            postgresql_ops={'recherche': 'gin_trgm_ops'},
+        ),
+        Index(
+            'ix_animation_recherche_liste_trgm',
+            'recherche_liste',
+            postgresql_using='gin',
+            postgresql_ops={'recherche_liste': 'gin_trgm_ops'},
+        ),
     )
 
     id = mapped_column(String(40), primary_key=True)
@@ -57,14 +83,22 @@ class Animation(Base):
     tags = relationship('Thesaurus', secondary='rel_anim_tag', viewonly=True)
     commentaires = relationship('Commentaire', back_populates='fk_id_anim', passive_deletes='all')
     # Textes repliés de la recherche générale (tout le contenu) et de la liste (titre, description, objectifs).
-    recherche = search_column('titre', 'description', 'objectifs', 'pre_anim', 'post_anim', 'lieu',
-                              'public_specifique', 'auteurs')
+    recherche = search_column(
+        'titre', 'description', 'objectifs', 'pre_anim', 'post_anim', 'lieu', 'public_specifique', 'auteurs'
+    )
     recherche_liste = search_column('titre', 'description', 'objectifs')
 
 
 class Sequence(Base):
     __tablename__ = 'sequence'
-    __table_args__ = (Index('ix_sequence_recherche_trgm', 'recherche', postgresql_using='gin', postgresql_ops={'recherche': 'gin_trgm_ops'}),)
+    __table_args__ = (
+        Index(
+            'ix_sequence_recherche_trgm',
+            'recherche',
+            postgresql_using='gin',
+            postgresql_ops={'recherche': 'gin_trgm_ops'},
+        ),
+    )
 
     id = mapped_column(Integer, primary_key=True)
     titre = mapped_column(String(100), nullable=False)
@@ -79,14 +113,21 @@ class Sequence(Base):
     fk_approche = relationship('Thesaurus', foreign_keys=[fk_approche_id])
     fk_type_seq = relationship('Thesaurus', foreign_keys=[fk_type_seq_id])
     materiel = relationship('Media', secondary='rel_media_sequence', viewonly=True)
-    outils = relationship('OutilFacilitateur', secondary='rel_outil_sequence', viewonly=True, order_by='RelOutilSequence.id')
+    outils = relationship(
+        'OutilFacilitateur', secondary='rel_outil_sequence', viewonly=True, order_by='RelOutilSequence.id'
+    )
     recherche = search_column('titre', 'objectifs', 'description', 'materiel_div')
 
 
 class Media(Base):
     """Média de la médiathèque (image, vidéo, document…), issu des lignes `ref.type_mat` de `mat_peda`."""
+
     __tablename__ = 'media'
-    __table_args__ = (Index('ix_media_recherche_trgm', 'recherche', postgresql_using='gin', postgresql_ops={'recherche': 'gin_trgm_ops'}),)
+    __table_args__ = (
+        Index(
+            'ix_media_recherche_trgm', 'recherche', postgresql_using='gin', postgresql_ops={'recherche': 'gin_trgm_ops'}
+        ),
+    )
 
     id = mapped_column(Integer, primary_key=True)
     fk_type_mat_id = mapped_column(Integer, ForeignKey('thesaurus.id'), index=True, nullable=False)
@@ -102,9 +143,16 @@ class Media(Base):
 
 class OutilFacilitateur(Base):
     """Outil facilitateur, issu des lignes `ref.type_outil` de `mat_peda`."""
+
     __tablename__ = 'outil_facilitateur'
-    __table_args__ = (Index('ix_outil_facilitateur_recherche_trgm', 'recherche', postgresql_using='gin',
-                            postgresql_ops={'recherche': 'gin_trgm_ops'}),)
+    __table_args__ = (
+        Index(
+            'ix_outil_facilitateur_recherche_trgm',
+            'recherche',
+            postgresql_using='gin',
+            postgresql_ops={'recherche': 'gin_trgm_ops'},
+        ),
+    )
 
     id = mapped_column(Integer, primary_key=True)
     fk_type_outil_id = mapped_column(Integer, ForeignKey('thesaurus.id'), index=True, nullable=False)
@@ -186,6 +234,7 @@ ROLES = ('administrateur', 'animateur', 'visiteur')
 
 class TaxonMedia(Base):
     """Taxon TaxHub dont au moins un média existe : mémorisé pour ne plus interroger TaxHub."""
+
     __tablename__ = 'taxon_media'
     __table_args__ = (UniqueConstraint('cd_ref'),)
 
@@ -199,6 +248,7 @@ class TaxonMedia(Base):
 
 class EvenementUsage(Base):
     """Connexion, consultation ou téléchargement, pour les statistiques (aucune donnée personnelle)."""
+
     __tablename__ = 'evenement_usage'
 
     id = mapped_column(Integer, primary_key=True)
@@ -210,6 +260,7 @@ class EvenementUsage(Base):
 
 class RelOutilSequence(Base):
     """Outil facilitateur ajouté à une séquence ; l'ordre est porté par l'identifiant de la relation."""
+
     __tablename__ = 'rel_outil_sequence'
     __table_args__ = (UniqueConstraint('fk_outil_id', 'fk_sequence_id', name='uq_rel_outil_sequence_pair'),)
 
@@ -222,6 +273,7 @@ class RelOutilSequence(Base):
 
 class Utilisateur(Base):
     """Compte connu de l'application : personne de l'annuaire déjà connectée, ou compte extérieur."""
+
     __tablename__ = 'utilisateur'
     __table_args__ = (
         UniqueConstraint('origine', 'identifiant', name='uq_utilisateur_origine_identifiant'),
@@ -252,10 +304,13 @@ class Utilisateur(Base):
 
 class Proprietaire(Base):
     """Compte ayant créé un média ou un outil facilitateur ; sans ligne, seul un administrateur le modifie."""
+
     __tablename__ = 'proprietaire'
     __table_args__ = (UniqueConstraint('ressource', 'ressource_id', name='uq_proprietaire_ressource'),)
 
     id = mapped_column(Integer, primary_key=True)
-    fk_utilisateur_id = mapped_column(Integer, ForeignKey('utilisateur.id', ondelete='CASCADE'), index=True, nullable=False)
+    fk_utilisateur_id = mapped_column(
+        Integer, ForeignKey('utilisateur.id', ondelete='CASCADE'), index=True, nullable=False
+    )
     ressource = mapped_column(String(20), nullable=False)  # media | outil
     ressource_id = mapped_column(Integer, nullable=False)

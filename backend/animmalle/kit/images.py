@@ -1,4 +1,5 @@
 """Images de l'ODT : pictogrammes, bande des séquences, vignettes, tuiles audio et pastille « lecture »."""
+
 import hashlib
 import io
 import mimetypes
@@ -25,7 +26,7 @@ class OdtBuilder:
     """
 
     def __init__(self):
-        self.entries = {}   # chemin de l'archive -> (octets, type MIME)
+        self.entries = {}  # chemin de l'archive -> (octets, type MIME)
         self._ids = count(1)
 
     def next_id(self):
@@ -47,16 +48,18 @@ class OdtBuilder:
         data = rail_image(number, label, color)
         name = f'Pictures/r{hashlib.sha1(data).hexdigest()[:12]}.png'
         self.entries.setdefault(name, (data, 'image/png'))
-        return self._frame(name, f'{RAIL_WIDTH}cm', f'{RAIL_HEIGHT}cm', f'{number}. {label}' if label else str(number), 'ImageBande')
+        return self._frame(
+            name, f'{RAIL_WIDTH}cm', f'{RAIL_HEIGHT}cm', f'{number}. {label}' if label else str(number), 'ImageBande'
+        )
 
     def thumbnail(self, data, width_cm=4.0):
         """Vignette JPEG (octets) recadrée au format 4:3 exact : toutes ont la même hauteur."""
         with Image.open(io.BytesIO(data)) as picture:
             picture = picture.convert('RGB')
             width, height = picture.size
-            if height * 4 > width * 3:      # trop haute : on garde le haut (début des documents)
+            if height * 4 > width * 3:  # trop haute : on garde le haut (début des documents)
                 picture = picture.crop((0, 0, width, round(width * 3 / 4)))
-            elif height * 4 < width * 3:    # trop large : on garde le centre
+            elif height * 4 < width * 3:  # trop large : on garde le centre
                 target = round(height * 4 / 3)
                 offset = (width - target) // 2
                 picture = picture.crop((offset, 0, offset + target, height))
@@ -70,10 +73,13 @@ class OdtBuilder:
 
     @staticmethod
     def _frame(name, width, height, title='', style='Image'):
-        return (f'<draw:frame draw:style-name="{style}" text:anchor-type="as-char" svg:width="{width}" svg:height="{height}">'
-                f'<draw:image xlink:href="{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>'
-                + (f'<svg:title>{escape(title)}</svg:title>' if title else '')
-                + '</draw:frame>')
+        return (
+            f'<draw:frame draw:style-name="{style}" text:anchor-type="as-char" '
+            f'svg:width="{width}" svg:height="{height}">'
+            f'<draw:image xlink:href="{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>'
+            + (f'<svg:title>{escape(title)}</svg:title>' if title else '')
+            + '</draw:frame>'
+        )
 
 
 @cache
@@ -89,7 +95,7 @@ def bold_font(size):
 def rail_image(number, label, color):
     """PNG de la bande, à 300 points par pouce multipliés par 2 pour lisser la pastille."""
     scale = 2
-    unit = 300 / 2.54 * scale     # pixels par centimètre
+    unit = 300 / 2.54 * scale  # pixels par centimètre
     width, height = round(RAIL_WIDTH * unit), round(RAIL_HEIGHT * unit)
     image = Image.new('RGB', (width, height), 'white')
     draw = ImageDraw.Draw(image)
@@ -118,22 +124,27 @@ def rail_image(number, label, color):
         pen = ImageDraw.Draw(text)
         top = (width - step * len(lines)) / 2
         for index, line in enumerate(lines):
-            pen.text((length, top + step * (index + 0.5)), line, fill=mix(color, 0.7, (0, 0, 0)),
-                     font=font, anchor='rm')
+            pen.text(
+                (length, top + step * (index + 0.5)), line, fill=mix(color, 0.7, (0, 0, 0)), font=font, anchor='rm'
+            )
         image.paste(text.rotate(90, expand=True), (0, width + round(0.15 * unit)))
     image = image.resize((width // scale, height // scale), Image.LANCZOS)
     buffer = io.BytesIO()
     image.save(buffer, 'PNG')
     return buffer.getvalue()
 
+
 def audio_tile(extension):
     """Tuile violette avec note de musique, comme celle de la fiche à l'écran (4:3)."""
     scale, width, height = 4, 480, 360
     image = Image.new('RGB', (width * scale, height * scale), '#6b4fa0')
     draw = ImageDraw.Draw(image)
-    unit = 5.5 * scale                      # l'icône de 24 unités occupe ~168 px
+    unit = 5.5 * scale  # l'icône de 24 unités occupe ~168 px
     left, top = (width * scale - 24 * unit) / 2, (height * scale - 24 * unit) / 2 - 18 * scale
-    point = lambda x, y: (left + x * unit, top + y * unit)
+
+    def point(x, y):
+        return (left + x * unit, top + y * unit)
+
     stroke = round(1.7 * unit)
     draw.line([point(9, 18), point(9, 5), point(21, 3), point(21, 16)], fill='white', width=stroke, joint='curve')
     for cx, cy in ((6, 18), (18, 16)):
@@ -174,11 +185,17 @@ def with_play_badge(data):
     draw = ImageDraw.Draw(layer)
     radius = round(width * 0.13 * scale)
     cx, cy = width * scale / 2, height * scale / 2
-    draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=(0, 0, 0, 153),
-                 outline=(255, 255, 255, 255), width=max(2, round(radius * 0.09)))
+    draw.ellipse(
+        [cx - radius, cy - radius, cx + radius, cy + radius],
+        fill=(0, 0, 0, 153),
+        outline=(255, 255, 255, 255),
+        width=max(2, round(radius * 0.09)),
+    )
     half, length = radius * 0.41, radius * 0.68
-    draw.polygon([(cx - length * 0.35, cy - half), (cx - length * 0.35, cy + half),
-                  (cx + length * 0.65, cy)], fill=(255, 255, 255, 255))
+    draw.polygon(
+        [(cx - length * 0.35, cy - half), (cx - length * 0.35, cy + half), (cx + length * 0.65, cy)],
+        fill=(255, 255, 255, 255),
+    )
     layer = layer.resize((width, height), Image.LANCZOS)
     base.paste(layer, (0, 0), layer)
     buffer = io.BytesIO()

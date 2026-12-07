@@ -1,15 +1,16 @@
 """Outils facilitateurs."""
+
 from flask import Blueprint, g, request
-from sqlalchemy import select, or_
+from sqlalchemy import or_, select
 from sqlalchemy.orm import aliased
 
+from .. import kit
+from .. import search as finder
+from .. import services as svc
 from ..auth import require_admin
 from ..constants import EVENT_CONSULTATION, RESSOURCE_OUTIL
 from ..models import OutilFacilitateur, Thesaurus
 from ..schemas import OutilSchema
-from .. import services as svc
-from .. import kit
-from .. import search as finder
 from ..search import like
 from .delivery import send_kit, send_original, send_preview, send_thumbnail
 from .params import apply_sort, filter_reference, multipart_data, neighbors, paginate_query, payload, track, upload_file
@@ -20,17 +21,25 @@ bp = Blueprint('outils', __name__)
 def outil_query(filtered=True):
     """Outils facilitateurs filtrés (types, difficultés, recherche texte) et triés, en SQL."""
     type_alias, difficulty_alias, media_alias = (aliased(Thesaurus) for _ in range(3))
-    query = (select(OutilFacilitateur)
-             .outerjoin(type_alias, type_alias.id == OutilFacilitateur.fk_type_outil_id)
-             .outerjoin(difficulty_alias, difficulty_alias.id == OutilFacilitateur.difficulte_id)
-             .outerjoin(media_alias, media_alias.id == OutilFacilitateur.fk_type_mat_outil_id)
-             .order_by(OutilFacilitateur.nom, OutilFacilitateur.id))
+    query = (
+        select(OutilFacilitateur)
+        .outerjoin(type_alias, type_alias.id == OutilFacilitateur.fk_type_outil_id)
+        .outerjoin(difficulty_alias, difficulty_alias.id == OutilFacilitateur.difficulte_id)
+        .outerjoin(media_alias, media_alias.id == OutilFacilitateur.fk_type_mat_outil_id)
+        .order_by(OutilFacilitateur.nom, OutilFacilitateur.id)
+    )
     query = filter_reference(query, OutilFacilitateur.fk_type_outil_id, 'type', 'non_type', filtered)
     query = filter_reference(query, OutilFacilitateur.difficulte_id, 'difficulte', 'non_difficulte', filtered)
     for pattern, extension in finder.term_patterns(request.args.getlist('q')):
-        query = query.where(or_(
-            finder.contains(OutilFacilitateur.recherche, pattern), like(OutilFacilitateur.url, extension),
-            like(type_alias.label, pattern), like(difficulty_alias.label, pattern), like(media_alias.label, pattern)))
+        query = query.where(
+            or_(
+                finder.contains(OutilFacilitateur.recherche, pattern),
+                like(OutilFacilitateur.url, extension),
+                like(type_alias.label, pattern),
+                like(difficulty_alias.label, pattern),
+                like(media_alias.label, pattern),
+            )
+        )
     return apply_sort(query, OutilFacilitateur, OutilFacilitateur.nom)
 
 

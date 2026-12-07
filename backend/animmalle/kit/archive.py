@@ -1,4 +1,5 @@
 """Kit ZIP : fiche ODT, conversions (PDF, DOCX) et médias nommés d'après leur titre."""
+
 import hashlib
 import io
 import re
@@ -44,6 +45,7 @@ def convert_odt(odt_bytes, extension, timeout=120):
     except HTTPException as error:
         current_app.logger.warning('%s du kit non généré : %s', extension.upper(), error.description)
         return None
+
 
 def _collect_media(fiche, register):
     """Médias des séquences (et de la fiche d'un média ou d'un outil) : ajoute leur légende et leur vignette."""

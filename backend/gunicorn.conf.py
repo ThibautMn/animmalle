@@ -1,4 +1,5 @@
 """Lancer depuis la racine ; la configuration reste dans le YAML central."""
+
 import sys
 from pathlib import Path
 

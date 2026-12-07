@@ -1,4 +1,5 @@
 """Réponses d'erreur JSON de l'API et gestionnaires d'erreurs Flask."""
+
 from flask import current_app, g, jsonify
 from marshmallow import ValidationError
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError

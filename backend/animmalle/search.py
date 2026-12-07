@@ -1,9 +1,10 @@
 """Recherche générale : découpage en mots (ET) et extraits entourant les termes trouvés."""
-from functools import reduce
+
 import html
 import operator
 import re
 import unicodedata
+from functools import reduce
 
 from marshmallow import ValidationError
 from sqlalchemy import String, Text, column, event, func, literal_column
@@ -37,6 +38,7 @@ _PLAIN = fold(_ACCENTED)
 
 class folded(FunctionElement):
     """Colonne ramenée en minuscules sans accents (équivalent SQL de `fold`)."""
+
     type = String()
     inherit_cache = True
     name = 'folded'
@@ -143,7 +145,7 @@ def first_lines(value, lines=4, limit=400):
     text = '\n'.join([row for row in rows if row][:lines])
     if len(text) > limit:
         cut = text.rfind(' ', 0, limit)
-        text = text[:cut if cut > 0 else limit].rstrip() + '…'
+        text = text[: cut if cut > 0 else limit].rstrip() + '…'
     return text
 
 
@@ -151,7 +153,7 @@ def after_start(value, start):
     """Texte brut de `value` privé de son début déjà affiché (`start`, issu de first_lines)."""
     full = plain_text(value)
     shown = plain_text(start.removesuffix('…'))
-    return full[len(shown):].strip() if shown and full.startswith(shown) else full
+    return full[len(shown) :].strip() if shown and full.startswith(shown) else full
 
 
 def _window(text, start, end):

@@ -1,4 +1,5 @@
 """Vignettes et aperçus des médias (images, vidéos, PDF, documents bureautiques)."""
+
 import hashlib
 import io
 import mimetypes
@@ -8,8 +9,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from PIL import Image, ImageOps, ImageStat
 from flask import abort
+from PIL import Image, ImageOps, ImageStat
 
 from .office import office_to_pdf
 from .storage import media_path, paths
@@ -29,10 +30,12 @@ TRANSCODE_STALE_SECONDS = 1800
 TRANSCODE_SCRIPT = (
     'ffmpeg -v error -nostdin -y -i "$1" -c:v libx264 -preset veryfast -crf 26 '
     '-vf "scale=min(1280\\,iw):-2" -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart -f mp4 "$2" '
-    '&& mv "$2" "$3" || rm -f "$2"')
+    '&& mv "$2" "$3" || rm -f "$2"'
+)
 AUDIO_TRANSCODE_SCRIPT = (
     'ffmpeg -v error -nostdin -y -i "$1" -vn -c:a aac -b:a 128k -movflags +faststart -f mp4 "$2" '
-    '&& mv "$2" "$3" || rm -f "$2"')
+    '&& mv "$2" "$3" || rm -f "$2"'
+)
 
 
 def thumbnail_directory():
@@ -46,8 +49,10 @@ def _video_frame(source, raw):
     scale = f'scale={THUMBNAIL_SIZE[0]}:-2'
     # Plusieurs instants : l'ouverture d'une vidéo est souvent noire (fondu d'entrée).
     for moment in ('0.1', '1', '3', '10'):
-        run_tool(['ffmpeg', '-v', 'error', '-y', '-ss', moment, '-i', str(source), '-frames:v', '1',
-                  '-vf', scale, str(raw)], 30)
+        run_tool(
+            ['ffmpeg', '-v', 'error', '-y', '-ss', moment, '-i', str(source), '-frames:v', '1', '-vf', scale, str(raw)],
+            30,
+        )
         if not raw.is_file():  # instant au-delà de la fin de la vidéo
             break
         with Image.open(raw) as candidate:
@@ -61,8 +66,24 @@ def _video_frame(source, raw):
 def _pdf_first_page(source, work, is_office):
     """Première page d'un PDF (ou d'un document bureautique converti d'abord, sous le délai Gunicorn), ouverte."""
     pdf_source = office_to_pdf(source, work, 45) if is_office else source
-    run_tool(['pdftoppm', '-jpeg', '-f', '1', '-l', '1', '-singlefile', '-scale-to-x', str(PDF_THUMBNAIL_SIZE[0]),
-              '-scale-to-y', '-1', str(pdf_source), str(work / 'page')], 30)
+    run_tool(
+        [
+            'pdftoppm',
+            '-jpeg',
+            '-f',
+            '1',
+            '-l',
+            '1',
+            '-singlefile',
+            '-scale-to-x',
+            str(PDF_THUMBNAIL_SIZE[0]),
+            '-scale-to-y',
+            '-1',
+            str(pdf_source),
+            str(work / 'page'),
+        ],
+        30,
+    )
     return Image.open(work / 'page.jpg')
 
 
@@ -127,9 +148,24 @@ def needs_video_conversion(source):
         return False
     try:
         result = subprocess.run(
-            ['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,bit_rate',
-             '-of', 'csv=p=0', str(source)],
-            check=True, timeout=15, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            [
+                'ffprobe',
+                '-v',
+                'error',
+                '-select_streams',
+                'v:0',
+                '-show_entries',
+                'stream=codec_name,bit_rate',
+                '-of',
+                'csv=p=0',
+                str(source),
+            ],
+            check=True,
+            timeout=15,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+        )
     except (subprocess.SubprocessError, OSError):
         return False
     codec, _, bit_rate = result.stdout.strip().partition(',')
@@ -140,7 +176,10 @@ def needs_video_conversion(source):
 
 
 def playable_video(source, audio=False):
-    """Renvoie une copie MP4 H.264 (ou M4A AAC pour l'audio) mise en cache ; la conversion longue continue en arrière-plan (503 d'ici là)."""
+    """Renvoie une copie MP4 H.264 (ou M4A AAC pour l'audio) mise en cache.
+
+    La conversion longue continue en arrière-plan (503 d'ici là).
+    """
     if not shutil.which('ffmpeg'):
         abort(503, description='ffmpeg doit être installé sur le serveur pour lire ce format.')
     stat = source.stat()
@@ -157,8 +196,20 @@ def playable_video(source, audio=False):
         part.unlink(missing_ok=True)
     try:
         process = subprocess.Popen(
-            ['sh', '-c', AUDIO_TRANSCODE_SCRIPT if audio else TRANSCODE_SCRIPT, 'sh', str(source), str(part), str(target)],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            [
+                'sh',
+                '-c',
+                AUDIO_TRANSCODE_SCRIPT if audio else TRANSCODE_SCRIPT,
+                'sh',
+                str(source),
+                str(part),
+                str(target),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
     except OSError:
         abort(422, description='La conversion du média a échoué. Utilisez le téléchargement.')
     try:
@@ -183,7 +234,9 @@ def preview_file(item, native=False):
         return playable_video(source, audio=True), 'audio/mp4'
     if mime.startswith('video/') and needs_video_conversion(source):
         return playable_video(source), 'video/mp4'
-    if mime in {'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'} or mime.startswith(('audio/', 'video/')):
+    if mime in {'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'} or mime.startswith(
+        ('audio/', 'video/')
+    ):
         return source, mime
     if source.suffix.lower() not in OFFICE_EXTENSIONS:
         abort(415, description='Aperçu indisponible pour ce format. Utilisez le téléchargement.')

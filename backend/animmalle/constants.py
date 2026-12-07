@@ -1,9 +1,11 @@
 """Constantes métier partagées (valeurs stockées en base ou échangées avec le frontend : ne pas les modifier)."""
+
 from enum import IntEnum
 
 
 class Statut(IntEnum):
     """Statut d'une animation (colonne `animation.statut`) ; un IntEnum se compare et se sérialise comme un entier."""
+
     VALIDEE = 1
     A_VALIDER = 2
     BROUILLON = 3

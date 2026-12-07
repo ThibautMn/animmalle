@@ -109,7 +109,8 @@ Outil de développement facultatif : ruff 0.17.6 (version stable vérifiée le 2
 `backend/requirements-dev.txt` et configuré par `backend/ruff.toml` (lignes de 120 caractères, règles `E,F,W,I,B,UP`,
 migrations livrées exclues). Contrôle sans modification, depuis la racine :
 `.venv/bin/pip install -r backend/requirements-dev.txt && .venv/bin/ruff check backend`.
-Le formatage global (`ruff format`) est volontairement reporté à la fin de la refactorisation.
+Le formatage global a été appliqué (`ruff format`, apostrophes simples, `backend/ruff.toml`) ; `E501` est exempté pour
+`kit/styles.py` et `notifications.py` (gabarits XML et HTML). Contrôle : `cd backend && ../.venv/bin/ruff check . && ../.venv/bin/ruff format --check .`.
 
 Commandes depuis la racine, une fois le YAML complété :
 

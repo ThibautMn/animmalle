@@ -1,10 +1,11 @@
 """Bannières de la page d'accueil : images du dossier paths.banners et hauteur de cadrage de chacune."""
+
 import json
 import secrets
 from pathlib import Path
 
-from PIL import Image, UnidentifiedImageError
 from flask import current_app
+from PIL import Image, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 
 from .files import atomic_write

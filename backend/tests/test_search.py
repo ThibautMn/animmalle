@@ -1,7 +1,8 @@
 import unittest
 
-from animmalle import search, taxhub
 from marshmallow import ValidationError
+
+from animmalle import search, taxhub
 
 
 class TextExtractionTests(unittest.TestCase):
@@ -64,8 +65,12 @@ class SnippetTests(unittest.TestCase):
         self.assertEqual(search.snippet('Un petit loup', ['loup']), ('Un petit loup', 1))
 
     def test_build_snippets_ranks_by_matched_words_then_order_and_limits(self):
-        fields = [('titre', 'seulement loup'), ('description', '<p>loup et renard</p>'),
-                  ('vide', None), ('autre', 'rien')]
+        fields = [
+            ('titre', 'seulement loup'),
+            ('description', '<p>loup et renard</p>'),
+            ('vide', None),
+            ('autre', 'rien'),
+        ]
         result = search.build_snippets(fields, ['loup', 'renard'])
         self.assertEqual([item['source'] for item in result], ['description', 'titre'])
         self.assertEqual(result[0]['text'], 'loup et renard')

@@ -1,4 +1,5 @@
 """Stockage des fichiers téléversés et écriture atomique."""
+
 import hashlib
 import os
 import tempfile
@@ -20,8 +21,9 @@ def atomic_write(target, data):
     binary = isinstance(data, (bytes, bytearray))
     temporary = None
     try:
-        with tempfile.NamedTemporaryFile('wb' if binary else 'w', encoding=None if binary else 'utf-8',
-                                         dir=target.parent, delete=False) as stream:
+        with tempfile.NamedTemporaryFile(
+            'wb' if binary else 'w', encoding=None if binary else 'utf-8', dir=target.parent, delete=False
+        ) as stream:
             temporary = Path(stream.name)
             stream.write(data)
         os.replace(temporary, target)

@@ -1,25 +1,31 @@
 """Pages éditoriales et bannières."""
+
 import copy
 import io
 from pathlib import Path
 
 import yaml
-from animmalle.config import load_settings
 from base import ROOT, ApiTestCase
+
+from animmalle.config import load_settings
 
 
 class PagesBannersTests(ApiTestCase):
     def test_banners_admin_crud_and_random(self):
         from PIL import Image
-        root = Path(self.settings['paths']['banners'])
+
         buffer = io.BytesIO()
         Image.new('RGB', (40, 20), 'red').save(buffer, 'PNG')
         self.login('admin')
         self.assertEqual(self.client.get('/api/banners/random').status_code, 404)
         self.assertEqual(self.client.get('/api/banners').json, {'items': []})
         files_data = {'file': (io.BytesIO(buffer.getvalue()), 'Ma bannière.png')}
-        bad = self.mutate('post', '/api/banners', data={'file': (io.BytesIO(b'pas une image'), 'x.png')},
-                          content_type='multipart/form-data')
+        bad = self.mutate(
+            'post',
+            '/api/banners',
+            data={'file': (io.BytesIO(b'pas une image'), 'x.png')},
+            content_type='multipart/form-data',
+        )
         self.assertEqual(bad.status_code, 422)
         created = self.mutate('post', '/api/banners', data=files_data, content_type='multipart/form-data')
         self.assertEqual(created.status_code, 201, created.json)
@@ -44,7 +50,9 @@ class PagesBannersTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/pages/notice').json['contenu'], 'Ancienne notice')
         self.assertEqual(self.mutate('put', '/api/pages/notice', {'contenu': 'Test'}).status_code, 403)
         self.login('admin')
-        response = self.mutate('put', '/api/pages/notice', {'contenu': '# Nouveau\n<script>alert(1)</script>[clic](javascript:alert(1))'})
+        response = self.mutate(
+            'put', '/api/pages/notice', {'contenu': '# Nouveau\n<script>alert(1)</script>[clic](javascript:alert(1))'}
+        )
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('<script', response.json['html'])
         self.assertNotIn('javascript:', response.json['html'])
@@ -61,10 +69,13 @@ class PagesBannersTests(ApiTestCase):
                 settings.setdefault(section, {}).update(values)
             self.config_path.write_text(yaml.safe_dump(settings))
             return load_settings(self.config_path)
+
         self.assertEqual(load()['paths']['banners'], Path(self.settings['paths']['banners']).resolve())
         del self.settings['paths']['banners']
         self.assertEqual(load()['paths']['banners'], (ROOT / 'backend/bannières').resolve())
-        self.assertEqual(load(paths={'banners': 'backend/autres'})['paths']['banners'], (ROOT / 'backend/autres').resolve())
+        self.assertEqual(
+            load(paths={'banners': 'backend/autres'})['paths']['banners'], (ROOT / 'backend/autres').resolve()
+        )
         for bad in ('ancien_animalle/static/bannieres', '', 5):
             with self.assertRaises(ValueError):
                 load(paths={'banners': bad})

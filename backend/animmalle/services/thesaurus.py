@@ -1,15 +1,16 @@
 """Thésaurus : catégories et termes, positions et pictogramme partagé."""
+
 import re
 import unicodedata
 
 from flask import abort, g
 from marshmallow import ValidationError
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from werkzeug.exceptions import HTTPException
 
+from .. import files
 from ..constants import REF_TYPE_OUTIL
 from ..models import Thesaurus
-from .. import files
 
 
 def tool_type_code(label):
@@ -54,8 +55,13 @@ def rename_tag(item, label):
 
 def move_tag(item, direction):
     """Décale le terme d'une place (`up` ou `down`) parmi ses voisins et renumérote le groupe."""
-    siblings = list(g.db.scalars(select(Thesaurus).where(Thesaurus.reference == item.reference)
-                                 .order_by(Thesaurus.position, Thesaurus.label, Thesaurus.id)))
+    siblings = list(
+        g.db.scalars(
+            select(Thesaurus)
+            .where(Thesaurus.reference == item.reference)
+            .order_by(Thesaurus.position, Thesaurus.label, Thesaurus.id)
+        )
+    )
     index = siblings.index(item)
     target = index - 1 if direction == 'up' else index + 1
     if 0 <= target < len(siblings):

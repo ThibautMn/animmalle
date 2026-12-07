@@ -1,4 +1,5 @@
 """Conversion des documents bureautiques avec LibreOffice."""
+
 import shutil
 import subprocess
 
@@ -25,10 +26,23 @@ def office_convert(source, root, extension, timeout):
         '<?xml version="1.0"?><oor:items xmlns:oor="http://openoffice.org/2001/registry">'
         '<item oor:path="/org.openoffice.Office.Common/Security/Scripting">'
         '<prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop>'
-        '</item></oor:items>', encoding='utf-8')
+        '</item></oor:items>',
+        encoding='utf-8',
+    )
     try:
-        run_tool([executable, f'-env:UserInstallation={profile.as_uri()}', '--headless',
-                  '--convert-to', extension, '--outdir', str(root), str(source)], timeout)
+        run_tool(
+            [
+                executable,
+                f'-env:UserInstallation={profile.as_uri()}',
+                '--headless',
+                '--convert-to',
+                extension,
+                '--outdir',
+                str(root),
+                str(source),
+            ],
+            timeout,
+        )
     except (subprocess.SubprocessError, OSError):
         abort(422, description='La conversion du document a échoué. Utilisez le téléchargement.')
     output = root / f'{source.stem}.{extension}'

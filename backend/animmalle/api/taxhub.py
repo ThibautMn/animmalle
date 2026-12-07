@@ -1,9 +1,10 @@
 """Import de médias depuis TaxHub."""
-from flask import Blueprint, g, request, current_app
 
-from ..schemas import MediaSchema, TaxhubImportSchema
+from flask import Blueprint, current_app, g, request
+
 from .. import services as svc
 from .. import taxhub
+from ..schemas import MediaSchema, TaxhubImportSchema
 
 bp = Blueprint('taxhub', __name__)
 

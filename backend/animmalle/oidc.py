@@ -7,6 +7,7 @@ jamais le serveur), puis lit les informations de l'utilisateur sur le point
 d'accès userinfo. Le compte est ensuite cherché par login dans la configuration
 locale ou l'annuaire LDAP : aucun compte n'est créé, un inconnu est refusé.
 """
+
 import base64
 import json
 import re
@@ -62,9 +63,15 @@ def discovery():
 def authorize_url(state, code_challenge, silent=False):
     """`silent` : prompt=none, le fournisseur ne montre aucune page et renvoie un code ou une erreur."""
     cfg = settings()
-    params = {'response_type': 'code', 'client_id': cfg['client_id'], 'redirect_uri': cfg['redirect_uri'],
-              'scope': cfg['scope'], 'state': state, 'code_challenge': code_challenge,
-              'code_challenge_method': 'S256'}
+    params = {
+        'response_type': 'code',
+        'client_id': cfg['client_id'],
+        'redirect_uri': cfg['redirect_uri'],
+        'scope': cfg['scope'],
+        'state': state,
+        'code_challenge': code_challenge,
+        'code_challenge_method': 'S256',
+    }
     if silent:
         params['prompt'] = 'none'
     return discovery()['authorization_endpoint'] + '?' + urllib.parse.urlencode(params)
@@ -74,22 +81,37 @@ def exchange_code(code, code_verifier):
     """Échange le code contre un jeton puis renvoie les claims userinfo."""
     cfg = settings()
     disc = discovery()
-    form = {'grant_type': 'authorization_code', 'code': code, 'redirect_uri': cfg['redirect_uri'],
-            'code_verifier': code_verifier}
+    form = {
+        'grant_type': 'authorization_code',
+        'code': code,
+        'redirect_uri': cfg['redirect_uri'],
+        'code_verifier': code_verifier,
+    }
     headers = {'Accept': 'application/json'}
     methods = disc.get('token_endpoint_auth_methods_supported', ['client_secret_basic'])
     if 'client_secret_post' in methods:
         form['client_id'] = cfg['client_id']
         form['client_secret'] = cfg['client_secret']
     else:
-        credentials = '%s:%s' % (urllib.parse.quote(cfg['client_id'], safe=''),
-                                 urllib.parse.quote(cfg['client_secret'], safe=''))
+        credentials = (
+            f'{urllib.parse.quote(cfg["client_id"], safe="")}:{urllib.parse.quote(cfg["client_secret"], safe="")}'
+        )
         headers['Authorization'] = 'Basic ' + base64.b64encode(credentials.encode('utf-8')).decode('ascii')
     try:
-        tokens = _http_json(urllib.request.Request(disc['token_endpoint'], data=urllib.parse.urlencode(form).encode('utf-8'),
-                                                   headers=headers, method='POST'))
-        return _http_json(urllib.request.Request(disc['userinfo_endpoint'], headers={
-            'Authorization': 'Bearer ' + tokens['access_token'], 'Accept': 'application/json'}))
+        tokens = _http_json(
+            urllib.request.Request(
+                disc['token_endpoint'],
+                data=urllib.parse.urlencode(form).encode('utf-8'),
+                headers=headers,
+                method='POST',
+            )
+        )
+        return _http_json(
+            urllib.request.Request(
+                disc['userinfo_endpoint'],
+                headers={'Authorization': 'Bearer ' + tokens['access_token'], 'Accept': 'application/json'},
+            )
+        )
     except (urllib.error.HTTPError, KeyError) as error:
         raise InvalidOidcAuth from error
 

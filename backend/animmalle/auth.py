@@ -1,19 +1,22 @@
 """Authentification (annuaire, comptes extérieurs), droits et session signée."""
+
 import secrets
 import ssl
 from contextlib import contextmanager
 
-from flask import current_app, g, request, session, abort
+from flask import abort, current_app, g, request, session
 from werkzeug.security import check_password_hash
 
 
 def directory_tls(cfg):
     import ldap3
+
     return ldap3.Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=cfg.get('ca_certs_file') or None)
 
 
 def close_directory(connection):
     import ldap3
+
     if connection is not None:
         try:
             connection.unbind()
@@ -30,14 +33,20 @@ def directory_connection(cfg, user, password, *, strict=True):
     (identifiants d'un utilisateur erronés, ce qui n'est pas une panne).
     """
     import ldap3
+
     connection = None
     try:
         starttls = not cfg['ssl'] and cfg.get('start_tls', True)
-        server = ldap3.Server(cfg['host'], port=cfg['port'], use_ssl=cfg['ssl'],
-                              tls=directory_tls(cfg) if cfg['ssl'] or cfg.get('start_tls', True) else None,
-                              connect_timeout=cfg['timeout'])
-        connection = ldap3.Connection(server, user=user, password=password,
-                                      receive_timeout=cfg['timeout'], auto_referrals=False)
+        server = ldap3.Server(
+            cfg['host'],
+            port=cfg['port'],
+            use_ssl=cfg['ssl'],
+            tls=directory_tls(cfg) if cfg['ssl'] or cfg.get('start_tls', True) else None,
+            connect_timeout=cfg['timeout'],
+        )
+        connection = ldap3.Connection(
+            server, user=user, password=password, receive_timeout=cfg['timeout'], auto_referrals=False
+        )
         if starttls:
             connection.open()
             if not connection.start_tls():
@@ -63,9 +72,13 @@ def search_directory_user(connection, cfg, login):
     """Entrée unique de l'annuaire pour ce login, sous la forme {name, groups[, email]}, sinon None."""
     from ldap3.utils.conv import escape_filter_chars
     from ldap3.utils.dn import parse_dn
-    if not connection.search(cfg['base_dn'], f"({cfg['login_attribute']}={escape_filter_chars(login)})",
-                             attributes=[cfg['name_attribute'], cfg['group_attribute'], mail_attribute(cfg)],
-                             size_limit=2):
+
+    if not connection.search(
+        cfg['base_dn'],
+        f'({cfg["login_attribute"]}={escape_filter_chars(login)})',
+        attributes=[cfg['name_attribute'], cfg['group_attribute'], mail_attribute(cfg)],
+        size_limit=2,
+    ):
         return None
     if len(connection.entries) != 1:
         return None
@@ -95,7 +108,8 @@ def _local_user(config, login, password=None):
     """Compte local de ce login ; si `password` est fourni, il doit aussi correspondre."""
     for user in config['users']:
         if secrets.compare_digest(user['login'], login) and (
-                password is None or check_password_hash(user['password_hash'], password)):
+            password is None or check_password_hash(user['password_hash'], password)
+        ):
             return local_user(user)
     return None
 
@@ -105,9 +119,11 @@ def authenticate(login, password):
     if config['mode'] == 'local':
         return _local_user(config, login, password)
     from ldap3.utils.dn import escape_rdn
+
     cfg = config['ldap']
-    with directory_connection(cfg, cfg['user_dn'].replace('{login}', escape_rdn(login)), password,
-                              strict=False) as connection:
+    with directory_connection(
+        cfg, cfg['user_dn'].replace('{login}', escape_rdn(login)), password, strict=False
+    ) as connection:
         return search_directory_user(connection, cfg, login) if connection else None
 
 
@@ -122,8 +138,17 @@ def lookup_user(login):
 
 
 # Routes accessibles sans session.
-PUBLIC_PATHS = frozenset({'/api/auth/login', '/api/auth/session', '/api/auth/oidc/config', '/api/auth/oidc/authorize',
-                          '/api/auth/oidc/callback', '/api/auth/password/forgot', '/api/auth/password/reset'})
+PUBLIC_PATHS = frozenset(
+    {
+        '/api/auth/login',
+        '/api/auth/session',
+        '/api/auth/oidc/config',
+        '/api/auth/oidc/authorize',
+        '/api/auth/oidc/callback',
+        '/api/auth/password/forgot',
+        '/api/auth/password/reset',
+    }
+)
 
 
 def install_auth(app):
@@ -158,6 +183,7 @@ def load_user():
     """
     from .accounts import ADMIN, effective_role
     from .models import Utilisateur
+
     user = session.get('user')
     if not user or 'id' not in user:
         return False
@@ -171,13 +197,19 @@ def load_user():
     # Un administrateur désigné dans l'application a tous les droits ; sinon les groupes du thésaurus décident.
     auth = current_app.extensions['settings']['auth']
     g.can_edit_thesaurus = g.role != 'visiteur' and (
-        account.role == ADMIN or bool(set(user['groups']) & set(auth.get('thesaurus_groups', auth['admin_groups']))))
+        account.role == ADMIN or bool(set(user['groups']) & set(auth.get('thesaurus_groups', auth['admin_groups'])))
+    )
     return True
 
 
 def login_user(account, groups=()):
     session.clear()
-    session['user'] = {'id': account.id, 'name': account.nom, 'groups': list(groups), 'version': account.version_session}
+    session['user'] = {
+        'id': account.id,
+        'name': account.nom,
+        'groups': list(groups),
+        'version': account.version_session,
+    }
     session['csrf_token'] = secrets.token_urlsafe(32)
     session.permanent = True
 
@@ -205,10 +237,12 @@ def directory_has(field, value):
     if not cfg.get('service_bind_dn') or not cfg.get('service_password'):
         abort(503, description='Vérification impossible : compte de lecture LDAP (service_bind_dn) non configuré.')
     from ldap3.utils.conv import escape_filter_chars
+
     attribute = mail_attribute(cfg) if field == 'email' else cfg['name_attribute']
     with service_connection(cfg) as connection:
-        if connection.search(cfg['base_dn'], f'({attribute}={escape_filter_chars(value)})',
-                             attributes=[attribute], size_limit=1):
+        if connection.search(
+            cfg['base_dn'], f'({attribute}={escape_filter_chars(value)})', attributes=[attribute], size_limit=1
+        ):
             return bool(connection.entries)
         # 0 : aucun résultat ; 4 : limite de taille atteinte, donc au moins une entrée.
         result = connection.result.get('result')
@@ -226,9 +260,14 @@ def directory_users(prefix):
     if not cfg.get('service_bind_dn') or not cfg.get('service_password'):
         return None
     from ldap3.utils.conv import escape_filter_chars
+
     with service_connection(cfg) as connection:
-        if not connection.search(cfg['base_dn'], f"({cfg['name_attribute']}={escape_filter_chars(prefix)}*)",
-                                 attributes=[cfg['name_attribute']], size_limit=100):
+        if not connection.search(
+            cfg['base_dn'],
+            f'({cfg["name_attribute"]}={escape_filter_chars(prefix)}*)',
+            attributes=[cfg['name_attribute']],
+            size_limit=100,
+        ):
             if connection.result.get('result') not in (0, 4):
                 abort(503, description='Annuaire indisponible.')
         return sorted({str(entry[cfg['name_attribute']]) for entry in connection.entries})

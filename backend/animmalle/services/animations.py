@@ -1,13 +1,23 @@
 """Animations et séquences : écritures, suppression, validation et changement d'auteur."""
+
 from uuid import uuid4
 
-from flask import g, abort
+from flask import abort, g
 from marshmallow import ValidationError
-from sqlalchemy import select, delete
+from sqlalchemy import delete, select
 
 from ..constants import REF_APPROCHES, REF_DUREE, REF_MODALITES, REF_TYPE_SEQ, Statut
-from ..models import (Animation, Sequence, Media, OutilFacilitateur, Commentaire,
-                      RelAnimSequence, RelAnimTag, RelMediaSequence, RelOutilSequence)
+from ..models import (
+    Animation,
+    Commentaire,
+    Media,
+    OutilFacilitateur,
+    RelAnimSequence,
+    RelAnimTag,
+    RelMediaSequence,
+    RelOutilSequence,
+    Sequence,
+)
 from .common import get, reference, replace_links, touch
 from .droits import edit_animation
 
@@ -32,14 +42,20 @@ def _validate_animation_refs(data, sequences, item):
     reference(data['fk_duree_id'], [REF_DUREE])
     for key in data['tags']:
         reference(key)
-    old_ids = set() if item is None else set(
-        g.db.scalars(select(RelAnimSequence.fk_sequence_id).where(RelAnimSequence.fk_anim_id == item.id)))
+    old_ids = (
+        set()
+        if item is None
+        else set(g.db.scalars(select(RelAnimSequence.fk_sequence_id).where(RelAnimSequence.fk_anim_id == item.id)))
+    )
     submitted_ids = [seq['id'] for seq in sequences if 'id' in seq]
     if len(submitted_ids) != len(set(submitted_ids)) or not set(submitted_ids) <= old_ids:
         raise ValidationError({'sequences': ['Séquence dupliquée ou appartenant à une autre animation.']})
     for seq in sequences:
-        for key, family in (('fk_modalite_id', REF_MODALITES),
-                            ('fk_approche_id', REF_APPROCHES), ('fk_type_seq_id', REF_TYPE_SEQ)):
+        for key, family in (
+            ('fk_modalite_id', REF_MODALITES),
+            ('fk_approche_id', REF_APPROCHES),
+            ('fk_type_seq_id', REF_TYPE_SEQ),
+        ):
             reference(seq[key], [family])
         for key in seq['materiel']:
             if not g.db.get(Media, key):
@@ -48,7 +64,9 @@ def _validate_animation_refs(data, sequences, item):
             if not g.db.get(OutilFacilitateur, key):
                 raise ValidationError({'outils': [f'Outil {key} introuvable.']})
         if 'id' in seq:
-            owners = list(g.db.scalars(select(RelAnimSequence.fk_anim_id).where(RelAnimSequence.fk_sequence_id == seq['id'])))
+            owners = list(
+                g.db.scalars(select(RelAnimSequence.fk_anim_id).where(RelAnimSequence.fk_sequence_id == seq['id']))
+            )
             if any(owner != item.id for owner in owners):
                 raise ValidationError({'sequences': ['Une séquence partagée ne peut être modifiée directement.']})
     return old_ids, submitted_ids
@@ -86,7 +104,9 @@ def save_animation(data, item=None):
         setattr(item, key, value)
     touch(item)
     g.db.flush()
-    replace_links(RelAnimTag, 'fk_anim_id', item.id, 'fk_thes_id', tags + ([item.fk_duree_id] if item.fk_duree_id else []))
+    replace_links(
+        RelAnimTag, 'fk_anim_id', item.id, 'fk_thes_id', tags + ([item.fk_duree_id] if item.fk_duree_id else [])
+    )
     _write_sequences(item, sequences)
     g.db.flush()
     for key in old_ids - set(submitted_ids):

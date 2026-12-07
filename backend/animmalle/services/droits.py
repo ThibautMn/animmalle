@@ -1,6 +1,7 @@
 """Droits d'accès : propriété des médias et outils, visibilité et modification des animations."""
-from flask import g, abort
-from sqlalchemy import select, delete, or_
+
+from flask import abort, g
+from sqlalchemy import delete, or_, select
 
 from ..constants import Statut
 from ..models import Animation, Proprietaire
@@ -25,8 +26,14 @@ def can_edit_resource(resource, key):
     if g.role == 'visiteur':
         return False
     if 'owned' not in g:
-        g.owned = {tuple(row) for row in g.db.execute(
-            select(Proprietaire.ressource, Proprietaire.ressource_id).where(Proprietaire.fk_utilisateur_id == g.account.id))}
+        g.owned = {
+            tuple(row)
+            for row in g.db.execute(
+                select(Proprietaire.ressource, Proprietaire.ressource_id).where(
+                    Proprietaire.fk_utilisateur_id == g.account.id
+                )
+            )
+        }
     return (resource, key) in g.owned
 
 

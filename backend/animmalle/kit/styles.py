@@ -2,6 +2,7 @@
 
 Les couleurs reprennent celles du CSS du frontend (`frontend/`) : simple renvoi, aucun code partagé.
 """
+
 from itertools import combinations
 
 PRIMARY = '#ed8b00'
@@ -12,17 +13,22 @@ QUOTE_BG = '#f7f7f7'
 QUOTE_LINE = '#dcdcdc'
 # Couleurs des blocs, reprises de la fiche (id de bloc -> accent)
 ACCENTS = {
-    'description': PRIMARY, 'objectifs': '#1f8a70', 'pre_anim': '#3a6fc4',
-    'post_anim': '#8a4fc0', 'public_specifique': MUTED, 'materiel': '#b07a1a',
-    'variante': '#d9822b', 'outil': OUTIL,
+    'description': PRIMARY,
+    'objectifs': '#1f8a70',
+    'pre_anim': '#3a6fc4',
+    'post_anim': '#8a4fc0',
+    'public_specifique': MUTED,
+    'materiel': '#b07a1a',
+    'variante': '#d9822b',
+    'outil': OUTIL,
 }
 SEQUENCE_COLORS = {'intro': '#1f8a70', 'developpement': '#8a4fc0', 'conclu': '#c4366b'}
 
 
 def mix(color, ratio, base=(255, 255, 255)):
     """Équivalent de color-mix(in srgb, color ratio, white)."""
-    channels = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
-    return '#' + ''.join(f'{round(c * ratio + b * (1 - ratio)):02x}' for c, b in zip(channels, base))
+    channels = [int(color[i : i + 2], 16) for i in (1, 3, 5)]
+    return '#' + ''.join(f'{round(c * ratio + b * (1 - ratio)):02x}' for c, b in zip(channels, base, strict=True))
 
 
 def sequence_color(label):
@@ -36,8 +42,16 @@ def sequence_color(label):
 
 # Largeurs des tableaux de blocs : pleine page, colonne gauche ou droite de l'encart d'un outil ;
 # le préfixe « S » désigne les mêmes emplacements dans la carte d'une séquence, à droite de la bande.
-BLOCK_WIDTHS = {'': '17.4cm', 'F': '16.3cm', 'L': '10.4cm', 'R': '5.4cm',
-                'S': '15.5cm', 'SF': '14.6cm', 'SL': '9.3cm', 'SR': '5cm'}
+BLOCK_WIDTHS = {
+    '': '17.4cm',
+    'F': '16.3cm',
+    'L': '10.4cm',
+    'R': '5.4cm',
+    'S': '15.5cm',
+    'SF': '14.6cm',
+    'SL': '9.3cm',
+    'SR': '5cm',
+}
 # Bande d'une séquence (pastille numérotée et nom de la partie), espace, puis carte : 17,4 cm au total.
 RAIL_WIDTH, RAIL_HEIGHT = 0.95, 4.8
 
@@ -50,7 +64,8 @@ def block_styles(accents):
             align = 'left' if width else 'margins'
             styles.append(
                 f'<style:style style:name="TB{width}{key}" style:family="table"><style:table-properties '
-                f'style:width="{size}" table:align="{align}" fo:margin-top="0cm" fo:margin-bottom="0.1cm"/></style:style>')
+                f'style:width="{size}" table:align="{align}" fo:margin-top="0cm" fo:margin-bottom="0.1cm"/></style:style>'
+            )
         border = f'0.75pt solid {mix(accent, 0.45)}'
         styles.append(
             f'<style:style style:name="CB{key}" style:family="table-cell"><style:table-cell-properties '
@@ -66,7 +81,8 @@ def block_styles(accents):
             f'<style:style style:name="Legende{key}" style:family="paragraph" style:parent-style-name="Corps">'
             '<style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0.15cm" fo:keep-with-next="always"/>'
             f'<style:text-properties fo:font-size="9.5pt" fo:font-weight="bold" fo:letter-spacing="0.05cm" '
-            f'fo:color="{mix(accent, 0.75, (0, 0, 0))}"/></style:style>')
+            f'fo:color="{mix(accent, 0.75, (0, 0, 0))}"/></style:style>'
+        )
     return ''.join(styles)
 
 
@@ -150,16 +166,19 @@ def text_styles():
             if 'I' in combo:
                 props.append('fo:font-style="italic"')
             if 'U' in combo:
-                props.append('style:text-underline-style="solid" style:text-underline-width="auto" '
-                             'style:text-underline-color="font-color"')
+                props.append(
+                    'style:text-underline-style="solid" style:text-underline-width="auto" '
+                    'style:text-underline-color="font-color"'
+                )
             if 'S' in combo:
                 props.append('style:text-line-through-style="solid"')
             if 'C' in combo:
                 props.append('style:font-name="Liberation Mono"')
-            out.append(f'<style:style style:name="T{name}" style:family="text"><style:text-properties '
-                       f'{" ".join(props)}/></style:style>')
+            out.append(
+                f'<style:style style:name="T{name}" style:family="text"><style:text-properties '
+                f'{" ".join(props)}/></style:style>'
+            )
     return ''.join(out)
-
 
 
 def sequence_styles(colors):
@@ -170,4 +189,5 @@ def sequence_styles(colors):
         f'fo:padding="0cm" fo:border="none" fo:background-color="{mix(c, 0.18)}"/></style:style>'
         f'<style:style style:name="CCarte{c[1:]}" style:family="table-cell"><style:table-cell-properties '
         f'fo:padding="0.3cm" fo:padding-top="0cm" fo:border="0.75pt solid {mix(c, 0.35, (239, 230, 218))}"/></style:style>'
-        for c in sorted(colors))
+        for c in sorted(colors)
+    )

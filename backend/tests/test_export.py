@@ -1,4 +1,5 @@
 """Export des animations (ODT) et fichiers manquants."""
+
 import io
 from zipfile import ZipFile
 
@@ -8,6 +9,7 @@ from base import ApiTestCase
 class ExportTests(ApiTestCase):
     def test_export_missing_files_and_odt_xml(self):
         from animmalle.models import Media
+
         material = self.mutate('post', '/api/media', self.material_data()).json
         with self.db() as db:
             db.get(Media, material['id']).url = '/outside/nonexistent.pdf'
@@ -15,8 +17,9 @@ class ExportTests(ApiTestCase):
         data = self.animation_data()
         data['sequences'][0]['materiel'] = [material['id']]
         item = self.mutate('post', '/api/animations', data).json
-        response = self.client.get(f"/api/animations/{item['id']}/download")
+        response = self.client.get(f'/api/animations/{item["id"]}/download')
         from xml.etree import ElementTree
+
         with ZipFile(io.BytesIO(response.data)) as archive:
             names = archive.namelist()
             self.assertFalse([name for name in names if name.endswith('.json')])
@@ -28,18 +31,35 @@ class ExportTests(ApiTestCase):
                 self.assertEqual(document.infolist()[0].compress_type, 0)
 
     def test_export_includes_outils_in_sequences(self):
-        outil = self.mutate('post', '/api/outils', {'nom': 'Un outil <b>', 'fk_type_outil_id': 7, 'difficulte_id': 8,
-                                                  'description': '<p>desc</p>', 'variante': '<p>une variante</p>',
-                                                  'materiel': '<p>du matériel</p>'}).json
+        outil = self.mutate(
+            'post',
+            '/api/outils',
+            {
+                'nom': 'Un outil <b>',
+                'fk_type_outil_id': 7,
+                'difficulte_id': 8,
+                'description': '<p>desc</p>',
+                'variante': '<p>une variante</p>',
+                'materiel': '<p>du matériel</p>',
+            },
+        ).json
         data = self.animation_data()
         data['sequences'][0]['outils'] = [outil['id']]
         item = self.mutate('post', '/api/animations', data).json
-        response = self.client.get(f"/api/animations/{item['id']}/download")
+        response = self.client.get(f'/api/animations/{item["id"]}/download')
         from xml.etree import ElementTree
+
         with ZipFile(io.BytesIO(response.data)) as archive:
             odt = next(name for name in archive.namelist() if name.endswith('.odt'))
             with ZipFile(io.BytesIO(archive.read(odt))) as document:
                 content = document.read('content.xml').decode()
         ElementTree.fromstring(content)
-        for expected in ('OUTIL FACILITATEUR', 'Un outil &lt;b&gt;', 'VARIANTE', 'une variante', 'MATÉRIEL', 'du matériel'):
+        for expected in (
+            'OUTIL FACILITATEUR',
+            'Un outil &lt;b&gt;',
+            'VARIANTE',
+            'une variante',
+            'MATÉRIEL',
+            'du matériel',
+        ):
             self.assertIn(expected, content)

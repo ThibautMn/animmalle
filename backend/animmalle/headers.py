@@ -1,4 +1,5 @@
 """En-têtes communs des réponses : CORS, absence de cache et `nosniff`."""
+
 from flask import request
 
 

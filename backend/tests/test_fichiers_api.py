@@ -1,4 +1,5 @@
 """Envoi, vignettes, aperçus et en-têtes des routes de fichiers."""
+
 import io
 import json
 import shutil
@@ -13,8 +14,12 @@ class FichiersApiTests(ApiTestCase):
     def test_upload_too_large_has_french_message(self):
         self.login('admin')
         self.app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024
-        response = self.mutate('post', '/api/media', data={'data': '{}', 'file': (io.BytesIO(b'x' * 2 * 1024 * 1024), 'a.mp4')},
-                               content_type='multipart/form-data')
+        response = self.mutate(
+            'post',
+            '/api/media',
+            data={'data': '{}', 'file': (io.BytesIO(b'x' * 2 * 1024 * 1024), 'a.mp4')},
+            content_type='multipart/form-data',
+        )
         self.assertEqual(response.status_code, 413)
         self.assertIn('limite : 1 Mo', response.json['error']['message'])
 
@@ -25,11 +30,15 @@ class FichiersApiTests(ApiTestCase):
 
     def test_material_thumbnail(self):
         from PIL import Image
+
         picture = io.BytesIO()
         Image.new('RGBA', (2000, 1000), (255, 0, 0, 128)).save(picture, 'PNG')
-        result = self.mutate('post', '/api/media', content_type='multipart/form-data',
-                             data={'data': json.dumps(self.material_data()),
-                                   'file': (io.BytesIO(picture.getvalue()), 'grande.png')})
+        result = self.mutate(
+            'post',
+            '/api/media',
+            content_type='multipart/form-data',
+            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(picture.getvalue()), 'grande.png')},
+        )
         key = result.json['id']
         response = self.client.get(f'/api/media/{key}/thumbnail')
         self.assertEqual(response.status_code, 200)
@@ -65,9 +74,13 @@ class FichiersApiTests(ApiTestCase):
 
     def test_presentation_thumbnail(self):
         from PIL import Image
-        result = self.mutate('post', '/api/media', content_type='multipart/form-data',
-                             data={'data': json.dumps(self.material_data()),
-                                   'file': (io.BytesIO(b'pptx'), 'cours.pptx')})
+
+        result = self.mutate(
+            'post',
+            '/api/media',
+            content_type='multipart/form-data',
+            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(b'pptx'), 'cours.pptx')},
+        )
         key = result.json['id']
         self.assertEqual(self.client.get(f'/api/media/{key}').json['extension'], 'pptx')
         calls = []
@@ -75,9 +88,12 @@ class FichiersApiTests(ApiTestCase):
         def fake_run(command, **kwargs):
             calls.append(command[0])
             if command[0].endswith(('libreoffice', 'soffice')):
-                Image.new('RGB', (10, 10)).save(Path(command[command.index('--outdir') + 1]) / (Path(command[-1]).stem + '.pdf'))
+                Image.new('RGB', (10, 10)).save(
+                    Path(command[command.index('--outdir') + 1]) / (Path(command[-1]).stem + '.pdf')
+                )
             else:
                 Image.new('RGB', (800, 450), 'white').save(command[-1] + '.jpg')
+
         with patch('shutil.which', side_effect=lambda name: f'/usr/bin/{name}'):
             with patch('subprocess.run', side_effect=fake_run):
                 response = self.client.get(f'/api/media/{key}/thumbnail')
@@ -88,16 +104,21 @@ class FichiersApiTests(ApiTestCase):
         self.assertEqual(len(calls), 2)  # LibreOffice puis pdftoppm, une seule fois (cache)
 
     def test_audio_preview_conversion(self):
-        result = self.mutate('post', '/api/media', content_type='multipart/form-data',
-                             data={'data': json.dumps(self.material_data()),
-                                   'file': (io.BytesIO(b'wma'), 'son.wma')})
+        result = self.mutate(
+            'post',
+            '/api/media',
+            content_type='multipart/form-data',
+            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(b'wma'), 'son.wma')},
+        )
         key = result.json['id']
         with patch('shutil.which', return_value='/usr/bin/ffmpeg'):
             with patch('subprocess.Popen') as popen:
+
                 def convert(command, **kwargs):
                     self.assertIn('-vn', command[2])
                     Path(command[-1]).write_bytes(b'm4a converti')
                     return MagicMock(wait=MagicMock(return_value=0))
+
                 popen.side_effect = convert
                 response = self.client.get(f'/api/media/{key}/preview')
                 self.assertEqual(response.status_code, 200)
@@ -106,17 +127,22 @@ class FichiersApiTests(ApiTestCase):
                 response.close()
 
     def test_video_preview_conversion(self):
-        result = self.mutate('post', '/api/media', content_type='multipart/form-data',
-                             data={'data': json.dumps(self.material_data()),
-                                   'file': (io.BytesIO(b'avi'), 'film.avi')})
+        result = self.mutate(
+            'post',
+            '/api/media',
+            content_type='multipart/form-data',
+            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(b'avi'), 'film.avi')},
+        )
         key = result.json['id']
         with patch('shutil.which', return_value=None):
             self.assertEqual(self.client.get(f'/api/media/{key}/preview').status_code, 503)
         with patch('shutil.which', return_value='/usr/bin/ffmpeg'):
             with patch('subprocess.Popen') as popen:
+
                 def convert(command, **kwargs):
                     Path(command[-1]).write_bytes(b'mp4 converti')
                     return MagicMock(wait=MagicMock(return_value=0))
+
                 popen.side_effect = convert
                 response = self.client.get(f'/api/media/{key}/preview')
                 self.assertEqual(response.status_code, 200)
@@ -134,9 +160,12 @@ class FichiersApiTests(ApiTestCase):
                 self.assertEqual(self.client.get(f'/api/media/{key}/preview').status_code, 503)
 
     def test_material_preview(self):
-        result = self.mutate('post', '/api/media', content_type='multipart/form-data',
-                             data={'data': json.dumps(self.material_data()),
-                                   'file': (io.BytesIO(b'%PDF test'), 'test.pdf')})
+        result = self.mutate(
+            'post',
+            '/api/media',
+            content_type='multipart/form-data',
+            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(b'%PDF test'), 'test.pdf')},
+        )
         key = result.json['id']
         response = self.client.get(f'/api/media/{key}/preview')
         self.assertEqual(response.status_code, 200)
@@ -145,15 +174,16 @@ class FichiersApiTests(ApiTestCase):
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
         response.close()
         self.login('admin')
-        self.mutate('post', f'/api/media/{key}/file',
-                    data={'file': (io.BytesIO(b'office'), 'test.odt')})
+        self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'office'), 'test.odt')})
         with patch('shutil.which', return_value=None):
             self.assertEqual(self.client.get(f'/api/media/{key}/preview').status_code, 503)
         with patch('shutil.which', return_value='/usr/bin/libreoffice'):
             with patch('subprocess.run') as convert:
+
                 def produce(command, **kwargs):
                     output = Path(command[command.index('--outdir') + 1])
                     (output / (Path(command[-1]).stem + '.pdf')).write_bytes(b'%PDF converted')
+
                 convert.side_effect = produce
                 response = self.client.get(f'/api/media/{key}/preview')
                 self.assertEqual(response.data, b'%PDF converted')
@@ -169,28 +199,41 @@ class FichiersApiTests(ApiTestCase):
         data['sequences'][0]['materiel'] = [key]
         anim = self.mutate('post', '/api/animations', data).json
         self.login('admin')
-        response = self.mutate('post', f'/api/media/{key}/file',
-                               data={'file': (io.BytesIO(b'bad'), 'test.exe')})
+        response = self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'bad'), 'test.exe')})
         self.assertEqual(response.status_code, 422)
         self.assertEqual(self.mutate('delete', f'/api/media/{key}').status_code, 204)
-        self.assertEqual(self.client.get(f"/api/animations/{anim['id']}").json['sequences'][0]['materiel'], [])
+        self.assertEqual(self.client.get(f'/api/animations/{anim["id"]}').json['sequences'][0]['materiel'], [])
 
     def test_file_routes_headers_and_tracking(self):
         """Mêmes en-têtes et mêmes événements de suivi pour les fichiers des médias et des outils."""
-        from animmalle.models import EvenementUsage
         from PIL import Image
         from sqlalchemy import select
+
+        from animmalle.models import EvenementUsage
+
         picture = io.BytesIO()
         Image.new('RGB', (40, 20), 'red').save(picture, 'PNG')
-        media = self.mutate('post', '/api/media', content_type='multipart/form-data',
-                            data={'data': json.dumps(self.material_data()),
-                                  'file': (io.BytesIO(picture.getvalue()), 'image.png')})
-        tool = self.mutate('post', '/api/outils', content_type='multipart/form-data',
-                           data={'data': json.dumps({'nom': 'Un outil', 'fk_type_outil_id': 7, 'difficulte_id': 8}),
-                                 'file': (io.BytesIO(b'%PDF test'), 'outil.pdf')})
+        media = self.mutate(
+            'post',
+            '/api/media',
+            content_type='multipart/form-data',
+            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(picture.getvalue()), 'image.png')},
+        )
+        tool = self.mutate(
+            'post',
+            '/api/outils',
+            content_type='multipart/form-data',
+            data={
+                'data': json.dumps({'nom': 'Un outil', 'fk_type_outil_id': 7, 'difficulte_id': 8}),
+                'file': (io.BytesIO(b'%PDF test'), 'outil.pdf'),
+            },
+        )
         self.assertEqual((media.status_code, tool.status_code), (201, 201), (media.json, tool.json))
 
-        for base, key, preview_type in (('media', media.json['id'], 'image/png'), ('outils', tool.json['id'], 'application/pdf')):
+        for base, key, preview_type in (
+            ('media', media.json['id'], 'image/png'),
+            ('outils', tool.json['id'], 'application/pdf'),
+        ):
             with self.subTest(base=base):
                 preview = self.client.get(f'/api/{base}/{key}/preview')
                 self.assertEqual((preview.status_code, preview.mimetype), (200, preview_type))
@@ -215,6 +258,9 @@ class FichiersApiTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/outils/999999/download').status_code, 404)
         # Seuls les outils enregistrent un téléchargement (fichier et kit).
         with self.db() as db:
-            events = db.execute(select(EvenementUsage.ressource, EvenementUsage.ressource_id)
-                                .where(EvenementUsage.type == 'telechargement')).all()
+            events = db.execute(
+                select(EvenementUsage.ressource, EvenementUsage.ressource_id).where(
+                    EvenementUsage.type == 'telechargement'
+                )
+            ).all()
         self.assertEqual([tuple(row) for row in events], [('outil', str(tool.json['id']))] * 2)

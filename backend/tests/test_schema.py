@@ -2,21 +2,20 @@
 
 import importlib.util
 import io
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import MetaData, Table, create_engine, select
-from sqlalchemy.orm import Session
-from sqlalchemy.schema import CreateTable, conv
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.orm import configure_mappers
+from sqlalchemy.orm import Session, configure_mappers
+from sqlalchemy.schema import CreateTable, conv
 
-from animmalle.config import CONFIG_PATH, load_database_url
 from animmalle import search
+from animmalle.config import CONFIG_PATH, load_database_url
 from animmalle.models import APPLICATION_TABLES, Animation, Base, Commentaire, Media, OutilFacilitateur, Thesaurus
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -35,17 +34,20 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(str(Animation.__table__.c.date_modif.server_default.arg), 'CURRENT_DATE')
 
     def test_frozen_migration_matches_models(self):
-        spec = importlib.util.spec_from_file_location(
-            'initial', BACKEND / 'migrations/versions/0001_initial.py')
+        spec = importlib.util.spec_from_file_location('initial', BACKEND / 'migrations/versions/0001_initial.py')
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         metadata = MetaData()
         indexes = []
+
         def create_table(name, *items, **kwargs):
             Table(name, metadata, *items, **kwargs)
-        with patch.object(migration.op, 'f', side_effect=conv), \
-                patch.object(migration.op, 'create_table', side_effect=create_table), \
-                patch.object(migration.op, 'create_index', side_effect=lambda *a, **k: indexes.append(a)):
+
+        with (
+            patch.object(migration.op, 'f', side_effect=conv),
+            patch.object(migration.op, 'create_table', side_effect=create_table),
+            patch.object(migration.op, 'create_index', side_effect=lambda *a, **k: indexes.append(a)),
+        ):
             migration.upgrade()
         self.apply_duration_migration(metadata, indexes)
         self.apply_position_migration(metadata)
@@ -56,74 +58,107 @@ class SchemaTests(unittest.TestCase):
         for name, table in Base.metadata.tables.items():
             if name in APPLICATION_TABLES:
                 continue
-            self.assertEqual(sorted(line.strip().rstrip(',') for line in str(CreateTable(table).compile(dialect=dialect)).splitlines()),
-                             sorted(line.strip().rstrip(',') for line in str(CreateTable(metadata.tables[name]).compile(dialect=dialect)).splitlines()))
-        expected = {(i.name, t.name, tuple(c.name for c in i.columns))
-                    for t in Base.metadata.tables.values() if t.name not in APPLICATION_TABLES for i in t.indexes}
+            self.assertEqual(
+                sorted(
+                    line.strip().rstrip(',') for line in str(CreateTable(table).compile(dialect=dialect)).splitlines()
+                ),
+                sorted(
+                    line.strip().rstrip(',')
+                    for line in str(CreateTable(metadata.tables[name]).compile(dialect=dialect)).splitlines()
+                ),
+            )
+        expected = {
+            (i.name, t.name, tuple(c.name for c in i.columns))
+            for t in Base.metadata.tables.values()
+            if t.name not in APPLICATION_TABLES
+            for i in t.indexes
+        }
         self.assertEqual(expected, {(str(a[0]), a[1], tuple(a[2])) for a in indexes})
 
     def apply_duration_migration(self, metadata, indexes):
         """Rejoue la migration 0004 sur le schéma gelé de 0001 pour le comparer aux modèles."""
         spec = importlib.util.spec_from_file_location(
-            'duree', BACKEND / 'migrations/versions/0004_duree_sequence_minutes.py')
+            'duree', BACKEND / 'migrations/versions/0004_duree_sequence_minutes.py'
+        )
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         table = metadata.tables['sequence']
+
         def alter_column(_table, name, **kwargs):
             table.c[name].nullable = kwargs['nullable']
+
         def drop_index(name, **kwargs):
             indexes[:] = [item for item in indexes if str(item[0]) != name]
+
         def drop_constraint(name, *args, **kwargs):
             table.constraints.discard(next(c for c in table.constraints if c.name == name))
+
         def drop_column(_table, name):
             table._columns.remove(table.c[name])
-        with patch.object(migration.op, 'add_column', side_effect=lambda _t, column: table.append_column(column)), \
-                patch.object(migration.op, 'get_bind', return_value=Mock(dialect=Mock())), \
-                patch.object(migration.op, 'execute'), \
-                patch.object(migration.op, 'alter_column', side_effect=alter_column), \
-                patch.object(migration.op, 'drop_index', side_effect=drop_index), \
-                patch.object(migration.op, 'drop_constraint', side_effect=drop_constraint), \
-                patch.object(migration.op, 'drop_column', side_effect=drop_column):
+
+        with (
+            patch.object(migration.op, 'add_column', side_effect=lambda _t, column: table.append_column(column)),
+            patch.object(migration.op, 'get_bind', return_value=Mock(dialect=Mock())),
+            patch.object(migration.op, 'execute'),
+            patch.object(migration.op, 'alter_column', side_effect=alter_column),
+            patch.object(migration.op, 'drop_index', side_effect=drop_index),
+            patch.object(migration.op, 'drop_constraint', side_effect=drop_constraint),
+            patch.object(migration.op, 'drop_column', side_effect=drop_column),
+        ):
             migration.upgrade()
 
     def apply_position_migration(self, metadata):
         """Rejoue la migration 0007 (position des termes du thésaurus)."""
         spec = importlib.util.spec_from_file_location(
-            'position', BACKEND / 'migrations/versions/0007_position_thesaurus.py')
+            'position', BACKEND / 'migrations/versions/0007_position_thesaurus.py'
+        )
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         table = metadata.tables['thesaurus']
-        with patch.object(migration.op, 'add_column', side_effect=lambda _t, column: table.append_column(column)), \
-                patch.object(migration.op, 'execute'):
+        with (
+            patch.object(migration.op, 'add_column', side_effect=lambda _t, column: table.append_column(column)),
+            patch.object(migration.op, 'execute'),
+        ):
             migration.upgrade()
 
     def apply_media_migration(self, metadata, indexes):
         """Rejoue la migration 0008 (séparation de mat_peda en media et outil_facilitateur)."""
         spec = importlib.util.spec_from_file_location(
-            'media', BACKEND / 'migrations/versions/0008_separation_media_outil.py')
+            'media', BACKEND / 'migrations/versions/0008_separation_media_outil.py'
+        )
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
+
         def create_table(name, *items, **kwargs):
             Table(name, metadata, *items, **kwargs)
+
         def drop_table(name):
             metadata.remove(metadata.tables[name])
             indexes[:] = [item for item in indexes if item[1] != name]
-        with patch.object(migration.op, 'f', side_effect=conv), \
-                patch.object(migration.op, 'create_table', side_effect=create_table), \
-                patch.object(migration.op, 'create_index', side_effect=lambda *a, **k: indexes.append(a)), \
-                patch.object(migration.op, 'drop_table', side_effect=drop_table), \
-                patch.object(migration.op, 'execute'):
+
+        with (
+            patch.object(migration.op, 'f', side_effect=conv),
+            patch.object(migration.op, 'create_table', side_effect=create_table),
+            patch.object(migration.op, 'create_index', side_effect=lambda *a, **k: indexes.append(a)),
+            patch.object(migration.op, 'drop_table', side_effect=drop_table),
+            patch.object(migration.op, 'execute'),
+        ):
             migration.upgrade()
 
     def apply_search_migration(self, metadata, indexes):
         """Rejoue la migration 0013 (colonnes générées `recherche`) : leur SQL doit être celui des modèles."""
         spec = importlib.util.spec_from_file_location(
-            'recherche', BACKEND / 'migrations/versions/0013_index_recherche_replie.py')
+            'recherche', BACKEND / 'migrations/versions/0013_index_recherche_replie.py'
+        )
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
-        with patch.object(migration.op, 'add_column', side_effect=lambda t, column: metadata.tables[t].append_column(column)), \
-                patch.object(migration.op, 'create_index', side_effect=lambda *a, **k: indexes.append(a)), \
-                patch.object(migration.op, 'execute'):
+        with (
+            patch.object(
+                migration.op, 'add_column', side_effect=lambda t, column: metadata.tables[t].append_column(column)
+            ),
+            patch.object(migration.op, 'create_index', side_effect=lambda *a, **k: indexes.append(a)),
+            patch.object(migration.op, 'execute'),
+        ):
             migration.upgrade()
         self.assertEqual((migration.ACCENTED, migration.PLAIN), (search._ACCENTED, search._PLAIN))
 
@@ -158,7 +193,10 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(CONFIG_PATH, BACKEND.parent / 'installation/config_principal.yaml')
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'config.yaml'
-            path.write_text('postgresql:\n  host: localhost\n  port: 5432\n  database: test\n  username: test\n  password: "a@b%/"\n')
+            path.write_text(
+                'postgresql:\n  host: localhost\n  port: 5432\n  database: test\n'
+                '  username: test\n  password: "a@b%/"\n'
+            )
             url = load_database_url(path)
             self.assertEqual(url.password, 'a@b%/')
             self.assertNotIn('a@b%/', str(url))
@@ -179,12 +217,14 @@ class SchemasEntreesTest(unittest.TestCase):
 
     def erreurs(self, schema, data):
         from marshmallow import ValidationError
+
         with self.assertRaises(ValidationError) as ctx:
             schema.load(data)
         return ctx.exception.messages
 
     def test_position_banniere(self):
         from animmalle.schemas import BannerPositionSchema
+
         attendu = {'position': ['Entier entre 0 et 100 requis.']}
         for valeur in (-1, 101, 5.0, '5', True, None):
             self.assertEqual(self.erreurs(BannerPositionSchema(), {'position': valeur}), attendu, valeur)
@@ -193,6 +233,7 @@ class SchemasEntreesTest(unittest.TestCase):
 
     def test_direction(self):
         from animmalle.schemas import TagMoveSchema
+
         attendu = {'direction': ['Valeur attendue : up ou down.']}
         for valeur in ('left', None, 1):
             self.assertEqual(self.erreurs(TagMoveSchema(), {'direction': valeur}), attendu, valeur)
@@ -201,6 +242,7 @@ class SchemasEntreesTest(unittest.TestCase):
 
     def test_import_taxhub(self):
         from animmalle.schemas import TaxhubImportSchema
+
         attendu = {'id_media': ['cd_ref et id_media requis.']}
         for data in ({}, {'cd_ref': 1}, {'cd_ref': '1', 'id_media': 2}, {'cd_ref': True, 'id_media': 2}):
             self.assertEqual(self.erreurs(TaxhubImportSchema(), data), attendu, data)
@@ -208,8 +250,17 @@ class SchemasEntreesTest(unittest.TestCase):
 
     def test_callback_oidc(self):
         from animmalle.schemas import OidcCallbackSchema
+
         bon = 'v' * 43
-        for data in ({}, {'code': 'c'}, {'code': '', 'code_verifier': bon}, {'code': 'c' * 2049, 'code_verifier': bon},
-                     {'code': 'c', 'code_verifier': 'court'}, {'code': 1, 'code_verifier': bon}):
+        for data in (
+            {},
+            {'code': 'c'},
+            {'code': '', 'code_verifier': bon},
+            {'code': 'c' * 2049, 'code_verifier': bon},
+            {'code': 'c', 'code_verifier': 'court'},
+            {'code': 1, 'code_verifier': bon},
+        ):
             self.erreurs(OidcCallbackSchema(), data)
-        self.assertEqual(OidcCallbackSchema().load({'code': 'c', 'code_verifier': bon}), {'code': 'c', 'code_verifier': bon})
+        self.assertEqual(
+            OidcCallbackSchema().load({'code': 'c', 'code_verifier': bon}), {'code': 'c', 'code_verifier': bon}
+        )

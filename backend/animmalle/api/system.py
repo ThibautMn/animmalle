@@ -1,5 +1,6 @@
 """Routes techniques : état du service et configuration publique des fichiers."""
-from flask import Blueprint, g, current_app
+
+from flask import Blueprint, current_app, g
 from sqlalchemy import text
 
 from .. import taxhub
@@ -16,5 +17,7 @@ def health():
 @bp.get('/files/config')
 def files_config():
     """Extensions de fichier acceptées au téléversement (pour prévenir l'utilisateur avant l'envoi)."""
-    return {'allowed_extensions': sorted(current_app.extensions['settings']['backend']['allowed_extensions']),
-            'taxhub_enabled': taxhub.enabled()}
+    return {
+        'allowed_extensions': sorted(current_app.extensions['settings']['backend']['allowed_extensions']),
+        'taxhub_enabled': taxhub.enabled(),
+    }

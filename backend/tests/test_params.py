@@ -1,9 +1,11 @@
 """Aides de lecture des requêtes (animmalle.api.params) hors des routes."""
+
 import unittest
 
-from animmalle.api import params
 from flask import Flask
 from marshmallow import ValidationError
+
+from animmalle.api import params
 
 
 class ParamsTests(unittest.TestCase):
@@ -66,12 +68,15 @@ class ParamsTests(unittest.TestCase):
 
     def test_neighbors(self):
         rows = [(1, 'a'), (2, 'b'), (3, 'c')]
-        self.assertEqual(params.neighbors(rows, 2, brief=lambda row: row[1]),
-                         {'found': True, 'position': 2, 'total': 3, 'previous': 'a', 'next': 'c'})
+        self.assertEqual(
+            params.neighbors(rows, 2, brief=lambda row: row[1]),
+            {'found': True, 'position': 2, 'total': 3, 'previous': 'a', 'next': 'c'},
+        )
         self.assertEqual(params.neighbors(rows, 1)['previous'], None)
         self.assertEqual(params.neighbors(rows, 3)['next'], None)
-        self.assertEqual(params.neighbors(rows, 9),
-                         {'found': False, 'previous': None, 'next': None, 'position': None, 'total': 3})
+        self.assertEqual(
+            params.neighbors(rows, 9), {'found': False, 'previous': None, 'next': None, 'position': None, 'total': 3}
+        )
 
 
 if __name__ == '__main__':

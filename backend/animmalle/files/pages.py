@@ -1,6 +1,7 @@
 """Pages Markdown éditables et leurs révisions."""
+
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import markdown
 import nh3
@@ -41,7 +42,7 @@ def write_page(name, content):
     except NotFound:
         previous = None
     if previous is not None:
-        revision = datetime.now(timezone.utc).strftime('rev_%Y_%m_%d_%H%M%S_%f.md')
+        revision = datetime.now(UTC).strftime('rev_%Y_%m_%d_%H%M%S_%f.md')
         (directory / revision).write_text(previous, encoding='utf-8')
     atomic_write(directory / 'current.md', content)
     return read_page(name)

@@ -1,12 +1,13 @@
 """Bannières de la page d’accueil."""
+
 import random
 
 from flask import Blueprint, abort, jsonify, request, send_file
 from marshmallow import ValidationError
 
+from .. import banners
 from ..auth import require_admin
 from ..schemas import BannerPositionSchema
-from .. import banners
 from .params import lenient_payload
 
 bp = Blueprint('banners', __name__)

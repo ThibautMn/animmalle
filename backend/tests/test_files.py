@@ -5,8 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from animmalle.files import atomic_write, run_tool
-from animmalle.files import storage
+from animmalle.files import atomic_write, run_tool, storage
 
 
 class AtomicWriteTest(unittest.TestCase):
