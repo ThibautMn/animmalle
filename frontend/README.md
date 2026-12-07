@@ -103,6 +103,7 @@ npm ci
 npm test
 npm run build
 npm run test:browser
+npm run format
 npm run dev
 npm start
 ```
@@ -340,3 +341,14 @@ une fiche impossible à charger est remplacée par une entrée « indisponible �
 Validation du 7 décembre 2026 : `npm test` (62 tests) et `npm run build` réussis ; Playwright 11 sur
 12 (échec connu : disposition mobile). La comparaison visuelle complète avant/après n’a pas été
 terminée ; affichage réel non vérifié.
+
+## Conventions de code (chantier 10)
+
+- Les modules de `lib/` sont importés dans l’application par l’alias `~~/lib/…` (racine du projet) ; les tests
+  `node --test` gardent des imports relatifs, car Node ne connaît pas l’alias.
+- Variables JavaScript en camelCase ; le snake_case est réservé aux champs de l’API (`page_size`, `non_…`).
+- `.prettierrc` : sans point-virgule, apostrophes simples, sans virgule finale. `npm run format` reformate
+  `app/`, `lib/`, `server/`, `tests/` et les `*.mjs` de la racine.
+- ESLint n’est pas installé : proposé, non imposé.
+
+Validation : `npm test` (62 tests) et `npm run build` réussis ; formatage dans un commit séparé.

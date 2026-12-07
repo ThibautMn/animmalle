@@ -1,5 +1,5 @@
 <script setup>
-import { formatMinutes } from '../../lib/forms.mjs'
+import { formatMinutes } from '~~/lib/forms.mjs'
 const props = defineProps({ item: { type: Object, required: true } })
 const catalog = useCatalog()
 const groups = computed(() =>

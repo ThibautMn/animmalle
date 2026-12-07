@@ -5,7 +5,7 @@ import TextAlign from '@tiptap/extension-text-align'
 import { Color, FontSize, TextStyle } from '@tiptap/extension-text-style'
 import { TableKit } from '@tiptap/extension-table'
 import { Node } from '@tiptap/core'
-import { toRichHtml } from '../../lib/richtext.mjs'
+import { toRichHtml } from '~~/lib/richtext.mjs'
 
 // Éditeur WYSIWYG ; sa hauteur suit son contenu (3 lignes au minimum).
 const model = defineModel({ type: String, default: '' })

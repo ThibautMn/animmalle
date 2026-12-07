@@ -1,6 +1,6 @@
 <script setup>
-import { fileExtension, fileKind, typeIdForKind } from '../../lib/files.mjs'
-import { createLatest } from '../../lib/paged-search.mjs'
+import { fileExtension, fileKind, typeIdForKind } from '~~/lib/files.mjs'
+import { createLatest } from '~~/lib/paged-search.mjs'
 
 // Médiathèque du PNC : recherche d'un taxon Taxref (autocomplétion), puis médias TaxHub de ce taxon.
 const emit = defineEmits(['add'])

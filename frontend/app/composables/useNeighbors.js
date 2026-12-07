@@ -1,4 +1,4 @@
-import { findNeighbors } from '../../lib/neighbors.mjs'
+import { findNeighbors } from '~~/lib/neighbors.mjs'
 
 // `stateKey` désigne les critères de la dernière recherche ('animation_search', 'outil_search').
 export function useNeighbors(path, stateKey) {

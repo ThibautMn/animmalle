@@ -1,5 +1,5 @@
 <script setup>
-import { matchNames } from '../../lib/user.mjs'
+import { matchNames } from '~~/lib/user.mjs'
 // Saisie libre d'un auteur, avec les noms connus proposés sous le champ.
 const props = defineProps({ authors: { type: Array, default: () => [] } })
 const model = defineModel({ type: String, default: '' })

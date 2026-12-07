@@ -1,6 +1,6 @@
 <script setup>
-import { fileExtension, formatFileSize } from '../../lib/files.mjs'
-import { AUDIOS, IMAGES, VIDEOS, guessMediaType } from '../../lib/mediatype.mjs'
+import { fileExtension, formatFileSize } from '~~/lib/files.mjs'
+import { AUDIOS, IMAGES, VIDEOS, guessMediaType } from '~~/lib/mediatype.mjs'
 
 // Mode « outil » : une seule pièce jointe locale, sans nom ni thématiques ; le fichier
 // et son type sont renvoyés à la fiche, qui les enregistre avec l'outil.

@@ -1,7 +1,7 @@
 <script setup>
 // En-tête collant d'une fiche animation : titre, statut et actions de consultation ou d'édition.
 import { useSessionStore } from '~/stores/session'
-import { statusLabel } from '../../lib/status.mjs'
+import { statusLabel } from '~~/lib/status.mjs'
 const props = defineProps({
   // État enregistré de la fiche : il détermine les actions proposées.
   item: { type: Object, required: true },

@@ -1,4 +1,4 @@
-import { createPagedSearch, pageCountFor } from '../../lib/paged-search.mjs'
+import { createPagedSearch, pageCountFor } from '~~/lib/paged-search.mjs'
 
 // Recherche paginée sur l'API. `busy` et `error` peuvent être partagés avec le composant.
 export function usePagedSearch({ busy = ref(false), error = ref(''), pageSize = 20, ...options }) {

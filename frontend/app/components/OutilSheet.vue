@@ -1,8 +1,8 @@
 <script setup>
 // Fiche complète d'un outil facilitateur (lecture seule), partagée par la page de l'outil
 // et par la fiche d'une animation.
-import { toPlainText } from '../../lib/richtext.mjs'
-import { outilFields } from '../../lib/forms.mjs'
+import { toPlainText } from '~~/lib/richtext.mjs'
+import { outilFields } from '~~/lib/forms.mjs'
 defineProps({
   item: { type: Object, required: true },
   // Titre de niveau 3 plutôt que 1 quand la fiche est incluse dans une autre page.

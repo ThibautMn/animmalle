@@ -1,7 +1,7 @@
 <script setup>
 // Page d'un média : consultation, import et modification.
-import { mediaFields, mediaPayload, newMedia } from '../../lib/forms.mjs'
-import { guessMediaType } from '../../lib/mediatype.mjs'
+import { mediaFields, mediaPayload, newMedia } from '~~/lib/forms.mjs'
+import { guessMediaType } from '~~/lib/mediatype.mjs'
 const {
   creating,
   path,

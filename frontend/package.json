@@ -10,7 +10,8 @@
     "build": "nuxt build",
     "start": "node .output/server/index.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "format": "prettier --write app lib server tests *.mjs"
   },
   "dependencies": {
     "@pinia/nuxt": "1.0.3",

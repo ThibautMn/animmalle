@@ -1,5 +1,5 @@
 <script setup>
-import { sortArrow } from '../../lib/catalog.mjs'
+import { sortArrow } from '~~/lib/catalog.mjs'
 defineProps({ mode: { type: String, default: null }, desc: Boolean })
 defineEmits(['sort'])
 const choices = [

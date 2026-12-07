@@ -1,4 +1,4 @@
-import { createObjectUrls } from '../../lib/object-urls.mjs'
+import { createObjectUrls } from '~~/lib/object-urls.mjs'
 
 // Plusieurs URL « blob: » indexées par clé, toutes révoquées au démontage.
 export function useObjectUrls() {

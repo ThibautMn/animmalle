@@ -1,6 +1,6 @@
 <script setup>
-import { formatMinutes, sequenceRefs } from '../../lib/forms.mjs'
-import { excerpt } from '../../lib/text.mjs'
+import { formatMinutes, sequenceRefs } from '~~/lib/forms.mjs'
+import { excerpt } from '~~/lib/text.mjs'
 // Fenêtre modale listant toutes les séquences existantes pour en ajouter une copie à l'animation en cours.
 const emit = defineEmits(['add'])
 const catalog = useCatalog()

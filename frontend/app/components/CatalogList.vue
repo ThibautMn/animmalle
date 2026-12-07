@@ -6,9 +6,9 @@ import {
   createDurationBounds,
   newCatalogFilters,
   toggleSort
-} from '../../lib/catalog.mjs'
-import { splitTerms, withoutPaging } from '../../lib/search.mjs'
-import { STATUSES, statusLabel } from '../../lib/status.mjs'
+} from '~~/lib/catalog.mjs'
+import { splitTerms, withoutPaging } from '~~/lib/search.mjs'
+import { STATUSES, statusLabel } from '~~/lib/status.mjs'
 const props = defineProps({
   kind: { type: String, default: 'animation' },
   // Mode sélection (fenêtre modale d'une animation) : pas de lien vers les fiches ni d'actions d'administration.

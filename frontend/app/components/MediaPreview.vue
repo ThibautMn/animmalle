@@ -1,6 +1,6 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
-import { mediaFields, mediaPayload } from '../../lib/forms.mjs'
+import { mediaFields, mediaPayload } from '~~/lib/forms.mjs'
 const props = defineProps({
   id: [String, Number],
   // Ressource de l'API : '/media' ou '/outils'.
@@ -20,14 +20,14 @@ const current = ref(props.id)
 const neighbors = ref(null)
 const draft = ref(null)
 const saved = ref(false)
-const { busy: saving, error: form_error, run: runSave } = useAction()
+const { busy: saving, error: formError, run: runSave } = useAction()
 async function loadDetails() {
   if (!props.details) return
   try {
     await catalog.load()
     draft.value = structuredClone(toRaw(await api(`/media/${current.value}`)))
   } catch (e) {
-    form_error.value = e.message
+    formError.value = e.message
   }
 }
 async function save() {
@@ -80,24 +80,24 @@ async function show(id) {
   if (!id) return
   current.value = id
   source.value = ''
-  await open_current()
+  await openCurrent()
 }
 async function preview() {
   current.value = props.id
-  await open_current()
+  await openCurrent()
 }
-async function open_current() {
+async function openCurrent() {
   converted.value = false
   dialog.value.showModal()
   // Évite que le premier bouton (et son infobulle) prenne le focus à l'ouverture.
   dialog.value.focus()
   saved.value = false
-  form_error.value = ''
+  formError.value = ''
   loadDetails()
   loadNeighbors()
   await load(false)
 }
-function on_key(event) {
+function onKey(event) {
   if (event.target.closest?.('input, textarea, select, [contenteditable]')) return
   if (event.key === 'ArrowLeft') show(neighbors.value?.previous)
   else if (event.key === 'ArrowRight') show(neighbors.value?.next)
@@ -140,7 +140,7 @@ async function load(convert) {
     }
   })
 }
-function playback_failed(kind) {
+function playbackFailed(kind) {
   if (!converted.value) {
     converted.value = true
     source.value = ''
@@ -172,7 +172,7 @@ function close() {
       class="preview-dialog"
       aria-label="Aperçu de la pièce jointe"
       @close="close"
-      @keydown="on_key"
+      @keydown="onKey"
       @click="$event.target === dialog && dialog.close()"
     >
       <div class="toolbar">
@@ -238,13 +238,13 @@ function close() {
           v-else-if="mime.startsWith('audio/')"
           :src="source"
           controls
-          @error="playback_failed('ce fichier audio (format non pris en charge)')"
+          @error="playbackFailed('ce fichier audio (format non pris en charge)')"
         />
         <video
           v-else-if="mime.startsWith('video/')"
           :src="source"
           controls
-          @error="playback_failed('cette vidéo (format ou codec non pris en charge)')"
+          @error="playbackFailed('cette vidéo (format ou codec non pris en charge)')"
         />
         <iframe v-else :src="source" title="Aperçu du document PDF" />
       </div>
@@ -254,7 +254,7 @@ function close() {
         @submit.prevent="save"
       >
         <h3>Informations sur le média</h3>
-        <p v-if="form_error" role="alert" class="error">{{ form_error }}</p>
+        <p v-if="formError" role="alert" class="error">{{ formError }}</p>
         <p v-if="saved" role="status">Modifications enregistrées.</p>
         <fieldset :disabled="saving || !(session.is_admin || draft.can_edit)">
           <label

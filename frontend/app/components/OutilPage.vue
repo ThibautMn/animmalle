@@ -1,8 +1,8 @@
 <script setup>
 // Page d'un outil facilitateur : consultation (`OutilSheet`) et modification.
-import { toPlainText } from '../../lib/richtext.mjs'
-import { newOutil, outilFields, outilPayload } from '../../lib/forms.mjs'
-import { resourcePath } from '../../lib/paths.mjs'
+import { toPlainText } from '~~/lib/richtext.mjs'
+import { newOutil, outilFields, outilPayload } from '~~/lib/forms.mjs'
+import { resourcePath } from '~~/lib/paths.mjs'
 const route = useRoute()
 const {
   creating,

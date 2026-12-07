@@ -7,8 +7,8 @@ import {
   animationPayload,
   moveSequence,
   ANIMATION_TAG_GROUPS
-} from '../../../lib/forms.mjs'
-import { ensureResources } from '../../../lib/resources.mjs'
+} from '~~/lib/forms.mjs'
+import { ensureResources } from '~~/lib/resources.mjs'
 const route = useRoute()
 const api = useApi()
 const session = useSessionStore()

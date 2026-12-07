@@ -1,6 +1,6 @@
 <script setup>
-import { fileExtension, fileKind } from '../../lib/files.mjs'
-import { fetchThumbnail } from '../../lib/thumbnail.mjs'
+import { fileExtension, fileKind } from '~~/lib/files.mjs'
+import { fetchThumbnail } from '~~/lib/thumbnail.mjs'
 
 // Pièce jointe d'un outil en édition : vignette (fichier enregistré ou fichier choisi, avant
 // enregistrement) ; un clic ouvre la fenêtre de remplacement.

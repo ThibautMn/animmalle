@@ -1,6 +1,6 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
-import { firstName, initials } from '../lib/user.mjs'
+import { firstName, initials } from '~~/lib/user.mjs'
 const session = useSessionStore()
 const api = useApi()
 const route = useRoute()

@@ -1,5 +1,5 @@
 <script setup>
-import { formatMinutes } from '../../lib/forms.mjs'
+import { formatMinutes } from '~~/lib/forms.mjs'
 defineProps({ sequences: { type: Array, required: true } })
 const catalog = useCatalog()
 </script>

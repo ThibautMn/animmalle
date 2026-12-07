@@ -1,5 +1,5 @@
 <script setup>
-import { downloadFilename } from '../../lib/forms.mjs'
+import { downloadFilename } from '~~/lib/forms.mjs'
 const props = defineProps({
   path: String,
   icon: String,

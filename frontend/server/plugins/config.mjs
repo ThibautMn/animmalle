@@ -1,5 +1,5 @@
 import { defineNitroPlugin, useRuntimeConfig } from 'nitropack/runtime'
-import { publicSettings } from '../../lib/config.mjs'
+import { publicSettings } from '~~/lib/config.mjs'
 
 export default defineNitroPlugin((app) => {
   const settings = publicSettings(useRuntimeConfig().centralConfigPath)

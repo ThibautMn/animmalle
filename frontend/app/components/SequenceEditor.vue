@@ -1,6 +1,6 @@
 <script setup>
 // Une séquence du brouillon d'une animation, en modification. `seq` est modifiée directement.
-import { sequenceFields, sequenceRefs, moveSequence } from '../../lib/forms.mjs'
+import { sequenceFields, sequenceRefs, moveSequence } from '~~/lib/forms.mjs'
 const props = defineProps({
   seq: { type: Object, required: true },
   index: { type: Number, required: true },

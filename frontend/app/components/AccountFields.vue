@@ -1,6 +1,6 @@
 <script setup>
 // Champs d'un compte extérieur, avec contrôle de l'adresse pendant la saisie.
-import { ROLES, isEmail } from '../../lib/accounts.mjs'
+import { ROLES, isEmail } from '~~/lib/accounts.mjs'
 const props = defineProps({
   // Compte modifié ; absent à la création.
   accountId: { type: Number, default: null },

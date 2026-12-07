@@ -1,5 +1,5 @@
 <script setup>
-import { resourcePath } from '../../../lib/paths.mjs'
+import { resourcePath } from '~~/lib/paths.mjs'
 import { useSessionStore } from '~/stores/session'
 const route = useRoute()
 const api = useApi()

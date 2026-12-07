@@ -1,7 +1,7 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
-import { resourcePath } from '../../lib/paths.mjs'
-import { toPlainText } from '../../lib/richtext.mjs'
+import { resourcePath } from '~~/lib/paths.mjs'
+import { toPlainText } from '~~/lib/richtext.mjs'
 const props = defineProps({
   item: { type: Object, required: true },
   // Termes recherchés, surlignés dans la carte.

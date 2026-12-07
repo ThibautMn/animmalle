@@ -1,4 +1,4 @@
-import { createDebounce } from '../../lib/paged-search.mjs'
+import { createDebounce } from '~~/lib/paged-search.mjs'
 
 export function useDebounce(delay) {
   const debounce = createDebounce(delay)

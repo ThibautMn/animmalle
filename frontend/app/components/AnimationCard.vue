@@ -1,9 +1,9 @@
 <script setup>
-import { formatMinutes } from '../../lib/forms.mjs'
-import { resourcePath } from '../../lib/paths.mjs'
-import { toPlainText } from '../../lib/richtext.mjs'
-import { highlightParts } from '../../lib/search.mjs'
-import { statusLabel } from '../../lib/status.mjs'
+import { formatMinutes } from '~~/lib/forms.mjs'
+import { resourcePath } from '~~/lib/paths.mjs'
+import { toPlainText } from '~~/lib/richtext.mjs'
+import { highlightParts } from '~~/lib/search.mjs'
+import { statusLabel } from '~~/lib/status.mjs'
 const props = defineProps({
   item: { type: Object, required: true },
   // Termes recherchés, surlignés dans la carte.

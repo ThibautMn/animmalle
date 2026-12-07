@@ -1,6 +1,6 @@
 <script setup>
-import { toPlainText } from '../../lib/richtext.mjs'
-import { highlightParts } from '../../lib/search.mjs'
+import { toPlainText } from '~~/lib/richtext.mjs'
+import { highlightParts } from '~~/lib/search.mjs'
 // Texte dont les termes recherchés sont entourés de <mark>, sans élément enveloppant.
 const props = defineProps({
   text: { type: String, default: '' },

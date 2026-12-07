@@ -1,6 +1,6 @@
 <script setup>
 // Une séquence d'une fiche animation en consultation.
-import { sequenceFields, sequenceRefs, formatMinutes } from '../../lib/forms.mjs'
+import { sequenceFields, sequenceRefs, formatMinutes } from '~~/lib/forms.mjs'
 defineProps({
   seq: { type: Object, required: true },
   index: { type: Number, required: true },

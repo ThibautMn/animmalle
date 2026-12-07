@@ -1,6 +1,6 @@
 <script setup>
 // Flèches vers la fiche précédente et suivante de la dernière recherche (styles dans main.css).
-import { resourcePath } from '../../lib/paths.mjs'
+import { resourcePath } from '~~/lib/paths.mjs'
 const props = defineProps({
   kind: { type: String, required: true, validator: (v) => ['animation', 'outil'].includes(v) },
   // { previous, next }, chacun facultatif.

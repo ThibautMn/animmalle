@@ -1,5 +1,5 @@
-import { foldText } from '../../lib/text.mjs'
-import * as thesaurus from '../../lib/thesaurus.mjs'
+import { foldText } from '~~/lib/text.mjs'
+import * as thesaurus from '~~/lib/thesaurus.mjs'
 
 export function useCatalog() {
   const store = useCatalogStore()

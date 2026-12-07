@@ -1,7 +1,7 @@
 <script setup>
-import { fileKind, kindFromTypeLabel } from '../../lib/files.mjs'
-import { resourcePath } from '../../lib/paths.mjs'
-import { fetchThumbnail } from '../../lib/thumbnail.mjs'
+import { fileKind, kindFromTypeLabel } from '~~/lib/files.mjs'
+import { resourcePath } from '~~/lib/paths.mjs'
+import { fetchThumbnail } from '~~/lib/thumbnail.mjs'
 
 const props = defineProps({
   items: { type: Array, required: true },

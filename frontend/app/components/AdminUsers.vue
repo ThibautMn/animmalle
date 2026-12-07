@@ -1,5 +1,5 @@
 <script setup>
-import { ROLES, roleLabel, mailNotice } from '../../lib/accounts.mjs'
+import { ROLES, roleLabel, mailNotice } from '~~/lib/accounts.mjs'
 const api = useApi()
 const route = useRoute()
 const items = ref([])

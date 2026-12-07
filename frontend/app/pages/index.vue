@@ -1,9 +1,9 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
-import { bannerImagePath } from '../../lib/paths.mjs'
-import { statusLabel } from '../../lib/status.mjs'
-import { excerpt } from '../../lib/text.mjs'
-import { firstName } from '../../lib/user.mjs'
+import { bannerImagePath } from '~~/lib/paths.mjs'
+import { statusLabel } from '~~/lib/status.mjs'
+import { excerpt } from '~~/lib/text.mjs'
+import { firstName } from '~~/lib/user.mjs'
 const session = useSessionStore()
 const api = useApi()
 const home = ref(null)

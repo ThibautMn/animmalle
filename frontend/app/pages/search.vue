@@ -1,8 +1,8 @@
 <script setup>
-import { resourcePath } from '../../lib/paths.mjs'
-import { ANIMATION_FILTER_GROUPS } from '../../lib/forms.mjs'
-import { splitTerms } from '../../lib/search.mjs'
-import { STATUSES, statusLabel } from '../../lib/status.mjs'
+import { resourcePath } from '~~/lib/paths.mjs'
+import { ANIMATION_FILTER_GROUPS } from '~~/lib/forms.mjs'
+import { splitTerms } from '~~/lib/search.mjs'
+import { STATUSES, statusLabel } from '~~/lib/status.mjs'
 const catalog = useCatalog()
 const route = useRoute()
 const tabs = [
@@ -13,10 +13,10 @@ const tabs = [
 const kind = computed(() =>
   tabs.some((tab) => tab.key === route.query.onglet) ? route.query.onglet : 'animations'
 )
-const query_text = computed(() =>
+const queryText = computed(() =>
   typeof route.query.q === 'string' ? route.query.q.trim() : ''
 )
-const terms = computed(() => splitTerms(query_text.value))
+const terms = computed(() => splitTerms(queryText.value))
 // Filtres propres à chaque onglet (cases à cocher), conservés quand on change d'onglet.
 const filters = reactive({
   animations: { statut: [], non_statut: [], tag: [], non_tag: [] },
@@ -29,7 +29,7 @@ const { items, total, page, pageCount: page_count, busy, error, search, searchSo
     endpoint: '/search',
     buildQuery: () =>
       terms.value.length
-        ? { q: query_text.value, kind: kind.value, ...filters[kind.value] }
+        ? { q: queryText.value, kind: kind.value, ...filters[kind.value] }
         : null,
     clearOnError: true,
     onResult: (result) => (counts.value = result.counts),
@@ -52,7 +52,7 @@ async function go(target) {
   if (await go_to_page(target)) window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 // Critères de la recherche de médias, pour les flèches de l'aperçu.
-const media_query = computed(() => ({ q: terms.value, ...filters.media }))
+const mediaQuery = computed(() => ({ q: terms.value, ...filters.media }))
 const summaryOf = (prefix = '') =>
   ['statut', 'tag', 'type', 'difficulte']
     .flatMap((key) =>
@@ -61,8 +61,8 @@ const summaryOf = (prefix = '') =>
       )
     )
     .filter(Boolean)
-const summary_included = computed(() => summaryOf())
-const summary_excluded = computed(() => summaryOf('non_'))
+const summaryIncluded = computed(() => summaryOf())
+const summaryExcluded = computed(() => summaryOf('non_'))
 const RESOURCE_KINDS = { animations: 'animation', outils: 'outil', media: 'media' }
 const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
 </script>
@@ -86,7 +86,7 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
         role="tab"
         :aria-selected="kind === tab.key"
         :class="['search-tab', { active: kind === tab.key }]"
-        :to="{ path: '/search', query: { q: query_text, onglet: tab.key } }"
+        :to="{ path: '/search', query: { q: queryText, onglet: tab.key } }"
         replace
       >
         {{ tab.label }}
@@ -154,7 +154,7 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
           </p>
         </div>
         <div class="results-content" :inert="busy" :aria-busy="busy">
-          <FilterSummary :included="summary_included" :excluded="summary_excluded" />
+          <FilterSummary :included="summaryIncluded" :excluded="summaryExcluded" />
           <p v-if="!busy && !error" class="muted" aria-live="polite">
             {{ total }} résultat{{ total > 1 ? 's' : '' }}
           </p>
@@ -167,7 +167,7 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
           <SequenceMedia
             v-if="kind === 'media'"
             :items="items"
-            :query="media_query"
+            :query="mediaQuery"
             details
             @deleted="
               (id) => {
