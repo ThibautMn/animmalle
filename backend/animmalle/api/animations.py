@@ -1,7 +1,5 @@
 """Animations : liste, accueil, séquences, fiche, validation, commentaires, auteurs et export."""
-from datetime import date
-
-from flask import Blueprint, abort, g, request, send_file
+from flask import Blueprint, g, request, send_file
 from marshmallow import ValidationError
 from sqlalchemy import select, or_, func, literal
 from sqlalchemy.orm import aliased, load_only
@@ -11,7 +9,7 @@ from ..constants import (EVENT_CONSULTATION, EVENT_TELECHARGEMENT, RESSOURCE_ANI
                          Statut)
 from ..models import (Animation, Media, OutilFacilitateur, Thesaurus, Commentaire,
                       RelMediaSequence, RelAnimTag, RelAnimSequence, RelOutilSequence, Sequence, Utilisateur)
-from ..schemas import AnimationSchema, SequenceSchema, CommentSchema, AuthorSchema
+from ..schemas import AnimationSchema, CommentSchema, AuthorSchema
 from .. import accounts as acc
 from .. import services as svc
 from .. import notifications
@@ -202,9 +200,7 @@ def sequences_list():
     page, size = page_args(20, 200)
     items = []
     for seq, anim_id, anim_title in g.db.execute(query.offset((page - 1) * size).limit(size)):
-        value = SequenceSchema(exclude=['materiel', 'outils']).dump(seq)
-        value['materiel'] = [mat.id for mat in seq.materiel]
-        value['outils'] = [outil.id for outil in seq.outils]
+        value = svc.sequence_dict(seq)
         value['animation'] = {'id': anim_id, 'titre': anim_title}
         items.append(value)
     return {'items': items, 'total': total, 'page': page, 'page_size': size}
@@ -265,8 +261,7 @@ def remove_animation(key):
 def validate_animation(key):
     require_admin()
     item = svc.get(Animation, key)
-    item.statut = Statut.VALIDEE
-    item.date_modif = date.today()
+    svc.validate_animation(item)
     g.db.commit()
     return svc.animation_dict(item)
 
@@ -276,8 +271,7 @@ def change_author(key):
     require_admin()
     data = payload(AuthorSchema())
     item = svc.get(Animation, key)
-    item.auteurs = data['auteurs']
-    item.date_modif = date.today()
+    svc.change_author(item, data['auteurs'])
     g.db.commit()
     return svc.animation_dict(item)
 
@@ -291,8 +285,7 @@ def comments(key):
 @bp.post('/animations/<key>/comments')
 def add_comment(key):
     animation = svc.read_animation(key)
-    item = Commentaire(fk_id_anim_id=key, auteur=g.user['name'], date=date.today(), **payload(CommentSchema()))
-    g.db.add(item)
+    item = svc.add_comment(animation, payload(CommentSchema()))
     g.db.commit()
     result = CommentSchema().dump(item)
     # Le créateur n'est pas prévenu de ses propres commentaires.
@@ -304,13 +297,7 @@ def add_comment(key):
 
 @bp.delete('/animations/<key>/comments/<int:comment_id>')
 def remove_comment(key, comment_id):
-    svc.read_animation(key)
-    item = svc.get(Commentaire, comment_id)
-    if item.fk_id_anim_id != key:
-        abort(404)
-    if not g.is_admin and item.auteur != g.user['name']:
-        abort(403)
-    g.db.delete(item)
+    svc.remove_comment(key, comment_id)
     g.db.commit()
     return '', 204
 

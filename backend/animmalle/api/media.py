@@ -1,11 +1,11 @@
 """Médiathèque."""
 from flask import Blueprint, g, request, send_file
-from sqlalchemy import select, delete, distinct, func, literal, or_
+from sqlalchemy import select, distinct, func, literal, or_
 from sqlalchemy.orm import aliased, selectinload
 
 from ..auth import require_admin
 from ..constants import RESSOURCE_MEDIA
-from ..models import Media, Thesaurus, RelMediaSequence, RelMediaThematique
+from ..models import Media, Thesaurus, RelMediaThematique
 from ..schemas import MediaSchema
 from .. import services as svc
 from .. import files
@@ -75,10 +75,7 @@ def media(key):
 
 @bp.post('/media')
 def create_media():
-    item = svc.save_media(multipart_data(MediaSchema()))
-    if file := request.files.get('file'):
-        item.url = files.store_upload(file)
-    svc.claim(RESSOURCE_MEDIA, item.id)
+    item = svc.create_media(multipart_data(MediaSchema()), request.files.get('file'))
     result = svc.media_dict(item)
     g.db.commit()
     return result, 201
@@ -96,13 +93,8 @@ def update_media(key):
 @bp.delete('/media/<int:key>')
 def remove_media(key):
     require_admin()
-    item = svc.get(Media, key)
-    for model in (RelMediaSequence, RelMediaThematique):
-        g.db.execute(delete(model).where(model.fk_media_id == key))
-    svc.release(RESSOURCE_MEDIA, key)
-    g.db.delete(item)
+    svc.delete_media(svc.get(Media, key))
     g.db.commit()
-    # Garder les fichiers : d'autres notices peuvent les référencer.
     return '', 204
 
 

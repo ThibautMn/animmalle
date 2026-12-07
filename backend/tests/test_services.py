@@ -1,0 +1,94 @@
+"""Services métier : écritures testées sans HTTP, sur une base SQLite en mémoire."""
+from datetime import date
+import unittest
+
+from flask import Flask, g
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from werkzeug.exceptions import Conflict, NotFound
+
+from animmalle import search, services as svc
+from animmalle.models import Base, Media, OutilFacilitateur, Thesaurus
+
+
+class ServiceTests(unittest.TestCase):
+    def setUp(self):
+        engine = create_engine('sqlite://')
+        search.install(engine)
+        Base.metadata.create_all(engine)
+        self.session = Session(engine)
+        context = Flask(__name__).test_request_context('/')
+        context.push()
+        self.addCleanup(context.pop)
+        self.addCleanup(self.session.close)
+        g.db = self.session
+
+    def tag(self, label, reference='', code=''):
+        item = svc.create_tag({'label': label, 'reference': reference, 'code': code})
+        self.session.flush()
+        return item
+
+    def test_get_missing_is_404(self):
+        with self.assertRaises(NotFound):
+            svc.get(Thesaurus, 99)
+
+    def media(self, **data):
+        self.tag('Types', code='ref.type_mat')
+        kind = self.tag('Photo', reference='ref.type_mat').id
+        return svc.apply_fields(Media, {'nom': 'Photo', 'description': '', 'fk_type_mat_id': kind, **data}, None, url='')
+
+    def test_touch_and_apply_fields(self):
+        item = self.media(description='')
+        self.assertIsNotNone(item.id)
+        self.assertEqual((item.nom, item.url, item.date_modif), ('Photo', '', date.today()))
+        item.date_modif = date(2020, 1, 1)
+        again = svc.apply_fields(Media, {'nom': 'Autre'}, item)
+        self.assertIs(again, item)
+        self.assertEqual((item.nom, item.date_modif), ('Autre', date.today()))
+
+    def test_taxhub_fields(self):
+        info = {'titre': '', 'auteur': 'A', 'source': '', 'licence': 'CC'}
+        fields = svc.taxhub_fields(info, 'loup.v2.jpg', {'thematiques': [3]})
+        self.assertEqual(fields, {'nom': 'loup.v2', 'fk_type_mat_id': None, 'description': 'Crédit : A - CC',
+                                  'thematiques': [3]})
+        empty = {'titre': 'T' * 150, 'auteur': '', 'source': '', 'licence': ''}
+        fields = svc.taxhub_fields(empty, 'x.png', {})
+        self.assertEqual((len(fields['nom']), fields['description'], fields['thematiques']), (100, '', []))
+
+    def test_tool_type_code_is_unique_and_ascii(self):
+        self.tag('Cat', code='ref.type_outil')
+        self.assertEqual(svc.tool_type_code('Jeu de Piste !'), 'jeu_de_piste')
+        self.tag('Jeu de piste', reference='ref.type_outil', code='jeu_de_piste')
+        self.assertEqual(svc.tool_type_code('Jeu de piste'), 'jeu_de_piste_2')
+        self.assertEqual(svc.tool_type_code('???'), 'type_outil')
+
+    def test_create_and_move_tags(self):
+        self.tag('Catégorie', code='ref.x')
+        first, second, third = (self.tag(name, reference='ref.x') for name in ('A', 'B', 'C'))
+        self.assertEqual([first.position, second.position, third.position], [0, 1, 2])
+        order = lambda items: [item.label for item in items]  # noqa: E731
+        self.assertEqual(order(svc.move_tag(third, 'up')), ['A', 'C', 'B'])
+        self.assertEqual(order(svc.move_tag(third, 'up')), ['C', 'A', 'B'])
+        self.assertEqual(order(svc.move_tag(third, 'up')), ['C', 'A', 'B'])  # déjà en tête
+        self.assertEqual(order(svc.move_tag(third, 'down')), ['A', 'C', 'B'])
+
+    def test_delete_category_in_use_is_refused(self):
+        category = self.tag('Catégorie', code='ref.x')
+        self.tag('Terme', reference='ref.x')
+        with self.assertRaises(Conflict):
+            svc.delete_tag(category)
+
+    def test_delete_media_removes_it(self):
+        item = self.media()
+        svc.delete_media(item)
+        self.session.flush()
+        self.assertIsNone(self.session.scalar(select(Media).where(Media.id == item.id)))
+
+    def test_file_info_gives_extension_only(self):
+        item = OutilFacilitateur(url='dossier/Fiche.PDF')
+        self.assertEqual(svc.file_info({}, item), {'has_file': True, 'extension': 'pdf'})
+        self.assertEqual(svc.file_info({}, OutilFacilitateur(url='')), {'has_file': False, 'extension': ''})
+
+
+if __name__ == '__main__':
+    unittest.main()

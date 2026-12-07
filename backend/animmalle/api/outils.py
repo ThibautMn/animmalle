@@ -1,11 +1,11 @@
 """Outils facilitateurs."""
 from flask import Blueprint, g, request, send_file
-from sqlalchemy import select, delete, or_
+from sqlalchemy import select, or_
 from sqlalchemy.orm import aliased
 
 from ..auth import require_admin
 from ..constants import EVENT_CONSULTATION, EVENT_TELECHARGEMENT, RESSOURCE_OUTIL
-from ..models import OutilFacilitateur, Thesaurus, RelOutilSequence
+from ..models import OutilFacilitateur, Thesaurus
 from ..schemas import OutilSchema
 from .. import services as svc
 from .. import files
@@ -56,10 +56,7 @@ def outil(key):
 
 @bp.post('/outils')
 def create_outil():
-    item = svc.save_outil(multipart_data(OutilSchema()))
-    if file := request.files.get('file'):
-        item.url = files.store_upload(file)
-    svc.claim(RESSOURCE_OUTIL, item.id)
+    item = svc.create_outil(multipart_data(OutilSchema()), request.files.get('file'))
     result = svc.outil_dict(item)
     g.db.commit()
     return result, 201
@@ -77,12 +74,8 @@ def update_outil(key):
 @bp.delete('/outils/<int:key>')
 def remove_outil(key):
     require_admin()
-    item = svc.get(OutilFacilitateur, key)
-    g.db.execute(delete(RelOutilSequence).where(RelOutilSequence.fk_outil_id == key))
-    svc.release(RESSOURCE_OUTIL, key)
-    g.db.delete(item)
+    svc.delete_outil(svc.get(OutilFacilitateur, key))
     g.db.commit()
-    # Garder les fichiers : d'autres notices peuvent les référencer.
     return '', 204
 
 

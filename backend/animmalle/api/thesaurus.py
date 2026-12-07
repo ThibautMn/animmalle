@@ -1,14 +1,9 @@
 """Thésaurus et pictogrammes."""
-import re
-import unicodedata
-
-from flask import Blueprint, abort, g, request, send_file
+from flask import Blueprint, g, request, send_file
 from marshmallow import ValidationError
-from sqlalchemy import select, func
-from werkzeug.exceptions import HTTPException
+from sqlalchemy import select
 
 from ..auth import require_thesaurus_editor
-from ..constants import REF_TYPE_OUTIL
 from ..models import Thesaurus
 from ..schemas import ThesaurusSchema
 from .. import services as svc
@@ -26,50 +21,19 @@ def thesaurus():
     return {'items': ThesaurusSchema(many=True).dump(g.db.scalars(query))}
 
 
-def tool_type_code(label):
-    """Code libre tiré du libellé : il nomme la page `/pages/<code>` du type d'outil."""
-    plain = unicodedata.normalize('NFKD', label).encode('ascii', 'ignore').decode().lower()
-    base = re.sub(r'[^a-z0-9]+', '_', plain).strip('_')[:70] or 'type_outil'
-    used = set(g.db.scalars(select(Thesaurus.code)))
-    code, number = base, 1
-    while code in used:
-        number += 1
-        code = f'{base}_{number}'
-    return code
-
-
 @bp.post('/thesaurus')
 def create_tag():
     require_thesaurus_editor()
-    data = payload(ThesaurusSchema())
-    if data['reference']:
-        if not g.db.scalar(select(Thesaurus.id).where(Thesaurus.reference == '', Thesaurus.code == data['reference'])):
-            raise ValidationError({'reference': ['Catégorie introuvable.']})
-    elif not data['code']:
-        raise ValidationError({'code': ['Code requis pour une catégorie.']})
-    if data['reference'] == REF_TYPE_OUTIL and not data['code']:
-        data['code'] = tool_type_code(data['label'])
-    last = g.db.scalar(select(func.max(Thesaurus.position)).where(Thesaurus.reference == data['reference']))
-    item = Thesaurus(**data, position=0 if last is None else last + 1)
-    g.db.add(item)
+    item = svc.create_tag(payload(ThesaurusSchema()))
     g.db.commit()
     return ThesaurusSchema().dump(item), 201
-
-
-def label_shared(item):
-    # Le pictogramme est nommé d'après le libellé : un autre terme homonyme l'utilise peut-être.
-    return bool(g.db.scalar(select(Thesaurus.id).where(Thesaurus.label == item.label, Thesaurus.id != item.id)))
 
 
 @bp.put('/thesaurus/<int:key>')
 def update_tag(key):
     require_thesaurus_editor()
     item = svc.get(Thesaurus, key)
-    data = payload(ThesaurusSchema(only=('label',)))
-    old_label, shared = item.label, label_shared(item)
-    item.label = data['label']
-    g.db.flush()  # contraintes vérifiées (libellé déjà pris : 409) avant de toucher au fichier
-    files.rename_pictogram(item, old_label, shared=shared)
+    svc.rename_tag(item, payload(ThesaurusSchema(only=('label',)))['label'])
     g.db.commit()
     return ThesaurusSchema().dump(item)
 
@@ -81,13 +45,7 @@ def move_tag(key):
     direction = (request.get_json(silent=True) or {}).get('direction')
     if direction not in ('up', 'down'):
         raise ValidationError({'direction': ['Valeur attendue : up ou down.']})
-    siblings = list(g.db.scalars(select(Thesaurus).where(Thesaurus.reference == item.reference).order_by(Thesaurus.position, Thesaurus.label, Thesaurus.id)))
-    index = siblings.index(item)
-    target = index - 1 if direction == 'up' else index + 1
-    if 0 <= target < len(siblings):
-        siblings[index], siblings[target] = siblings[target], siblings[index]
-    for number, sibling in enumerate(siblings):
-        sibling.position = number
+    siblings = svc.move_tag(item, direction)
     g.db.commit()
     return {'items': ThesaurusSchema(many=True).dump(siblings)}
 
@@ -95,17 +53,7 @@ def move_tag(key):
 @bp.delete('/thesaurus/<int:key>')
 def remove_tag(key):
     require_thesaurus_editor()
-    item = svc.get(Thesaurus, key)
-    if item.reference == '' and g.db.scalar(select(Thesaurus.id).where(Thesaurus.reference == item.code)):
-        abort(409, description='Catégorie encore utilisée.')
-    shared = label_shared(item)
-    g.db.delete(item)
-    g.db.flush()  # terme encore référencé : 409 avant de supprimer le pictogramme
-    if not shared:
-        try:
-            files.pictogram_path(item).unlink(missing_ok=True)
-        except (OSError, HTTPException):
-            pass
+    svc.delete_tag(svc.get(Thesaurus, key))
     g.db.commit()
     return '', 204
 

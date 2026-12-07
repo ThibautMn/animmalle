@@ -1,6 +1,5 @@
 """Aides de lecture des requêtes partagées par les routes (corps, pagination, tri, filtres, envoi de fichier)."""
 from dataclasses import dataclass
-from datetime import date
 import json
 
 from flask import abort, g, request, current_app
@@ -9,7 +8,7 @@ from sqlalchemy import select, func, or_
 
 from ..constants import Statut
 from ..models import EvenementUsage
-from .. import files
+from .. import services as svc
 
 
 @dataclass
@@ -149,7 +148,6 @@ def upload_file(item):
     file = request.files.get('file')
     if not file:
         abort(422, description='Champ multipart file requis.')
-    item.url = files.store_upload(file)
-    item.date_modif = date.today()
+    svc.attach_file(item, file)
     g.db.commit()
     return item
