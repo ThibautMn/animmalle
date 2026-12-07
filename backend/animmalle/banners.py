@@ -61,7 +61,8 @@ def listing():
 def set_position(name, value):
     data = _positions()
     data[name] = value
-    _write({k: v for k, v in data.items() if k in names()})
+    existing = set(names())
+    _write({k: v for k, v in data.items() if k in existing})
 
 
 def remove(name):

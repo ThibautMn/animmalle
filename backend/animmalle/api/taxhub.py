@@ -6,13 +6,12 @@ from .. import services as svc
 from .. import taxhub
 
 bp = Blueprint('taxhub', __name__)
-MIN_SEARCH_CHARS = 3
 
 
 @bp.get('/taxhub/taxa')
 def taxhub_search():
     term = request.args.get('q', '').strip()[:100]
-    return {'items': taxhub.search_taxa(term) if len(term) >= MIN_SEARCH_CHARS else []}
+    return {'items': taxhub.search_taxa(term) if len(term) >= taxhub.MIN_SEARCH_CHARS else []}
 
 
 @bp.get('/taxhub/taxa/<int:cd_ref>')

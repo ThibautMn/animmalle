@@ -49,7 +49,10 @@ def _http_json(req):
 
 
 def discovery():
-    """Document de découverte du fournisseur, lu une fois par processus et par URL."""
+    """Document de découverte du fournisseur, lu une fois par processus et par URL.
+
+    Le cache n'expire jamais : si le fournisseur change ses points d'accès, le service doit être redémarré.
+    """
     url = settings()['discovery_url']
     if url not in _discovery:
         _discovery[url] = _http_json(url)

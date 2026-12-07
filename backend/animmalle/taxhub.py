@@ -17,6 +17,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .models import TaxonMedia
 
 TIMEOUT = 15
+MIN_SEARCH_CHARS = 3  # longueur minimale d'une saisie pour interroger TaxHub
 
 
 def enabled():
@@ -53,6 +54,8 @@ def _json(path, params=None):
 # Taxons dont TaxHub publie au moins un média. La liste complète des médias TaxHub (/tmedias/, quelques Mo) est
 # relue une fois par jour ; les taxons déjà enregistrés en base (table taxon_media) restent proposés même si
 # leur média disparaît. Si cette liste est indisponible, seuls les premiers candidats sont vérifiés un par un.
+# `_NO_MEDIA` : taxons sans média (cd_ref -> instant du constat), valables _CACHE_SECONDS. Dictionnaire de module
+# par processus, simplement vidé au-delà de 5 000 entrées : suffisant, sans éviction plus fine.
 _NO_MEDIA = {}
 _CACHE_SECONDS = 600
 _ILLUSTRATED_SECONDS = 24 * 3600
@@ -126,6 +129,11 @@ def _has_media(base, cd_ref, known):
 
 
 def _plain(text):
+    """Comparaison et tri des noms : sans accents ni casse.
+
+    Distinct de `search.fold` (conserve la longueur du texte pour positionner les extraits) : ici les lettres sans
+    décomposition ASCII (œ, æ…) sont supprimées et `casefold` développe ß, ce qui ne conviendrait pas aux extraits.
+    """
     return unicodedata.normalize('NFD', text).encode('ascii', 'ignore').decode().casefold()
 
 

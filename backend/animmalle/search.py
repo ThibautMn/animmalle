@@ -30,8 +30,8 @@ def fold(text):
     return ''.join(_fold_char(char) for char in text)
 
 
-_ACCENTED = ''.join(char for char in map(chr, range(0xC0, 0x180)) if fold(char) != char.lower() or char != char.lower())
-_ACCENTED = ''.join(char for char in _ACCENTED if fold(char) != char and fold(char).isascii())
+# Lettres latines accentuées (U+00C0-U+017F) que `fold` ramène à une lettre ASCII : table de `translate` en SQL.
+_ACCENTED = ''.join(char for char in map(chr, range(0xC0, 0x180)) if fold(char) != char and fold(char).isascii())
 _PLAIN = fold(_ACCENTED)
 
 
@@ -123,20 +123,23 @@ def term_patterns(values):
         yield pattern, f'%.{pattern[1:-1]}'
 
 
+def _strip_tags(value):
+    """Contenu sans balises : une fin de bloc (</p>, <br>…) devient un saut de ligne, les autres balises une espace."""
+    return _TAG.sub(' ', _BLOCK_END.sub('\n', value)) if '<' in value else value
+
+
 def plain_text(value):
     """Texte brut d'un contenu éventuellement issu de l'éditeur riche."""
     if not value:
         return ''
-    value = _TAG.sub(' ', _BLOCK_END.sub('\n', value)) if '<' in value else value
-    return _SPACES.sub(' ', html.unescape(value)).strip()
+    return _SPACES.sub(' ', html.unescape(_strip_tags(value))).strip()
 
 
 def first_lines(value, lines=4, limit=400):
     """Début d'un contenu : ses premières lignes (paragraphes), tronquées à `limit` caractères."""
     if not value:
         return ''
-    value = _TAG.sub(' ', _BLOCK_END.sub('\n', value)) if '<' in value else value
-    rows = [_SPACES.sub(' ', row).strip() for row in html.unescape(value).split('\n')]
+    rows = [_SPACES.sub(' ', row).strip() for row in html.unescape(_strip_tags(value)).split('\n')]
     text = '\n'.join([row for row in rows if row][:lines])
     if len(text) > limit:
         cut = text.rfind(' ', 0, limit)
