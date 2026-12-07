@@ -1,0 +1,74 @@
+.preview-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 480px);
+  gap: 20px;
+  align-items: start;
+}
+.media-details {
+  min-width: 0;
+  margin-top: 20px;
+  overflow-y: auto;
+  max-height: 70vh;
+}
+.media-details h3 {
+  margin: 0 0 8px;
+}
+@media (max-width: 800px) {
+  .preview-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.preview-dialog:has(.preview-layout) {
+  width: min(1400px, 96vw);
+}
+
+.preview-dialog .toolbar {
+  align-items: center;
+}
+.dialog-actions {
+  display: flex;
+  gap: 8px;
+}
+.dialog-actions [data-tooltip] {
+  position: relative;
+}
+.dialog-actions [data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #222;
+  color: #fff;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+  z-index: 10;
+}
+.dialog-actions [data-tooltip]:hover::after,
+.dialog-actions [data-tooltip]:has(:focus-visible)::after,
+.dialog-actions [data-tooltip]:focus-visible::after {
+  opacity: 1;
+}
+.preview-dialog .toolbar h2 {
+  flex: 1;
+  margin: 0;
+}
+.dialog-actions .close-button {
+  background: #374151;
+  border: 1px solid #374151;
+  color: #fff;
+}
+.dialog-actions .close-button svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 3;
+}
+.dialog-actions .close-button:hover,
+.dialog-actions .close-button:focus-visible {
+  background: #111827;
+}

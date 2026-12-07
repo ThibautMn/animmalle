@@ -1,0 +1,321 @@
+.media-add {
+  min-width: 0;
+  margin: 0;
+}
+.media-add-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 8px;
+  border: 2px dashed var(--c-line);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.media-add-tile:hover,
+.media-add-tile:focus-visible {
+  border-color: currentColor;
+}
+.media-add-dialog {
+  width: min(800px, 94vw);
+  max-height: 90vh;
+  padding: 20px;
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+}
+.media-add-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.media-add-dialog form,
+.media-add-dialog form > label {
+  display: grid;
+  gap: 8px;
+}
+.media-add-dialog .choices label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.media-add-dialog form {
+  gap: 14px;
+}
+.media-add-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--c-line);
+}
+.media-add-tabs button {
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.media-add-tabs button.active {
+  border-bottom-color: currentColor;
+  font-weight: 600;
+}
+.media-add-dialog.media-library {
+  width: min(1100px, 94vw);
+}
+.media-add-dialog .file-picker-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.file-picker {
+  position: relative;
+}
+.file-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 5px;
+  cursor: pointer;
+  font-weight: 400;
+}
+.file-picker-button {
+  padding: 10px 20px;
+  border-radius: var(--radius);
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.file-picker:hover .file-picker-button {
+  background: var(--c-primary-hover);
+}
+.file-picker-input:focus-visible + .file-picker-row .file-picker-button {
+  box-shadow: 0 0 0 3px var(--c-primary-soft);
+}
+.file-picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pnc-intro {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+.pnc-search {
+  position: relative;
+}
+.pnc-search input {
+  width: 100%;
+}
+.pnc-suggestions {
+  max-height: 280px;
+  margin: 2px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  background: Canvas;
+  list-style: none;
+}
+.pnc-suggestions button {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pnc-suggestions button:hover,
+.pnc-suggestions button:focus-visible {
+  background: rgb(37 99 235 / 15%);
+}
+.pnc-suggestions em,
+.pnc-taxon em {
+  margin-left: 0.5em;
+}
+.pnc-suggestions small {
+  margin-left: 0.25em;
+}
+.pnc-empty {
+  padding: 8px 12px;
+}
+.pnc-library .thumbnail-preview {
+  display: block;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.pnc-library .video-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+.pnc-credit {
+  display: block;
+  opacity: 0.75;
+}
+.selectable-thumb {
+  position: relative;
+  display: block;
+}
+.media-add-dialog .thumbnail-preview > button {
+  position: relative;
+  cursor: pointer;
+}
+.add-media-button {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #2563eb;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+}
+.add-media-button svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.5;
+}
+.add-media-button:hover,
+.add-media-button:focus-visible {
+  background: #1d4ed8;
+}
+.add-media-button::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #222;
+  color: #fff;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.add-media-button:hover::after,
+.add-media-button:focus-visible::after {
+  opacity: 1;
+}
+.media-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+.tag-picker-plain {
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+}
+.tag-picker-plain legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.duration-range {
+  margin-top: 10px;
+}
+.duration-range-title {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.duration-range-fields {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.duration-range-fields label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  font-weight: 400;
+}
+.catalog-layout .duration-range-fields .duration-stepper {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  margin-top: 0;
+}
+.catalog-layout .duration-range-fields .duration-stepper button {
+  width: 24px;
+  font-size: 1rem;
+}
+.catalog-layout.with-sidebar
+  .filters
+  .duration-range-fields
+  .duration-stepper
+  input {
+  padding: 4px 2px;
+  font-size: 0.85rem;
+}
+.catalog-layout.with-sidebar .filters .duration-range-fields label {
+  font-size: 0.85rem;
+}
+.catalog-layout .duration-range-fields .duration-stepper button {
+  width: 24px;
+  font-size: 0.85rem;
+}
+.catalog-layout .duration-range-fields label {
+  flex: none;
+}
+.catalog-layout .duration-range-fields .duration-stepper {
+  flex: none;
+  width: 100px;
+}
+
+.search-field {
+  display: grid;
+  gap: 8px;
+}
+.search-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.search-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.resource-list mark {
+  background: #ffe66d;
+  color: inherit;
+  padding: 0 1px;
+  border-radius: 2px;
+}

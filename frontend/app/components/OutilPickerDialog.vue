@@ -43,10 +43,3 @@ defineExpose({ open, close })
     />
   </dialog>
 </template>
-<style>
-.outil-picker-dialog {
-  width: min(1200px, 96vw);
-  height: 90vh;
-  overflow-y: auto;
-}
-</style>

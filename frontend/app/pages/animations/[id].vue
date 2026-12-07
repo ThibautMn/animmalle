@@ -309,13 +309,13 @@ onMounted(load)
 <style scoped src="~/assets/fiche-block.css"></style>
 <style scoped>
 .block-objectifs {
-  --accent: #1f8a70;
+  --accent: var(--c-seq-intro);
 }
 .block-pre_anim {
-  --accent: #3a6fc4;
+  --accent: var(--c-seq-bleu);
 }
 .block-post_anim {
-  --accent: #8a4fc0;
+  --accent: var(--c-seq-dvp);
 }
 .block-public_specifique {
   --accent: #7a7167;

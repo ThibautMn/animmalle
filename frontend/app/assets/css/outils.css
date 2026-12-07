@@ -1,0 +1,738 @@
+/* Outils facilitateurs : grille de cartes compactes */
+.tool-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tool-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 16px 18px;
+  min-width: 0;
+  box-shadow: 0 2px 8px rgb(74 63 122 / 14%);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.tool-card:hover {
+  border-color: var(--c-primary-light);
+  box-shadow: var(--shadow-hover);
+}
+.tool-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 0 10px;
+  margin-bottom: 4px;
+  background: none;
+  border-bottom: 1px solid var(--c-line);
+  position: static;
+  z-index: auto;
+}
+.tool-head h2 {
+  margin: 0;
+  font-size: 1.35rem;
+  overflow-wrap: anywhere;
+}
+.tool-head h2 a {
+  color: var(--c-text);
+  text-decoration: none;
+}
+.tool-head h2 a:hover {
+  color: var(--c-primary-dark);
+}
+.tool-head .badge {
+  flex: none;
+  white-space: nowrap;
+}
+.tool-desc {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+}
+.tool-line {
+  margin: 0;
+  font-size: 0.9rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* Actions des outils : boutons discrets, teintés au survol */
+.tool-foot .resource-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.tool-foot .resource-actions .icon-button {
+  min-width: 36px;
+  min-height: 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--c-muted);
+  border-radius: 50%;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.tool-foot .resource-actions .icon-button:hover:not(:disabled) {
+  background: var(--c-primary-soft);
+  color: var(--c-primary-dark);
+}
+.tool-foot .resource-actions .icon-button.danger:hover:not(:disabled) {
+  background: #fbe9e7;
+  color: var(--c-danger);
+}
+.tool-foot .resource-actions .icon-button:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 1px;
+}
+.tool-foot .resource-actions .icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.tool-foot .resource-actions {
+  flex: none;
+  margin: -6px -8px 0 auto;
+}
+.tool-head h2 {
+  flex: 1;
+  min-width: 0;
+}
+
+.tool-badges {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 6px;
+}
+.tool-badges .badge {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 12px;
+  line-height: 1;
+}
+
+.tool-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 0;
+  border-top: 0;
+  font-size: inherit;
+}
+.tool-foot .resource-actions {
+  flex: none;
+  margin: -4px -8px -6px auto;
+}
+.tool-foot .resource-actions .pi {
+  font-size: 1.15rem;
+}
+
+/* Outils facilitateurs : fond légèrement lavande, comme la pédathèque */
+.catalog-layout.tools-tint .filters {
+  border: 1.5px solid var(--c-outil-line);
+  background: var(--c-outil-soft);
+  box-shadow: 0 2px 8px rgb(74 63 122 / 12%);
+}
+/* Groupes de filtres (Type d'outil, Difficulté) sans encadré */
+.catalog-layout.tools-tint .filters fieldset {
+  border: 0;
+  padding: 0;
+  margin: 12px 0;
+}
+.catalog-layout.tools-tint .filters legend {
+  padding: 0;
+}
+.catalog-layout.tools-tint .filters legend {
+  margin-bottom: 10px;
+}
+.catalog-layout.tools-tint .search-field > label {
+  font-size: inherit;
+}
+
+/* Fiche d'un outil facilitateur : texte à gauche, vignette et matériel à droite. */
+.tool-header {
+  align-items: flex-start;
+}
+.tool-title {
+  display: grid;
+  gap: 4px;
+}
+.tool-title h1 {
+  margin: 0;
+}
+.tool-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tool-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 12px;
+}
+.tool-body-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tool-main,
+.tool-side {
+  display: grid;
+  gap: 12px;
+}
+.tool-side .tool-thumb {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+@media (max-width: 800px) {
+  .tool-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.tool-header .tool-badges .badge {
+  padding: 6px 14px;
+  font-size: 1rem;
+}
+/* Encart global qui regroupe les encarts de la fiche. */
+.tool-sheet {
+  margin-top: 12px;
+  padding: 16px;
+  border: 1.5px solid var(--c-outil-line);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  box-shadow: 0 2px 8px rgb(74 63 122 / 12%);
+}
+/* Titre, date et pastilles alignés sur le texte des encarts (même marge que .card). */
+.tool-sheet .tool-header {
+  padding: 0 22px;
+}
+/* Encarts de la fiche outil : même forme que les blocs « Déroulement » des animations. */
+.tool-block {
+  --accent: var(--c-outil);
+  min-width: 0;
+  margin: 0;
+  padding: 8px 20px 14px 22px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, white);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+}
+.tool-block legend {
+  padding: 0 10px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: color-mix(in srgb, var(--accent) 75%, black);
+}
+.tool-block .prose {
+  margin: 0;
+}
+.tool-block-materiel {
+  background: color-mix(in srgb, var(--accent) 7%, white);
+}
+.tool-block-variante {
+  --accent: #d9822b;
+  background: color-mix(in srgb, var(--accent) 7%, white);
+}
+/* Pastilles collées au coin supérieur droit de l'encart général. */
+.tool-sheet {
+  position: relative;
+}
+.tool-sheet .tool-header .tool-badges {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  justify-content: flex-end;
+  max-width: 45%;
+}
+.tool-sheet .tool-header {
+  padding-right: 280px;
+}
+@media (max-width: 800px) {
+  .tool-sheet .tool-header {
+    padding-right: 22px;
+    padding-top: 40px;
+  }
+}
+
+.nav-arrow {
+  position: fixed;
+  top: 50%;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 76px;
+  transform: translateY(-50%);
+  border-radius: var(--radius);
+  background: var(--c-primary-mid);
+  color: var(--c-primary-dark);
+  font-size: 2.4rem;
+  line-height: 1;
+  text-decoration: none;
+  box-shadow: 0 2px 8px rgb(180 100 0 / 20%);
+  opacity: 0.85;
+  transition: opacity 0.15s;
+}
+.nav-arrow:hover,
+.nav-arrow:focus-visible {
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  opacity: 1;
+}
+.nav-prev {
+  left: 6px;
+}
+.nav-next {
+  right: 6px;
+}
+@media (max-width: 900px) {
+  .nav-arrow {
+    width: 30px;
+    height: 48px;
+  }
+}
+
+.actions-end {
+  justify-content: flex-end;
+}
+/* Au-dessus des pastilles de l'encart, pour que les info-bulles ne soient pas masquées. */
+.actions-end,
+.tip-below {
+  position: relative;
+  z-index: 30;
+}
+.form-buttons,
+.add-sequence {
+  display: flex;
+  gap: 8px;
+}
+.nav-arrow[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  text-align: left;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.nav-prev[data-tooltip]::after {
+  left: calc(100% + 8px);
+}
+.nav-next[data-tooltip]::after {
+  right: calc(100% + 8px);
+}
+.nav-arrow[data-tooltip]:hover::after,
+.nav-arrow[data-tooltip]:focus-visible::after {
+  opacity: 1;
+}
+
+/* Édition d'un outil facilitateur : mêmes encarts que la fiche. */
+.tool-edit {
+  border: 0;
+  padding: 0;
+}
+.tool-title-edit {
+  flex: 1;
+  min-width: 0;
+}
+.tool-title-edit .tool-name-input {
+  width: 100%;
+  margin: 0;
+  font-size: clamp(1.7rem, 3.5vw, 2.5rem);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+.tool-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 72px;
+}
+
+.required-mark {
+  color: #d00000;
+  font-weight: 700;
+}
+.tool-name-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.tool-name-row .required-mark {
+  font-size: 1.4rem;
+  line-height: 1;
+}
+.tool-refs > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tool-refs > div select {
+  margin-top: 0;
+  width: auto;
+  min-width: 160px;
+}
+
+/* Pièce jointe d'un outil en édition : un clic sur la vignette ouvre le remplacement. */
+.outil-attachment {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.outil-attachment-button {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  overflow: hidden;
+}
+.outil-attachment-hover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+  font-size: 0.9rem;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.outil-attachment-button:hover .outil-attachment-hover,
+.outil-attachment-button:focus-visible .outil-attachment-hover {
+  opacity: 1;
+}
+.outil-attachment-hover .pi {
+  font-size: 1.4rem;
+}
+.outil-attachment figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+/* Aperçu du fichier choisi dans la fenêtre d'ajout. */
+.file-preview {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--c-line) 20%, transparent);
+}
+.file-preview img,
+.file-preview video {
+  max-width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+}
+.file-preview audio {
+  width: 100%;
+}
+.file-preview iframe {
+  width: 100%;
+  height: 260px;
+  border: 0;
+}
+.file-preview-name {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Vignette de la pièce jointe en édition : l'image recouvre toute la vignette (recadrée si besoin). */
+.outil-attachment-button .video-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: cover;
+  object-position: center;
+}
+.outil-attachment-button .thumbnail-pdf img {
+  object-position: top;
+}
+
+/* Le trait d'un encart passe au milieu de sa légende : la vignette est descendue d'autant
+   pour que son haut soit aligné avec le haut du cadre « Description / Consigne ». */
+.tool-side > :first-child:not(fieldset) {
+  margin-top: calc(0.98rem * 1.6 / 2);
+}
+/* Colonne de droite 12 % plus étroite, et l'encart général se resserre d'autant (4 % du corps)
+   pour ne laisser aucun vide à droite. */
+@media (min-width: 801px) {
+  .tool-body:not(.tool-body-single) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 0.88fr);
+  }
+  .tool-sheet:has(.tool-side) {
+    max-width: 96%;
+  }
+  /* Barre d'actions de la fiche : même largeur que l'encart général pour que son bord droit coïncide. */
+  .actions-end.actions-narrow {
+    max-width: 96%;
+  }
+}
+
+/* Aperçu d'un PDF choisi mais pas encore enregistré : première page, sans interaction. */
+.pdf-live iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+  pointer-events: none;
+}
+
+/* Fenêtre d'ajout : croix de fermeture, puis aperçu à gauche et informations à droite. */
+.media-add-dialog .dialog-close {
+  margin-left: auto;
+}
+.file-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.file-details .file-preview {
+  min-height: 140px;
+  align-items: center;
+}
+.file-info {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.file-info p {
+  margin: 0;
+}
+.file-info-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.file-forbidden {
+  color: #d00000;
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  .file-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Info-bulles sur fond blanc des icônes d'action de la liste des outils. */
+.resource-actions [data-tooltip] {
+  position: relative;
+}
+.resource-actions [data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+  font-size: 0.9rem;
+  font-weight: normal;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+  z-index: 20;
+}
+.resource-actions [data-tooltip]:hover::after,
+.resource-actions [data-tooltip]:has(:focus-visible)::after,
+.resource-actions [data-tooltip]:focus-visible::after {
+  opacity: 1;
+}
+
+/* Info-bulles de la fiche d'un outil : sous les boutons d'action, au-dessus en édition. */
+.actions-end [data-tooltip],
+.tool-edit [data-tooltip],
+.tip-below [data-tooltip],
+.tip-above [data-tooltip] {
+  position: relative;
+}
+.actions-end [data-tooltip]::after,
+.tool-edit [data-tooltip]::after,
+.tip-below [data-tooltip]::after,
+.tip-above [data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  right: 0;
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+  font-size: 0.9rem;
+  font-weight: normal;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+  z-index: 20;
+}
+.actions-end [data-tooltip]::after,
+.tip-below [data-tooltip]::after {
+  top: calc(100% + 6px);
+}
+.tool-edit [data-tooltip]::after,
+.tip-above [data-tooltip]::after {
+  bottom: calc(100% + 6px);
+}
+.tip-start [data-tooltip]::after {
+  left: 0;
+  right: auto;
+}
+.tool-edit .media-add-tile[data-tooltip]::after,
+.tool-edit .secondary[data-tooltip]::after {
+  left: 0;
+  right: auto;
+}
+.actions-end [data-tooltip]:hover::after,
+.actions-end [data-tooltip]:has(:focus-visible)::after,
+.actions-end [data-tooltip]:focus-visible::after,
+.tool-edit [data-tooltip]:hover::after,
+.tool-edit [data-tooltip]:focus-visible::after,
+.tip-below [data-tooltip]:hover::after,
+.tip-below [data-tooltip]:focus-visible::after,
+.tip-above [data-tooltip]:hover::after,
+.tip-above [data-tooltip]:focus-visible::after {
+  opacity: 1;
+}
+
+/* Fenêtre de confirmation de suppression (outil, animation, média). */
+.confirm-dialog {
+  width: min(92vw, 520px);
+  padding: 32px 36px 28px;
+  border: 2px solid #374151;
+  border-radius: 12px;
+  background: #fff;
+  color: #222;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 35%);
+}
+.confirm-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.confirm-dialog p {
+  margin: 0 0 28px;
+  font-size: 1.25rem;
+  line-height: 1.45;
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+}
+.confirm-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.confirm-actions svg {
+  width: 22px;
+  height: 22px;
+}
+.confirm-cancel {
+  border: 1px solid #86c99b;
+  background: #d6f2de;
+  color: #14532d;
+}
+.confirm-cancel:hover,
+.confirm-cancel:focus-visible {
+  background: #bfe8cb;
+}
+.confirm-ok {
+  border: 1px solid #e59a9a;
+  background: #fbd9d9;
+  color: #7f1d1d;
+}
+.confirm-ok:hover,
+.confirm-ok:focus-visible {
+  background: #f6c2c2;
+}
+.tool-title h3 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+/* Outil facilitateur intégré à une séquence : bordure gauche de la couleur des outils. */
+.seq-outils .tool-sheet {
+  margin-top: 0;
+  border-left: 6px solid var(--c-outil);
+  border-radius: 16px;
+  background: var(--c-outil-soft);
+}
+.tool-kicker {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--c-outil);
+}
+/* L'en-tête d'une fiche d'outil défile avec la page (la règle globale « header » est collante). */
+.tool-sheet > header {
+  position: static;
+  z-index: auto;
+  border-bottom: 0;
+  background: transparent;
+}

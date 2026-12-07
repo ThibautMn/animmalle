@@ -1,0 +1,112 @@
+/* Boutons propres au téléphone (menu principal, filtres de la pédathèque). */
+.menu-toggle,
+.filters-toggle,
+.logout i {
+  display: none;
+}
+.filter-boxes {
+  display: contents;
+}
+
+/* Téléphone et tablette : menu principal replié, déconnexion en icône. */
+@media (max-width: 1180px) {
+  header {
+    gap: 8px 10px;
+  }
+  .userbox {
+    gap: 8px;
+  }
+  .logout i {
+    display: inline-block;
+    font-size: 1.25rem;
+  }
+  .logout span {
+    display: none;
+  }
+  .logout,
+  .menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .menu-toggle {
+    margin: 0;
+    background: var(--c-primary-soft);
+    color: var(--c-primary-dark);
+    font-size: 1.35rem;
+  }
+  .menu-toggle:hover:not(:disabled) {
+    background: var(--c-primary-mid);
+  }
+  .menu-toggle i {
+    font-size: inherit;
+  }
+  /* Ordre : titre, compte et bouton du menu ; recherche ; menu déplié. */
+  .topnav {
+    display: none;
+    order: 6;
+    flex: 1 1 100%;
+    flex-direction: column;
+  }
+  .topnav.open {
+    display: flex;
+  }
+  .site-search {
+    order: 5;
+    flex: 1 1 100%;
+  }
+  .catalog-layout .duration-range-fields {
+    flex-wrap: wrap;
+  }
+}
+
+/* Téléphone. */
+@media (max-width: 760px) {
+  /* Faute de place, la pastille des initiales laisse le menu sur la ligne du titre. */
+  .userbox .avatar {
+    display: none;
+  }
+  .filters-toggle {
+    display: flex;
+    width: 100%;
+    margin-top: 12px;
+  }
+  .filter-boxes {
+    display: none;
+  }
+  .filter-boxes.open {
+    display: contents;
+  }
+  /* Médiathèque et séquences d'une animation : deux médias par ligne. */
+  .sequence-images {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Tablette. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  /* Pédathèque : filtres sur un tiers de la largeur. */
+  .catalog-layout.with-sidebar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 16px;
+  }
+  .catalog-layout.with-sidebar .filters {
+    position: sticky;
+    max-height: calc(100vh - 32px);
+    padding: 14px;
+  }
+  .catalog-layout .author-row {
+    flex-wrap: wrap;
+  }
+  .catalog-layout .author-row label {
+    flex-basis: 100%;
+  }
+  /* Médiathèque et séquences d'une animation : trois médias par ligne. */
+  .sequence .sequence-images,
+  .catalog-results .sequence-images {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

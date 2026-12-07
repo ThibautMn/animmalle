@@ -352,3 +352,14 @@ terminée ; affichage réel non vérifié.
 - ESLint n’est pas installé : proposé, non imposé.
 
 Validation : `npm test` (62 tests) et `npm run build` réussis ; formatage dans un commit séparé.
+
+## Feuilles de style
+
+`app/assets/main.css` ne contient que des `@import` vers les partiels de `app/assets/css/` (base, accueil,
+formulaires, medias, catalogue, ajout-media, dialogues, editeur, outils, recherche, comptes, responsive,
+selecteurs). L’ordre des imports reprend l’ordre d’origine du fichier unique : la cascade est inchangée,
+n’en déplacez pas un sans vérifier les surcharges. Les styles des fenêtres `OutilPickerDialog` et
+`SequencePickerDialog` (auparavant des `<style>` non scopés) sont dans `selecteurs.css`, chargé en dernier.
+Les couleurs des outils (`--c-outil*`) et des séquences (`--c-seq-*`) sont des variables de `:root` (`base.css`).
+Les règles de l’impression restent dans `formulaires.css` ; les `@media` ne sont pas fusionnés pour ne pas
+modifier la cascade.

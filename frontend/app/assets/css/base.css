@@ -1,0 +1,212 @@
+:root {
+  color-scheme: light;
+  --c-bg: #fff;
+  --c-surface: #fff;
+  --c-soft: #fffaf3;
+  --c-text: #26221e;
+  --c-muted: #7a7167;
+  --c-line: #efe6da;
+  --c-primary: #ed8b00;
+  --c-primary-hover: #d87d00;
+  --c-primary-dark: #b25f00;
+  --c-primary-soft: #fff4e3;
+  --c-primary-mid: #ffe6c4;
+  --c-primary-light: #ffd9a3;
+  --c-on-primary: #2a1707;
+  --c-danger: #b3261e;
+  --c-outil: #6a55b8;
+  --c-outil-line: #d6cfee;
+  --c-outil-soft: #f5f3fb;
+  --c-seq-intro: #1f8a70;
+  --c-seq-dvp: #8a4fc0;
+  --c-seq-conclu: #c4366b;
+  --c-seq-bleu: #3a6fc4;
+  --c-seq-ocre: #b07a1a;
+  --radius: 5px;
+  --radius-sm: 5px;
+  --shadow-hover: 0 6px 18px rgb(180 100 0 / 10%);
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  color: var(--c-text);
+  background: var(--c-bg);
+  font-size: 17px;
+  line-height: 1.6;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--c-bg);
+}
+a {
+  color: var(--c-primary-dark);
+  text-underline-offset: 4px;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 32px;
+  padding: 14px max(5%, 20px);
+  background: var(--c-bg);
+  border-bottom: 1px solid var(--c-line);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--c-text);
+}
+.brand::before {
+  content: '';
+  width: 30px;
+  height: 30px;
+  background: url('/logo.png') center / contain no-repeat;
+}
+.brand small {
+  display: none;
+}
+.topnav {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.topnav a {
+  padding: 7px 14px;
+  border-radius: var(--radius);
+  color: var(--c-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+.topnav a:hover {
+  background: var(--c-primary-soft);
+  color: var(--c-text);
+}
+.topnav .router-link-exact-active,
+.topnav a[aria-current='page'] {
+  background: var(--c-primary-soft);
+  color: var(--c-primary-dark);
+}
+.userbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  font-size: 0.85rem;
+  color: var(--c-muted);
+  white-space: nowrap;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--c-primary-mid);
+  color: var(--c-primary-dark);
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+.admin-link {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 11px;
+  border: 2px solid var(--c-primary);
+  border-radius: 22px;
+  background: transparent;
+  color: var(--c-primary-dark);
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  transition: background 0.15s;
+}
+.admin-link i {
+  width: 22px;
+  text-align: center;
+  font-size: 1.35rem;
+}
+.admin-link span {
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    max-width 0.25s ease,
+    opacity 0.2s ease,
+    margin 0.25s ease;
+}
+.admin-link:hover,
+.admin-link:focus-visible,
+.admin-link[aria-current='page'] {
+  background: transparent;
+  border-color: var(--c-primary-hover);
+}
+.admin-link:hover span,
+.admin-link:focus-visible span {
+  max-width: 9em;
+  margin-left: 10px;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-link span {
+    transition: none;
+  }
+}
+.linkbtn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--c-muted);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-weight: 400;
+  border-radius: 0;
+}
+.linkbtn:hover:not(:disabled) {
+  background: none;
+  color: var(--c-primary-dark);
+}
+main {
+  max-width: 1320px;
+  margin: auto;
+  padding: 36px 24px 56px;
+  min-height: 70vh;
+}
+main:has(.fiche-layout) {
+  max-width: 1680px;
+  padding-inline: clamp(12px, 2vw, 32px);
+}
+main:has(.tool-sheet):not(:has(.fiche-layout)) {
+  max-width: 1500px;
+  padding-inline: clamp(12px, 2vw, 32px);
+}
+main:has(.catalog-layout.with-sidebar) {
+  max-width: none;
+  padding-inline: clamp(12px, 2vw, 32px);
+}
+h1 {
+  font-size: clamp(1.7rem, 3.5vw, 2.5rem);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  font-weight: 500;
+  margin: 0 0 14px;
+  text-wrap: balance;
+}
+h2 {
+  line-height: 1.3;
+  font-size: 1.1rem;
+  font-weight: 500;
+}

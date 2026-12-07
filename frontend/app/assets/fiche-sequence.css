@@ -84,10 +84,10 @@
   background: var(--c-surface);
 }
 .block-seq-objectifs {
-  --accent: #1f8a70;
+  --accent: var(--c-seq-intro);
 }
 .block-seq-materiel_div {
-  --accent: #b07a1a;
+  --accent: var(--c-seq-ocre);
 }
 .seq-outils {
   display: grid;
