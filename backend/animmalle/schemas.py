@@ -4,6 +4,7 @@ import re
 import nh3
 from marshmallow import Schema, fields, validate
 
+from .files import has_pictogram
 from .models import ROLES
 
 RICH_TAGS = {'span', 'i', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'colgroup', 'col', 'p', 'br', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'a', 'h1', 'h2', 'h3', 'blockquote'}
@@ -116,7 +117,6 @@ class ThesaurusSchema(Schema):
     pictogramme = fields.Method('has_pictogram', dump_only=True)
 
     def has_pictogram(self, item):
-        from .files import has_pictogram
         return has_pictogram(item)
 
 

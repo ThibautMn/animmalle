@@ -1,7 +1,6 @@
 """Fichiers hors ressources publiques ; médias, pages et révisions."""
 import hashlib
 import io
-import json
 import os
 import re
 import tempfile
@@ -11,8 +10,6 @@ import time
 import mimetypes
 from datetime import datetime, timezone
 from pathlib import Path
-from zipfile import ZipFile, ZIP_STORED, ZIP_DEFLATED
-from xml.sax.saxutils import escape
 
 import markdown
 import nh3
@@ -161,46 +158,6 @@ def write_page(name, content):
         if temporary:
             temporary.unlink(missing_ok=True)
     return read_page(name)
-
-
-def odt_document(title, sections):
-    """Document ODF éditable sans dépendre des templates py3o historiques."""
-    paragraphs = [f'<text:h text:outline-level="1">{escape(title)}</text:h>']
-    for label, value in sections:
-        paragraphs.append(f'<text:h text:outline-level="2">{escape(label)}</text:h>')
-        # Conserver le Markdown source dans l'export : aucune perte de contenu.
-        for line in str(value or '').splitlines():
-            paragraphs.append(f'<text:p xml:space="preserve">{escape(line)}</text:p>')
-    content = ('<?xml version="1.0" encoding="UTF-8"?>'
-               '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
-               'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2">'
-               '<office:body><office:text>' + ''.join(paragraphs) + '</office:text></office:body></office:document-content>')
-    output = io.BytesIO()
-    with ZipFile(output, 'w') as archive:
-        archive.writestr('mimetype', 'application/vnd.oasis.opendocument.text', compress_type=ZIP_STORED)
-        archive.writestr('content.xml', content, compress_type=ZIP_DEFLATED)
-        archive.writestr('META-INF/manifest.xml', '<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>')
-    return output.getvalue()
-
-
-def export_archive(title, data, materials, sections):
-    from werkzeug.exceptions import NotFound
-    output = io.BytesIO()
-    missing = []
-    with ZipFile(output, 'w', compression=ZIP_DEFLATED) as archive:
-        archive.writestr((secure_filename(title) or 'document') + '.odt', odt_document(title, sections))
-        archive.writestr('donnees.json', json.dumps(data, ensure_ascii=False, indent=2))
-        for item in {item.id: item for item in materials}.values():
-            if not item.url:
-                continue
-            try:
-                source = media_path(item)
-                archive.write(source, f'medias/{item.id}_{source.name}')
-            except NotFound:
-                missing.append(item.id)
-        archive.writestr('fichiers_absents.json', json.dumps(missing))
-    output.seek(0)
-    return output
 
 
 THUMBNAIL_SIZE = (480, 360)

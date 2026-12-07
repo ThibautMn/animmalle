@@ -1,0 +1,7 @@
+# Configuration de ruff (outil de développement, voir requirements-dev.txt).
+line-length = 120
+target-version = "py311"
+extend-exclude = ["migrations/versions", "bannières", "pages", "pictograms", "uploads", "uploads_vignettes"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]

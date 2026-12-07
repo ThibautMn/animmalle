@@ -9,6 +9,7 @@ from sqlalchemy import select, delete, or_
 
 from .models import (Animation, Sequence, Media, OutilFacilitateur, Thesaurus, Commentaire,
                      RelAnimSequence, RelAnimTag, RelMediaSequence, RelMediaThematique, RelOutilSequence, Proprietaire)
+from .schemas import AnimationSchema, MediaSchema, OutilSchema, SequenceSchema
 
 
 def get(model, key):
@@ -191,7 +192,6 @@ def save_outil(data, item=None):
 
 
 def animation_dict(item):
-    from .schemas import AnimationSchema, SequenceSchema
     result = AnimationSchema(exclude=['sequences', 'tags']).dump(item)
     result['tags'] = [tag.id for tag in item.tags]
     result['sequences'] = []
@@ -211,7 +211,6 @@ def file_info(result, item):
 
 
 def media_dict(item):
-    from .schemas import MediaSchema
     result = file_info(MediaSchema(exclude=['thematiques', 'url']).dump(item), item)
     result['thematiques'] = [tag.id for tag in item.thematiques]
     result['can_edit'] = can_edit_resource('media', item.id)
@@ -219,7 +218,6 @@ def media_dict(item):
 
 
 def outil_dict(item):
-    from .schemas import OutilSchema
     result = file_info(OutilSchema(exclude=['url']).dump(item), item)
     result['can_edit'] = can_edit_resource('outil', item.id)
     return result

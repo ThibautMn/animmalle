@@ -19,12 +19,12 @@ from urllib.error import URLError
 
 import yaml
 from sqlalchemy import create_engine, event, select, func, text
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import sessionmaker
 from werkzeug.security import generate_password_hash
 
 from animmalle import create_app, richmail, search
-from animmalle.config import CONFIG_PATH, load_database_url, load_settings
-from animmalle.models import APPLICATION_TABLES, Base, TaxonMedia, Thesaurus, Sequence, Animation, Utilisateur
+from animmalle.config import load_database_url, load_settings
+from animmalle.models import APPLICATION_TABLES, Base, TaxonMedia, Thesaurus, Sequence, Utilisateur
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -981,8 +981,8 @@ class ApiTests(unittest.TestCase):
             with ZipFile(io.BytesIO(archive.read(odt))) as document:
                 content = document.read('content.xml').decode()
         ElementTree.fromstring(content)
-        for text in ('OUTIL FACILITATEUR', 'Un outil &lt;b&gt;', 'VARIANTE', 'une variante', 'MATÉRIEL', 'du matériel'):
-            self.assertIn(text, content)
+        for expected in ('OUTIL FACILITATEUR', 'Un outil &lt;b&gt;', 'VARIANTE', 'une variante', 'MATÉRIEL', 'du matériel'):
+            self.assertIn(expected, content)
 
     def test_general_search_and_words(self):
         outil = self.mutate('post', '/api/outils', {'nom': 'Cartes du castor', 'fk_type_outil_id': 7, 'difficulte_id': 8,
@@ -1229,7 +1229,6 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.app.wsgi_app.x_host, 0)
 
     def test_ldap_bind_filter_groups_and_directory(self):
-        import ldap3
         from animmalle.auth import authenticate
         config = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())['auth']
         self.app.extensions['settings']['auth'] = config

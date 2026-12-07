@@ -4,16 +4,14 @@ import json
 import random
 import re
 import unicodedata
-from pathlib import Path
 
 from flask import Blueprint, abort, g, jsonify, request, session, current_app, send_file
 from marshmallow import ValidationError
 from sqlalchemy import select, delete, text, or_, func, String
 from sqlalchemy.orm import aliased, load_only, selectinload
 from werkzeug.exceptions import HTTPException
-from werkzeug.utils import secure_filename
 
-from .auth import authenticate, load_user, login_user, lookup_user, require_admin, require_thesaurus_editor
+from .auth import authenticate, directory_users, load_user, login_user, lookup_user, require_admin, require_thesaurus_editor
 from .models import (Animation, Media, OutilFacilitateur, Thesaurus, Commentaire,
                      RelMediaSequence, RelMediaThematique, RelAnimTag, RelAnimSequence, RelOutilSequence, Sequence, EvenementUsage,
                      Utilisateur)
@@ -25,6 +23,7 @@ from . import services as svc
 from . import files
 from . import banners
 from . import notifications
+from .notifications import page_changed
 from . import kit
 from . import taxhub
 from . import search as finder
@@ -1100,7 +1099,6 @@ def page(name):
 def update_page(name):
     require_admin()
     result = files.write_page(name, payload(PageSchema())['contenu'])
-    from .notifications import page_changed
     result['notification'] = page_changed(name)
     return result
 
@@ -1190,7 +1188,6 @@ def delete_pictogram(key):
 
 @api.get('/users')
 def users():
-    from .auth import directory_users
     prefix = request.args.get('q', '').strip()
     if not 2 <= len(prefix) <= 100:
         raise ValidationError({'q': ['Saisir entre 2 et 100 caractères.']})

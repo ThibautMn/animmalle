@@ -3,7 +3,7 @@ import hashlib
 import io
 import mimetypes
 import re
-from itertools import count
+from itertools import combinations, count
 import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -338,7 +338,6 @@ STATIC_STYLES = f'''
 
 def text_styles():
     """Styles de caractères pour toutes les combinaisons utiles (gras, italique, souligné, code, barré)."""
-    from itertools import combinations
     letters = 'BCISU'
     out = []
     for size in range(1, len(letters) + 1):
@@ -634,7 +633,6 @@ def build_odt(fiche, pictures):
         accents.add(seq['color'])
         body.append(sequence_table(index, seq, pictures))
     body.append(media_list(fiche.get('medias', []), pictures))
-    colors = {seq['color'] for seq in sequences}
     seq_styles = sequence_styles({seq['color'] for seq in sequences})
     static = STATIC_STYLES.replace('\n', '')
     namespaces = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '

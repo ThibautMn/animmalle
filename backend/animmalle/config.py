@@ -1,6 +1,7 @@
 """Lecture de la connexion depuis l'unique configuration YAML centrale."""
 
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
 
 import yaml
@@ -109,7 +110,6 @@ def load_settings(path=CONFIG_PATH):
         for key in ('host', 'base_dn', 'user_dn', 'login_attribute', 'name_attribute', 'group_attribute'):
             if not isinstance(ldap.get(key), str) or not ldap[key]:
                 raise ValueError(f'auth.ldap.{key} requis.')
-        import re
         names = [ldap[k] for k in ('login_attribute', 'name_attribute', 'group_attribute')] + [ldap.get('mail_attribute') or 'mail']
         if not all(isinstance(name, str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9-]*', name) for name in names):
             raise ValueError('Attribut LDAP invalide.')

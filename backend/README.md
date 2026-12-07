@@ -92,6 +92,12 @@ Pour des domaines de sites différents, configurer `cookie_samesite: 'None'` et
 explicitement `cookie_secure`. Le cookie reste HttpOnly. Les changements YAML
 nécessitent un redémarrage des workers.
 
+Outil de développement facultatif : ruff 0.17.6 (version stable vérifiée le 2026-12-07), verrouillé dans
+`backend/requirements-dev.txt` et configuré par `backend/ruff.toml` (lignes de 120 caractères, règles `E,F,W,I,B,UP`,
+migrations livrées exclues). Contrôle sans modification, depuis la racine :
+`.venv/bin/pip install -r backend/requirements-dev.txt && .venv/bin/ruff check backend`.
+Le formatage global (`ruff format`) est volontairement reporté à la fin de la refactorisation.
+
 Commandes depuis la racine, une fois le YAML complété :
 
 ```sh

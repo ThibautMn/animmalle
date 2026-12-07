@@ -1,0 +1,2 @@
+# Outils de développement (facultatifs) ; installer avec : .venv/bin/pip install -r backend/requirements-dev.txt
+ruff==0.17.6
