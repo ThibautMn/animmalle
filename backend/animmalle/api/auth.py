@@ -1,0 +1,92 @@
+"""Session, connexion locale/annuaire et OpenID."""
+from flask import Blueprint, abort, g, request, session, current_app
+
+from ..auth import authenticate, load_user, login_user, lookup_user
+from ..constants import EVENT_CONNEXION
+from ..schemas import LoginSchema
+from .. import accounts as acc
+from .. import oidc
+from .params import payload, track
+
+bp = Blueprint('auth', __name__)
+
+
+@bp.get('/auth/session')
+def auth_session():
+    if not load_user():
+        return {'user': None, 'role': None, 'is_admin': False, 'can_edit_thesaurus': False,
+                'csrf_token': session['csrf_token']}
+    return {'user': g.user, 'role': g.role, 'is_admin': g.is_admin, 'can_edit_thesaurus': g.can_edit_thesaurus,
+            'csrf_token': session['csrf_token']}
+
+
+@bp.post('/auth/login')
+def login():
+    data = payload(LoginSchema())
+    login = data['login'].strip()
+    # Les comptes extérieurs (identifiés par leur adresse) ne passent jamais par l'annuaire ni par OpenID.
+    account = acc.external_by_email(login)
+    if account is not None:
+        if not acc.check_external(account, data['password']):
+            abort(401, description='Identifiants invalides.')
+        login_user(account)
+    else:
+        if oidc.only_oidc():
+            if '@' in login:
+                abort(401, description='Identifiants invalides.')
+            abort(403, description='Connexion par mot de passe désactivée.')
+        user = authenticate(login, data['password'])
+        if not user:
+            abort(401, description='Identifiants invalides.')
+        login_user(acc.sync_directory(login, user), user['groups'])
+    track(EVENT_CONNEXION)
+    return auth_session()
+
+
+@bp.get('/auth/oidc/config')
+def oidc_config():
+    cfg = oidc.settings()
+    return {'enabled': oidc.is_enabled(), 'provider': cfg['provider_name'], 'only': oidc.only_oidc()}
+
+
+@bp.get('/auth/oidc/authorize')
+def oidc_authorize():
+    """URL du fournisseur ; `state` et code_verifier PKCE restent côté navigateur (seule l'empreinte est transmise)."""
+    state = request.args.get('state', '')
+    challenge = request.args.get('code_challenge', '')
+    if not oidc.is_enabled() or not oidc.RE_STATE.match(state) or not oidc.RE_CHALLENGE.match(challenge):
+        abort(400, description='Connexion OpenID indisponible.')
+    try:
+        return {'url': oidc.authorize_url(state, challenge, request.args.get('silent') == '1')}
+    except (OSError, ValueError, KeyError):
+        abort(503, description='Fournisseur OpenID indisponible.')
+
+
+@bp.post('/auth/oidc/callback')
+def oidc_callback():
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    code = data.get('code')
+    verifier = data.get('code_verifier')
+    if (not oidc.is_enabled() or not isinstance(code, str) or not code or len(code) > 2048
+            or not isinstance(verifier, str) or not oidc.RE_VERIFIER.match(verifier)):
+        abort(400, description='Connexion OpenID indisponible.')
+    try:
+        login = oidc.login_from_claims(oidc.exchange_code(code, verifier))
+    except oidc.InvalidOidcAuth:
+        abort(401, description='Connexion OpenID refusée.')
+    except (OSError, ValueError, KeyError):
+        abort(503, description='Fournisseur OpenID indisponible.')
+    user = lookup_user(login) if login else None
+    if not user:
+        current_app.logger.warning('Connexion OpenID refusée : aucun compte pour le login reçu.')
+        abort(403, description='Votre compte n’a pas été trouvé.')
+    login_user(acc.sync_directory(login, user), user['groups'])
+    track(EVENT_CONNEXION)
+    return auth_session()
+
+
+@bp.post('/auth/logout')
+def logout():
+    session.clear()
+    return '', 204

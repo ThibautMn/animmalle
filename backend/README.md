@@ -7,7 +7,9 @@ restaurées aux étapes précédentes sont conservées. Le frontend est impléme
 
 Organisation : `animmalle/models.py` définit les modèles, `constants.py` les constantes
 métier (`Statut`, familles `REF_*` du thésaurus, événements d’usage), `schemas.py` les contrats
-JSON, `services.py` les transactions métier, `routes.py` les routes, `auth.py`
+JSON, `services.py` les transactions métier, le paquet `api/` les routes (un blueprint par domaine : `system`, `auth`,
+`banners`, `animations`, `media`, `outils`, `search`, `thesaurus`, `pages`, `stats`, `taxhub`, plus `account_routes.py` ;
+`api/params.py` regroupe les aides de lecture de requête ; `api/__init__.py` les enregistre tous sous `/api`), `auth.py`
 l’authentification, `files.py` les fichiers et exports, `notifications.py` les mails,
 `errors.py` les réponses d’erreur JSON, `headers.py` les en-têtes communs (CORS, `no-store`,
 `nosniff`), `db.py` le moteur et la session par requête,

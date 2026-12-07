@@ -298,7 +298,7 @@ class ApiTests(unittest.TestCase):
         self.login_with('ext@exemple.org', 'mot-de-passe-solide')
         from unittest import mock
         with mock.patch('animmalle.oidc.exchange_code', return_value={'preferred_username': 'bob'}), \
-                mock.patch('animmalle.routes.lookup_user', return_value={'name': 'Eva Externe', 'groups': [], 'email': 'ext@exemple.org'}):
+                mock.patch('animmalle.api.auth.lookup_user', return_value={'name': 'Eva Externe', 'groups': [], 'email': 'ext@exemple.org'}):
             self.token = self.client.get('/api/auth/session').json['csrf_token']
             response = self.mutate('post', '/api/auth/oidc/callback', {'code': 'c', 'code_verifier': 'v' * 43})
         # Même adresse : le compte extérieur devient un compte de l'annuaire, animateur, sans mot de passe local.

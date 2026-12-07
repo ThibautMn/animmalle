@@ -27,9 +27,7 @@ def create_app(config_path=CONFIG_PATH, *, engine=None):
     register_response_headers(app, settings)
 
     from .auth import install_auth
-    from .account_routes import accounts_api
-    from .routes import api
+    from .api import register_blueprints
     install_auth(app)
-    app.register_blueprint(api, url_prefix='/api')
-    app.register_blueprint(accounts_api, url_prefix='/api')
+    register_blueprints(app)
     return app
