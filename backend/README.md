@@ -66,6 +66,13 @@ PostgreSQL restauré. Le YAML reste privé avec des permissions 600.
   déconnexion chez le fournisseur n’est pas reprise de l’intranet.
 - `paths` : chemins relatifs à la racine du dépôt ou absolus. Les nouveaux fichiers
   et pages sont écrits hors de l’historique, dans des dossiers ignorés par Git.
+  `paths.banners` (facultatif, défaut `backend/bannières`) est le dossier des bannières de la page d’accueil,
+  modifiées par les administrateurs via l’API : il est refusé dans `ancien_animalle/`, ignoré par Git et à
+  sauvegarder. Le jeu initial est versionné dans `installation/bannieres_initiales/` et copié par
+  `deploy.py prepare|apply` (donc `install.sh prepare`, `deploy` ou `all`) seulement si ce dossier est vide ou absent.
+- `taxhub` : facultatif. `taxhub.api_url` (HTTP ou HTTPS, barre finale ignorée) active l’import de médias TaxHub ;
+  absente ou vide, les routes `/api/taxhub/*` répondent 503 (« TaxHub n’est pas configuré. ») et
+  `GET /api/files/config` renvoie `taxhub_enabled: false` (clé ajoutée, `true` sinon). Aucune adresse par défaut dans le code.
 - `proxy` : nombres exacts de relais de confiance par en-tête, zéro par défaut.
   Gunicorn doit être isolé derrière Nginx avant d’augmenter ces valeurs.
 - `gunicorn` : bind, workers et timeout ; lecture directe du YAML.

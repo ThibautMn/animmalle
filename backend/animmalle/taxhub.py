@@ -16,12 +16,18 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .models import TaxonMedia
 
-DEFAULT_API_URL = 'https://appli.cevennes-parcnational.net/geonature/api/taxhub/api'
 TIMEOUT = 15
 
 
+def enabled():
+    return bool(current_app.extensions['settings']['taxhub']['api_url'])
+
+
 def api_url():
-    return current_app.extensions['settings'].get('taxhub', {}).get('api_url', DEFAULT_API_URL).rstrip('/')
+    """Adresse de TaxHub (déjà normalisée par la configuration) ; 503 si TaxHub n'est pas configuré."""
+    if not enabled():
+        abort(503, description='TaxHub n’est pas configuré.')
+    return current_app.extensions['settings']['taxhub']['api_url']
 
 
 def _get(url, limit):

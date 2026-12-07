@@ -37,6 +37,20 @@ class DeployTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             deploy.render(config, node='/usr/bin/node', user='app')
 
+    def test_seed_banners_only_when_empty(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'installation/bannieres_initiales').mkdir(parents=True)
+            (root / 'installation/bannieres_initiales/a.jpg').write_bytes(b'x')
+            config = {'paths': {'banners': root / 'banners'}}
+            self.assertTrue(deploy.seed_banners(config, root=root))
+            self.assertTrue((root / 'banners/a.jpg').is_file())
+            (root / 'banners/a.jpg').unlink()
+            (root / 'banners/b.jpg').write_bytes(b'y')
+            self.assertFalse(deploy.seed_banners(config, root=root))
+            self.assertFalse((root / 'banners/a.jpg').exists())
+
     def test_direct_tls_requires_certificates(self):
         config = self.config()
         config['nginx'] = {'listen': '0.0.0.0:443', 'upstream_tls': False}

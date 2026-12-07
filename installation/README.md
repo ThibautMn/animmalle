@@ -190,7 +190,10 @@ ses identifiants PostgreSQL ; aucun secret réel n’a été modifié par l’é
 Les médias et pages, importés ou nouveaux, utilisent les mêmes dossiers. Les
 ressources ont été déplacées dans `backend/uploads`, `backend/pages` et
 `backend/pictograms`, conformément aux chemins YAML réel et exemple. Ces dossiers
-locaux sont exclus de Git et doivent être inclus dans les sauvegardes.
+locaux sont exclus de Git et doivent être inclus dans les sauvegardes, ainsi que le dossier des bannières
+(`paths.banners`, défaut `backend/bannières`, ignoré par Git). Son jeu initial est versionné dans
+`installation/bannieres_initiales/` et copié par `prepare`/`deploy` seulement si le dossier est vide ou absent.
+`taxhub.api_url` est facultatif : vide ou absent, l’import TaxHub est désactivé (503).
 
 À la fin de l’étape 5, `deploy` et `all` restaient bloqués jusqu’aux choix
 frontend de l’étape 6. Aucun serveur, sudo, changement Nginx, restauration ou migration des

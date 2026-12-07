@@ -1,0 +1,49 @@
+"""Validateurs réutilisables de animmalle.config."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from animmalle import config
+
+
+class ValidateursTest(unittest.TestCase):
+    def test_http_url(self):
+        self.assertTrue(config._http_url('https://h/chemin?q=1'))
+        self.assertFalse(config._http_url('ftp://h'))
+        self.assertFalse(config._http_url('http://u@h'))
+        self.assertFalse(config._http_url('http://h#f'))
+        self.assertFalse(config._http_url(None))
+        self.assertFalse(config._http_url('http://h/?q', allow_query=False))
+
+    def test_http_url_origine(self):
+        self.assertTrue(config._http_url('http://h:8080/', origin_only=True))
+        self.assertFalse(config._http_url('http://h/p', origin_only=True))
+        self.assertFalse(config._http_url('http://h/?q', origin_only=True))
+
+    def test_entiers_et_booleens(self):
+        self.assertTrue(config._is_int(5, 1, 10))
+        self.assertFalse(config._is_int(True, 0, 10))
+        self.assertFalse(config._is_int(11, 1, 10))
+        self.assertTrue(config._is_int(100, 1))
+        self.assertTrue(config._is_port(65535))
+        self.assertFalse(config._is_port(0))
+        self.assertTrue(config._is_bool(False))
+        self.assertFalse(config._is_bool(0))
+
+    def test_listes_et_lignes(self):
+        self.assertTrue(config._is_str_list([]))
+        self.assertFalse(config._is_str_list(['a', 1]))
+        self.assertFalse(config._is_str_list('a'))
+        self.assertTrue(config._single_line('a b'))
+        self.assertFalse(config._single_line('a\nb'))
+        self.assertFalse(config._single_line(None))
+
+    def test_yaml_illisible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, 'absente ou illisible'):
+                config._read_yaml(Path(tmp) / 'absent.yaml')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -21,6 +21,8 @@ frontend/node_modules/
 
 REPRISE.md
 backend/pages/
+# Bannières modifiées en exploitation ; le jeu initial est dans installation/bannieres_initiales/
+backend/bannières/
 
 frontend/.nuxt/
 frontend/.output/

@@ -995,7 +995,8 @@ def taxhub_import():
 @api.get('/files/config')
 def files_config():
     """Extensions de fichier acceptées au téléversement (pour prévenir l'utilisateur avant l'envoi)."""
-    return {'allowed_extensions': sorted(current_app.extensions['settings']['backend']['allowed_extensions'])}
+    return {'allowed_extensions': sorted(current_app.extensions['settings']['backend']['allowed_extensions']),
+            'taxhub_enabled': taxhub.enabled()}
 
 
 @api.get('/thesaurus')

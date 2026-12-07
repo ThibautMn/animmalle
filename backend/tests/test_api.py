@@ -67,7 +67,7 @@ class ApiTests(unittest.TestCase):
         settings['auth'] = {'mode': 'local', 'admin_groups': ['admin'], 'users': [
             {'login': name, 'name': name, 'groups': ['admin'] if name == 'admin' else [], 'password_hash': self.password_hash}
             for name in ('admin', 'alice', 'bob')]}
-        settings['paths'] = {key: str(root / key) for key in settings['paths']}
+        settings['paths'] = {key: str(root / key) for key in (*settings['paths'], 'banners')}
         self.config_path = root / 'config.yaml'
         self.config_path.write_text(yaml.safe_dump(settings))
         self.settings = settings
@@ -783,34 +783,31 @@ class ApiTests(unittest.TestCase):
 
     def test_banners_admin_crud_and_random(self):
         from PIL import Image
-        from animmalle import banners
-        root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, root, True)
+        root = Path(self.settings['paths']['banners'])
         buffer = io.BytesIO()
         Image.new('RGB', (40, 20), 'red').save(buffer, 'PNG')
         self.login('admin')
-        with patch.object(banners, 'BANNERS_DIR', root):
-            self.assertEqual(self.client.get('/api/banners/random').status_code, 404)
-            self.assertEqual(self.client.get('/api/banners').json, {'items': []})
-            files_data = {'file': (io.BytesIO(buffer.getvalue()), 'Ma bannière.png')}
-            bad = self.mutate('post', '/api/banners', data={'file': (io.BytesIO(b'pas une image'), 'x.png')},
-                              content_type='multipart/form-data')
-            self.assertEqual(bad.status_code, 422)
-            created = self.mutate('post', '/api/banners', data=files_data, content_type='multipart/form-data')
-            self.assertEqual(created.status_code, 201, created.json)
-            name = created.json['name']
-            self.assertEqual(self.mutate('put', f'/api/banners/{name}', {'position': 80}).json['position'], 80)
-            self.assertEqual(self.mutate('put', f'/api/banners/{name}', {'position': 101}).status_code, 422)
-            self.assertEqual(self.mutate('put', '/api/banners/../x.png', {'position': 5}).status_code, 404)
-            self.assertEqual(self.client.get('/api/banners/random').json, {'name': name, 'position': 80})
-            self.assertEqual(self.client.get(f'/api/banners/{name}/image').mimetype, 'image/png')
-            self.assertEqual(self.client.get('/api/banners/%2e%2e%2fx/image').status_code, 404)
-            self.login('bob')
-            self.assertEqual(self.client.get('/api/banners').status_code, 403)
-            self.assertEqual(self.mutate('delete', f'/api/banners/{name}').status_code, 403)
-            self.login('admin')
-            self.assertEqual(self.mutate('delete', f'/api/banners/{name}').status_code, 204)
-            self.assertEqual(self.client.get('/api/banners').json, {'items': []})
+        self.assertEqual(self.client.get('/api/banners/random').status_code, 404)
+        self.assertEqual(self.client.get('/api/banners').json, {'items': []})
+        files_data = {'file': (io.BytesIO(buffer.getvalue()), 'Ma bannière.png')}
+        bad = self.mutate('post', '/api/banners', data={'file': (io.BytesIO(b'pas une image'), 'x.png')},
+                          content_type='multipart/form-data')
+        self.assertEqual(bad.status_code, 422)
+        created = self.mutate('post', '/api/banners', data=files_data, content_type='multipart/form-data')
+        self.assertEqual(created.status_code, 201, created.json)
+        name = created.json['name']
+        self.assertEqual(self.mutate('put', f'/api/banners/{name}', {'position': 80}).json['position'], 80)
+        self.assertEqual(self.mutate('put', f'/api/banners/{name}', {'position': 101}).status_code, 422)
+        self.assertEqual(self.mutate('put', '/api/banners/../x.png', {'position': 5}).status_code, 404)
+        self.assertEqual(self.client.get('/api/banners/random').json, {'name': name, 'position': 80})
+        self.assertEqual(self.client.get(f'/api/banners/{name}/image').mimetype, 'image/png')
+        self.assertEqual(self.client.get('/api/banners/%2e%2e%2fx/image').status_code, 404)
+        self.login('bob')
+        self.assertEqual(self.client.get('/api/banners').status_code, 403)
+        self.assertEqual(self.mutate('delete', f'/api/banners/{name}').status_code, 403)
+        self.login('admin')
+        self.assertEqual(self.mutate('delete', f'/api/banners/{name}').status_code, 204)
+        self.assertEqual(self.client.get('/api/banners').json, {'items': []})
 
     def test_thesaurus_reserved_to_thesaurus_groups(self):
         auth = self.client.application.extensions['settings']['auth']
@@ -1328,6 +1325,41 @@ class ApiTests(unittest.TestCase):
         self.config_path.write_text(yaml.safe_dump(settings))
         with self.assertRaises(ValueError):
             load_settings(self.config_path)
+
+
+    def test_banners_and_taxhub_settings(self):
+        def load(**change):
+            settings = copy.deepcopy(self.settings)
+            for section, values in change.items():
+                settings.setdefault(section, {}).update(values)
+            self.config_path.write_text(yaml.safe_dump(settings))
+            return load_settings(self.config_path)
+        self.assertEqual(load()['paths']['banners'], Path(self.settings['paths']['banners']).resolve())
+        del self.settings['paths']['banners']
+        self.assertEqual(load()['paths']['banners'], (ROOT / 'backend/bannières').resolve())
+        self.assertEqual(load(paths={'banners': 'backend/autres'})['paths']['banners'], (ROOT / 'backend/autres').resolve())
+        for bad in ('ancien_animalle/static/bannieres', '', 5):
+            with self.assertRaises(ValueError):
+                load(paths={'banners': bad})
+        self.assertEqual(load(taxhub={'api_url': 'https://t.test/api/'})['taxhub']['api_url'], 'https://t.test/api')
+        for empty in ('', None):
+            self.assertEqual(load(taxhub={'api_url': empty})['taxhub']['api_url'], '')
+        self.settings.pop('taxhub', None)
+        self.assertEqual(load()['taxhub']['api_url'], '')
+        for bad in ('ftp://t.test', 'pas une adresse', 3):
+            with self.assertRaisesRegex(ValueError, 'taxhub.api_url'):
+                load(taxhub={'api_url': bad})
+
+    def test_taxhub_disabled_answers_503(self):
+        self.client.application.extensions['settings']['taxhub'] = {'api_url': ''}
+        self.login('alice')
+        self.assertFalse(self.client.get('/api/files/config').json['taxhub_enabled'])
+        for url in ('/api/taxhub/taxa?q=sala', '/api/taxhub/taxa/92', '/api/taxhub/taxa/92/media'):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 503, url)
+        self.assertEqual(self.mutate('post', '/api/taxhub/import', {'cd_ref': 92, 'id_media': 5, 'fk_type_mat_id': 6}).status_code, 503)
+        self.client.application.extensions['settings']['taxhub'] = {'api_url': 'https://t.test'}
+        self.assertTrue(self.client.get('/api/files/config').json['taxhub_enabled'])
 
 
 if __name__ == '__main__':

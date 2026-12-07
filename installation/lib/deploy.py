@@ -232,6 +232,16 @@ def install_nginx(target):
         raise
 
 
+def seed_banners(config, root=ROOT):
+    """Copie le jeu initial de bannières vers paths.banners seulement si ce dossier est absent ou vide."""
+    source = root / 'installation/bannieres_initiales'
+    target = config['paths']['banners']
+    if not source.is_dir() or (target.is_dir() and any(target.iterdir())):
+        return False
+    shutil.copytree(source, target, dirs_exist_ok=True)
+    return True
+
+
 def main():
     if sys.argv[1:] not in (['prepare'], ['apply']):
         raise ValueError('Utilisation : deploy.py prepare|apply')
@@ -242,6 +252,8 @@ def main():
 
     config = load_deploy_config(CONFIG_PATH)
     # Le script Bash transmet le Node compatible retenu (nvm ou système) : jamais un Node arbitraire du PATH.
+    if seed_banners(config):
+        print('Bannières initiales copiées dans', config['paths']['banners'])
     content = render(config, node=os.environ.get('ANIMMALLE_NODE'))
     target = ROOT / 'installation/generated'
     target.mkdir(mode=0o700, exist_ok=True)
