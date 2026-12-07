@@ -1,6 +1,6 @@
 """Médiathèque."""
 from flask import Blueprint, g, request, send_file
-from sqlalchemy import select, delete, or_
+from sqlalchemy import select, delete, distinct, func, literal, or_
 from sqlalchemy.orm import aliased, selectinload
 
 from ..auth import require_admin
@@ -11,69 +11,61 @@ from .. import services as svc
 from .. import files
 from .. import kit
 from .. import search as finder
-from .params import apply_sort, id_args, like, multipart_data, paginate, payload, search_terms, sort_args, upload_file
+from ..search import like
+from .params import (TaggedQuery, apply_sort, filter_reference, id_args, multipart_data, neighbors, paginate_query,
+                     payload, upload_file)
 
 bp = Blueprint('media', __name__)
 
 
 def media_query(filtered=True):
-    """Requête des médias filtrés en SQL (types, recherche texte) et triés ; les thématiques sont filtrées ensuite."""
+    """Médias filtrés (types, thématiques, recherche texte) et triés, en SQL ; 2e colonne : thématiques trouvées.
+
+    Sans tri explicite, les thématiques demandées classent d'abord les médias qui en portent le plus.
+    """
     type_alias = aliased(Thesaurus)
-    query = select(Media).outerjoin(type_alias, type_alias.id == Media.fk_type_mat_id).order_by(Media.nom, Media.id)
-    types = id_args('type') if filtered else []
-    if types:
-        query = query.where(Media.fk_type_mat_id.in_(types))
-    excluded_types = id_args('non_type') if filtered else set()
-    if excluded_types:
-        query = query.where(or_(Media.fk_type_mat_id.is_(None), Media.fk_type_mat_id.not_in(excluded_types)))
-    for pattern, extension in search_terms():
+    query = select(Media).outerjoin(type_alias, type_alias.id == Media.fk_type_mat_id)
+    query = filter_reference(query, Media.fk_type_mat_id, 'type', 'non_type', filtered)
+    for pattern, extension in finder.term_patterns(request.args.getlist('q')):
         theme_alias = aliased(Thesaurus)
         theme = (select(RelMediaThematique.id)
                  .join(theme_alias, theme_alias.id == RelMediaThematique.fk_thes_id)
                  .where(RelMediaThematique.fk_media_id == Media.id, like(theme_alias.label, pattern)))
         query = query.where(or_(finder.contains(Media.recherche, pattern), like(Media.url, extension),
                                 like(type_alias.label, pattern), theme.exists()))
-    return apply_sort(query, Media, Media.nom)
-
-
-def filtered_media(filtered=True):
-    """Médias de la liste filtrée, dans l'ordre : couples (média, pertinence des thématiques demandées)."""
-    tags = set(id_args('tag')) if filtered else set()
+    tags = id_args('tag') if filtered else set()
+    if tags:
+        counts = (select(RelMediaThematique.fk_media_id, func.count(distinct(RelMediaThematique.fk_thes_id)).label('matched'))
+                  .where(RelMediaThematique.fk_thes_id.in_(tags)).group_by(RelMediaThematique.fk_media_id).subquery())
+        query = query.join(counts, counts.c.fk_media_id == Media.id).add_columns(counts.c.matched)
+        ordered = (counts.c.matched.desc(), Media.nom, Media.id)
+    else:
+        query = query.add_columns(literal(0).label('matched'))
+        ordered = (Media.nom, Media.id)
     excluded_tags = id_args('non_tag') if filtered else set()
-    result = []
-    for item in g.db.scalars(media_query(filtered).options(selectinload(Media.thematiques))):
-        item_tags = {tag.id for tag in item.thematiques}
-        if excluded_tags & item_tags:
-            continue
-        matched = len(tags & item_tags)
-        if tags and not matched:
-            continue
-        result.append((item, {'matched': matched, 'requested': len(tags)}))
-    if tags and sort_args() is None:
-        result.sort(key=lambda row: -row[1]['matched'])
-    return result
+    if excluded_tags:
+        query = query.where(~select(RelMediaThematique.id).where(RelMediaThematique.fk_media_id == Media.id,
+                                                                RelMediaThematique.fk_thes_id.in_(excluded_tags)).exists())
+    return TaggedQuery(apply_sort(query.order_by(*ordered), Media, Media.nom), tags)
 
 
-def media_value(row):
-    item, pertinence = row
-    return {**svc.media_dict(item), 'pertinence': pertinence}
+def media_value(row, requested=0):
+    """Média sérialisé et pertinence (thématiques demandées trouvées) d'une ligne de `media_query`."""
+    return {**svc.media_dict(row[0]), 'pertinence': {'matched': row[1], 'requested': requested}}
 
 
 @bp.get('/media')
 def media_list():
-    return paginate(filtered_media(), media_value)
+    media = media_query()
+    query = media.query.options(selectinload(Media.thematiques))
+    return paginate_query(query, lambda row: media_value(row, len(media.tags)))
 
 
 @bp.get('/media/<int:key>/neighbors')
 def media_neighbors(key):
-    """Médias voisins de `key` dans la liste filtrée (mêmes paramètres que /media)."""
-    rows = [item.id for item, _ in filtered_media()]
-    if key not in rows:
-        return {'found': False, 'previous': None, 'next': None, 'position': None, 'total': len(rows)}
-    position = rows.index(key)
-    return {'found': True, 'position': position + 1, 'total': len(rows),
-            'previous': rows[position - 1] if position > 0 else None,
-            'next': rows[position + 1] if position + 1 < len(rows) else None}
+    """Médias voisins de `key` dans la liste filtrée (mêmes paramètres que /media) : identifiants nus."""
+    rows = g.db.execute(media_query().query.with_only_columns(Media.id)).all()
+    return neighbors(rows, key)
 
 
 @bp.get('/media/<int:key>')

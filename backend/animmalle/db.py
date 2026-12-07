@@ -1,10 +1,29 @@
 """Moteur SQLAlchemy et session par requête."""
 from flask import g
-from sqlalchemy import create_engine
+from sqlalchemy import DateTime, create_engine
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.sql.expression import FunctionElement
 
 from . import search
 from .config import load_database_url
+
+
+class month_start(FunctionElement):
+    """Premier jour du mois d'une date, tronquée par le moteur (`date_trunc` sur PostgreSQL, `strftime` sur SQLite)."""
+    type = DateTime()
+    inherit_cache = True
+    name = 'month_start'
+
+
+@compiles(month_start)
+def _month_start_default(element, compiler, **kw):
+    return f"date_trunc('month', {compiler.process(element.clauses, **kw)})"
+
+
+@compiles(month_start, 'sqlite')
+def _month_start_sqlite(element, compiler, **kw):
+    return f"strftime('%Y-%m-01', {compiler.process(element.clauses, **kw)})"
 
 
 def init_db(app, config_path, *, engine=None):

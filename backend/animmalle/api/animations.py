@@ -3,7 +3,7 @@ from datetime import date
 
 from flask import Blueprint, abort, g, request, send_file
 from marshmallow import ValidationError
-from sqlalchemy import select, or_, func
+from sqlalchemy import select, or_, func, literal
 from sqlalchemy.orm import aliased, load_only
 
 from ..auth import directory_users, require_admin
@@ -17,7 +17,9 @@ from .. import services as svc
 from .. import notifications
 from .. import kit
 from .. import search as finder
-from .params import apply_sort, id_args, integer_arg, like, payload, search_terms, track
+from ..search import like
+from .params import (TaggedQuery, apply_sort, count_rows, id_args, integer_arg, neighbors, page_args,
+                     payload, statut_args, track)
 
 bp = Blueprint('animations', __name__)
 
@@ -38,8 +40,20 @@ def animation_content_matches(pattern):
     return or_(finder.contains(Animation.recherche, pattern), in_sequence.exists(), in_outil.exists(), in_media.exists())
 
 
+def tags_by_animation(ids):
+    """Identifiants des tags de chacune des animations `ids`, dans l'ordre d'enregistrement."""
+    result = {key: [] for key in ids}
+    if ids:
+        for anim_id, tag_id in g.db.execute(select(RelAnimTag.fk_anim_id, RelAnimTag.fk_thes_id)
+                                            .where(RelAnimTag.fk_anim_id.in_(ids)).order_by(RelAnimTag.id)):
+            result[anim_id].append(tag_id)
+    return result
+
+
 def animation_query(deep=False, filtered=True):
     """Requête filtrée de la liste, partagée avec la navigation précédente/suivante.
+
+    Retourne `TaggedQuery` : lignes (animation, `matched`), `matched` valant 0 sans tags demandés.
 
     `deep` étend la recherche texte à tout le contenu (séquences, outils et médias rattachés) ;
     `filtered=False` ne conserve que la recherche texte et la visibilité (compteurs de la recherche générale).
@@ -49,24 +63,15 @@ def animation_query(deep=False, filtered=True):
                                                  Animation.objectifs)).where(svc.visible_animations()).order_by(Animation.titre, Animation.id)
     if filtered and 'auteur' in request.args:
         query = query.where(Animation.auteurs == request.args['auteur'])
-    statuts = request.args.getlist('statut') if filtered else []
+    statuts = statut_args('statut') if filtered else set()
     if statuts:
-        try:
-            values = {int(value) for value in statuts}
-        except ValueError:
-            raise ValidationError({'statut': ['Entier requis.']}) from None
-        if not values <= set(Statut):
-            raise ValidationError({'statut': ['Valeur hors limites.']})
-        query = query.where(Animation.statut.in_(values))
+        query = query.where(Animation.statut.in_(statuts))
     # Cases cochées en « - » : les animations portant l'un de ces statuts sont écartées.
-    excluded_statuts = id_args('non_statut') if filtered else set()
+    excluded_statuts = statut_args('non_statut') if filtered else set()
     if excluded_statuts:
-        if not excluded_statuts <= set(Statut):
-            raise ValidationError({'non_statut': ['Valeur hors limites.']})
         query = query.where(Animation.statut.not_in(excluded_statuts))
     # Chaque mot de chaque paramètre q est un critère supplémentaire (ET).
-    for word in finder.split_terms(request.args.getlist('q')):
-        pattern = finder.like_pattern(word)
+    for pattern, _ in finder.term_patterns(request.args.getlist('q')):
         if deep:
             query = query.where(animation_content_matches(pattern))
         else:
@@ -87,28 +92,24 @@ def animation_query(deep=False, filtered=True):
         query = (query.join(counts, counts.c.fk_anim_id == Animation.id)
                  .order_by(None).order_by(counts.c.matched.desc(), Animation.titre, Animation.id))
         query = query.add_columns(counts.c.matched)
+    else:
+        query = query.add_columns(literal(0).label('matched'))
     query = apply_sort(query, Animation, Animation.titre)
     excluded_tags = id_args('non_tag') if filtered else set()
     if excluded_tags:
         query = query.where(~select(RelAnimTag.id).where(RelAnimTag.fk_anim_id == Animation.id,
                                                           RelAnimTag.fk_thes_id.in_(excluded_tags)).exists())
-    return query, tags
+    return TaggedQuery(query, tags)
 
 
 @bp.get('/animations')
 def animations():
-    query, tags = animation_query()
-    page = integer_arg('page', 1)
-    size = integer_arg('page_size', 50, maximum=200)
-    total = g.db.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
-    query = query.offset((page - 1) * size).limit(size)
-    rows = g.db.execute(query).all()
+    listed = animation_query()
+    page, size = page_args(50, 200)
+    total = count_rows(listed.query)
+    rows = g.db.execute(listed.query.offset((page - 1) * size).limit(size)).all()
     ids = [row[0].id for row in rows]
-    tags_by_anim = {key: [] for key in ids}
-    if ids:
-        for anim_id, tag_id in g.db.execute(select(RelAnimTag.fk_anim_id, RelAnimTag.fk_thes_id)
-                                            .where(RelAnimTag.fk_anim_id.in_(ids)).order_by(RelAnimTag.id)):
-            tags_by_anim[anim_id].append(tag_id)
+    tags_by_anim = tags_by_animation(ids)
     # Durée totale = somme des durées de séquences de chaque animation de la page.
     totals = {}
     if ids:
@@ -129,7 +130,7 @@ def animations():
               'description': row[0].description, 'objectifs': row[0].objectifs, 'auteurs': row[0].auteurs,
               'tags': tags_by_anim[row[0].id], 'duree_minutes': int(totals.get(row[0].id, 0)),
               'fk_duree_id': row[0].fk_duree_id,
-              'pertinence': {'matched': row[1] if tags else 0, 'requested': len(tags)}}
+              'pertinence': {'matched': row[1], 'requested': len(listed.tags)}}
              for row in rows]
     return {'items': items, 'total': total, 'page': page, 'page_size': size, 'duree_min': shortest, 'duree_max': longest}
 
@@ -138,26 +139,24 @@ def animations():
 def home():
     """Encarts de la page d'accueil : derniers commentaires et animations, animations à valider (admins)."""
     visible = svc.visible_animations()
+    recent = (Animation.date_modif.desc().nulls_last(), Animation.titre)
     latest = g.db.execute(select(Animation.id, Animation.titre, Animation.description, Animation.auteurs,
-                                 Animation.date_modif).where(visible)
-                          .order_by(Animation.date_modif.desc().nulls_last(), Animation.titre).limit(1)).first()
+                                 Animation.date_modif).where(visible).order_by(*recent).limit(1)).mappings().first()
     comments_rows = g.db.execute(select(Commentaire.id, Commentaire.date, Commentaire.auteur, Commentaire.commentaire,
-                                        Animation.id, Animation.titre)
+                                        Animation.id.label('animation_id'), Animation.titre.label('animation_titre'))
                                  .join(Animation, Animation.id == Commentaire.fk_id_anim_id).where(visible)
-                                 .order_by(Commentaire.date.desc(), Commentaire.id.desc()).limit(5)).all()
-    result = {'latest': None if latest is None else {'id': latest[0], 'titre': latest[1], 'description': latest[2],
-                                                     'auteurs': latest[3], 'date_modif': latest[4]},
-              'comments': [{'id': row[0], 'date': row[1], 'auteur': row[2], 'commentaire': row[3],
-                            'animation_id': row[4], 'animation_titre': row[5]} for row in comments_rows],
+                                 .order_by(Commentaire.date.desc(), Commentaire.id.desc()).limit(5)).mappings()
+    result = {'latest': None if latest is None else dict(latest),
+              'comments': [dict(row) for row in comments_rows],
               'to_validate': None, 'mine': None}
     if g.is_admin:
-        pending = select(Animation.id, Animation.titre, Animation.date_modif).where(Animation.statut == Statut.A_VALIDER).order_by(
-            Animation.date_modif.desc().nulls_last(), Animation.titre)
-        result['to_validate'] = [{'id': row[0], 'titre': row[1], 'date_modif': row[2]} for row in g.db.execute(pending)]
+        pending = (select(Animation.id, Animation.titre, Animation.date_modif)
+                   .where(Animation.statut == Statut.A_VALIDER).order_by(*recent))
+        result['to_validate'] = [dict(row) for row in g.db.execute(pending).mappings()]
     else:
-        mine = (select(Animation.id, Animation.titre, Animation.statut).where(Animation.auteurs == g.user['name'])
-                .order_by(Animation.date_modif.desc().nulls_last(), Animation.titre))
-        result['mine'] = [{'id': row[0], 'titre': row[1], 'statut': row[2]} for row in g.db.execute(mine)]
+        mine = (select(Animation.id, Animation.titre, Animation.statut)
+                .where(Animation.auteurs == g.user['name']).order_by(*recent))
+        result['mine'] = [dict(row) for row in g.db.execute(mine).mappings()]
     return result
 
 
@@ -182,7 +181,7 @@ def sequences_list():
         values = id_args(name)
         if values:
             query = query.where(column.in_(values))
-    for pattern, _ in search_terms():
+    for pattern, _ in finder.term_patterns(request.args.getlist('q')):
         query = query.where(or_(
             finder.contains(Sequence.recherche, pattern),
             like(Animation.titre, pattern), like(type_alias.label, pattern),
@@ -200,8 +199,7 @@ def sequences_list():
              .join(Animation, Animation.id == RelAnimSequence.fk_anim_id)
              .order_by(Sequence.titre, Sequence.id))
     total = g.db.scalar(select(func.count()).select_from(unique))
-    page = integer_arg('page', 1)
-    size = integer_arg('page_size', 20, maximum=200)
+    page, size = page_args(20, 200)
     items = []
     for seq, anim_id, anim_title in g.db.execute(query.offset((page - 1) * size).limit(size)):
         value = SequenceSchema(exclude=['materiel', 'outils']).dump(seq)
@@ -215,17 +213,8 @@ def sequences_list():
 @bp.get('/animations/<key>/neighbors')
 def animation_neighbors(key):
     """Animations voisines de `key` dans la liste filtrée (mêmes paramètres que /animations)."""
-    query, _ = animation_query()
-    rows = [(row[0].id, row[0].titre) for row in g.db.execute(query)]
-    position = next((index for index, row in enumerate(rows) if row[0] == key), None)
-    if position is None:
-        return {'found': False, 'previous': None, 'next': None, 'position': None, 'total': len(rows)}
-
-    def brief(row):
-        return {'id': row[0], 'titre': row[1]} if row else None
-    return {'found': True, 'position': position + 1, 'total': len(rows),
-            'previous': brief(rows[position - 1] if position > 0 else None),
-            'next': brief(rows[position + 1] if position + 1 < len(rows) else None)}
+    query = animation_query().query.with_only_columns(Animation.id, Animation.titre)
+    return neighbors(g.db.execute(query).all(), key, lambda row: {'id': row[0], 'titre': row[1]})
 
 
 @bp.get('/animations/<key>')

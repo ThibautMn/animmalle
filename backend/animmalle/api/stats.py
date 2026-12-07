@@ -1,4 +1,5 @@
 """Statistiques."""
+from bisect import bisect_right
 from datetime import date, timedelta
 
 from flask import Blueprint, g
@@ -7,15 +8,18 @@ from sqlalchemy import select, func, String
 from ..constants import (EVENT_CONNEXION, EVENT_CONSULTATION, EVENT_TELECHARGEMENT, RESSOURCE_ANIMATION,
                          RESSOURCE_OUTIL, Statut)
 from ..models import Animation, Media, OutilFacilitateur, EvenementUsage
+from ..db import month_start
 from .. import services as svc
 
 bp = Blueprint('stats', __name__)
 
+# Début de l'historique affiché par les courbes (premier mois de l'application).
+DEBUT_STATISTIQUES = date(2022, 5, 1)
+
 
 def usage_stats(dates):
     """Connexions mensuelles et classements des animations et outils les plus consultés/téléchargés."""
-    month = func.date_trunc('month', EvenementUsage.date) if g.db.bind.dialect.name == 'postgresql' \
-        else func.strftime('%Y-%m-01', EvenementUsage.date)
+    month = month_start(EvenementUsage.date)
     rows = g.db.execute(select(month, func.count()).where(EvenementUsage.type == EVENT_CONNEXION).group_by(month))
     per_month = {str(row[0])[:7]: row[1] for row in rows}
     result = {'connexions': [per_month.get(day.isoformat()[:7], 0) for day in dates]}
@@ -35,21 +39,24 @@ def usage_stats(dates):
     return result
 
 
+def cumulative(modified, dates):
+    """Nombre d'éléments modifiés au plus tard à chacune des `dates` (dates de modification inconnues ignorées)."""
+    ordered = sorted(day for day in modified if day is not None)
+    return [bisect_right(ordered, day) for day in dates]
+
+
 @bp.get('/stats')
 def stats():
     dates = []
     day = date.today()
-    while day > date(2022, 5, 1):
+    while day > DEBUT_STATISTIQUES:
         dates.append(day)
         day = day.replace(day=1) - timedelta(days=1)
     dates.reverse()
-    anims = list(g.db.scalars(select(Animation).where(svc.visible_animations())))
-    medias = list(g.db.scalars(select(Media)))
-    outils = list(g.db.scalars(select(OutilFacilitateur)))
-    def counts(items):
-        return [sum(item.date_modif is not None and item.date_modif <= day for item in items) for day in dates]
-    return {'dates': [day.isoformat() for day in dates], 'y_anim_all': counts(anims),
-            'y_anim_valid': counts([item for item in anims if item.statut == Statut.VALIDEE]),
-            'y_anim_unvalid': counts([item for item in anims if item.statut != Statut.VALIDEE]),
-            'y_mat_peda': counts(medias),
-            'y_outil': counts(outils), **usage_stats(dates)}
+    anims = g.db.execute(select(Animation.date_modif, Animation.statut).where(svc.visible_animations())).all()
+    return {'dates': [day.isoformat() for day in dates],
+            'y_anim_all': cumulative([row.date_modif for row in anims], dates),
+            'y_anim_valid': cumulative([row.date_modif for row in anims if row.statut == Statut.VALIDEE], dates),
+            'y_anim_unvalid': cumulative([row.date_modif for row in anims if row.statut != Statut.VALIDEE], dates),
+            'y_mat_peda': cumulative(g.db.scalars(select(Media.date_modif)), dates),
+            'y_outil': cumulative(g.db.scalars(select(OutilFacilitateur.date_modif)), dates), **usage_stats(dates)}

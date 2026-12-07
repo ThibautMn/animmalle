@@ -1,16 +1,16 @@
 """Recherche générale."""
 from flask import Blueprint, g, request
 from marshmallow import ValidationError
-from sqlalchemy import select, func
+from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from ..models import Animation, RelAnimTag, Sequence
+from ..models import Animation, Media, Sequence
 from .. import services as svc
 from .. import search as finder
-from .animations import animation_query
-from .media import filtered_media, media_query, media_value
-from .outils import filtered_outils, outil_query
-from .params import count_rows, integer_arg, paginate
+from .animations import animation_query, tags_by_animation
+from .media import media_query, media_value
+from .outils import outil_query
+from .params import count_rows, page_args, paginate_query
 
 bp = Blueprint('search', __name__)
 
@@ -41,10 +41,9 @@ def animation_fields(item, start=''):
 
 
 def search_animations(terms):
-    query, _ = animation_query(deep=True)
-    page = integer_arg('page', 1)
-    size = integer_arg('page_size', 20, maximum=100)
-    total = g.db.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
+    query = animation_query(deep=True).query
+    page, size = page_args(20, 100)
+    total = count_rows(query)
     keys = [row[0].id for row in g.db.execute(query.offset((page - 1) * size).limit(size))]
     loaded = {}
     if keys:
@@ -52,11 +51,7 @@ def search_animations(terms):
                 .options(selectinload(Animation.sequences).selectinload(Sequence.materiel),
                          selectinload(Animation.sequences).selectinload(Sequence.outils)))
         loaded = {item.id: item for item in g.db.scalars(full)}
-    tags_by_anim = {key: [] for key in keys}
-    if keys:
-        for anim_id, tag_id in g.db.execute(select(RelAnimTag.fk_anim_id, RelAnimTag.fk_thes_id)
-                                            .where(RelAnimTag.fk_anim_id.in_(keys)).order_by(RelAnimTag.id)):
-            tags_by_anim[anim_id].append(tag_id)
+    tags_by_anim = tags_by_animation(keys)
     items = []
     for key in keys:
         item = loaded[key]
@@ -67,12 +62,12 @@ def search_animations(terms):
     return {'items': items, 'total': total, 'page': page, 'page_size': size}
 
 
-def search_listed(items, dump, fields, terms, start=False):
-    """Pagine une liste déjà filtrée, sérialise la page (`dump`) et y joint les extraits.
+def search_listed(query, dump, fields, terms, start=False):
+    """Pagine une requête déjà filtrée, sérialise la page (`dump`) et y joint les extraits.
 
     `fields(item)` donne les (source, contenu) d'un élément sérialisé.
     """
-    result = paginate(items, dump)
+    result = paginate_query(query, dump)
     for item in result['items']:
         if start:  # `debut` : premières lignes de la description, toujours affichées
             item['debut'] = finder.first_lines(item['description'])
@@ -95,14 +90,18 @@ def general_search():
         return {'terms': [], 'kind': kind, 'items': [], 'total': 0, 'page': 1, 'page_size': 20,
                 'counts': dict.fromkeys(SEARCH_KINDS, 0)}
     # Compteurs en SQL : aucun élément n'est chargé ni sérialisé pour les onglets non affichés.
-    counts = {'animations': count_rows(animation_query(deep=True, filtered=False)[0]),
-              'outils': count_rows(outil_query(filtered=False)), 'media': count_rows(media_query(filtered=False))}
+    counts = {'animations': count_rows(animation_query(deep=True, filtered=False).query),
+              'outils': count_rows(outil_query(filtered=False)),
+              'media': count_rows(media_query(filtered=False).query)}
     if kind == 'animations':
         result = search_animations(terms)
     elif kind == 'outils':
-        result = search_listed(filtered_outils(), svc.outil_dict, lambda item: [
+        result = search_listed(outil_query(), lambda row: svc.outil_dict(row[0]), lambda item: [
             ('Description', finder.after_start(item['description'], item['debut'])),
             ('Variante', item['variante']), ('Matériel', item['materiel'])], terms, start=True)
     else:
-        result = search_listed(filtered_media(), media_value, lambda item: [('Description', item['description'])], terms)
+        media = media_query()
+        result = search_listed(media.query.options(selectinload(Media.thematiques)),
+                               lambda row: media_value(row, len(media.tags)),
+                               lambda item: [('Description', item['description'])], terms)
     return {**result, 'terms': terms, 'kind': kind, 'counts': counts}

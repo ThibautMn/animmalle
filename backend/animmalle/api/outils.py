@@ -11,62 +11,39 @@ from .. import services as svc
 from .. import files
 from .. import kit
 from .. import search as finder
-from .params import apply_sort, id_args, like, multipart_data, paginate, payload, search_terms, track, upload_file
+from ..search import like
+from .params import apply_sort, filter_reference, multipart_data, neighbors, paginate_query, payload, track, upload_file
 
 bp = Blueprint('outils', __name__)
 
 
 def outil_query(filtered=True):
+    """Outils facilitateurs filtrés (types, difficultés, recherche texte) et triés, en SQL."""
     type_alias, difficulty_alias, media_alias = (aliased(Thesaurus) for _ in range(3))
     query = (select(OutilFacilitateur)
              .outerjoin(type_alias, type_alias.id == OutilFacilitateur.fk_type_outil_id)
              .outerjoin(difficulty_alias, difficulty_alias.id == OutilFacilitateur.difficulte_id)
              .outerjoin(media_alias, media_alias.id == OutilFacilitateur.fk_type_mat_outil_id)
              .order_by(OutilFacilitateur.nom, OutilFacilitateur.id))
-    types = id_args('type') if filtered else []
-    if types:
-        query = query.where(OutilFacilitateur.fk_type_outil_id.in_(types))
-    excluded_types = id_args('non_type') if filtered else set()
-    if excluded_types:
-        query = query.where(or_(OutilFacilitateur.fk_type_outil_id.is_(None),
-                                OutilFacilitateur.fk_type_outil_id.not_in(excluded_types)))
-    difficulties = id_args('difficulte') if filtered else []
-    if difficulties:
-        query = query.where(OutilFacilitateur.difficulte_id.in_(difficulties))
-    excluded_difficulties = id_args('non_difficulte') if filtered else set()
-    if excluded_difficulties:
-        query = query.where(or_(OutilFacilitateur.difficulte_id.is_(None),
-                                OutilFacilitateur.difficulte_id.not_in(excluded_difficulties)))
-    for pattern, extension in search_terms():
+    query = filter_reference(query, OutilFacilitateur.fk_type_outil_id, 'type', 'non_type', filtered)
+    query = filter_reference(query, OutilFacilitateur.difficulte_id, 'difficulte', 'non_difficulte', filtered)
+    for pattern, extension in finder.term_patterns(request.args.getlist('q')):
         query = query.where(or_(
             finder.contains(OutilFacilitateur.recherche, pattern), like(OutilFacilitateur.url, extension),
             like(type_alias.label, pattern), like(difficulty_alias.label, pattern), like(media_alias.label, pattern)))
     return apply_sort(query, OutilFacilitateur, OutilFacilitateur.nom)
 
 
-def filtered_outils(filtered=True):
-    """Outils facilitateurs de la liste filtrée, dans l'ordre (objets non sérialisés)."""
-    return list(g.db.scalars(outil_query(filtered)))
-
-
 @bp.get('/outils')
 def outils_list():
-    return paginate(filtered_outils(), svc.outil_dict)
+    return paginate_query(outil_query(), lambda row: svc.outil_dict(row[0]))
 
 
 @bp.get('/outils/<int:key>/neighbors')
 def outil_neighbors(key):
     """Outils voisins de `key` dans la liste filtrée (mêmes paramètres que /outils)."""
-    rows = [(item.id, item.nom) for item in filtered_outils()]
-    position = next((index for index, row in enumerate(rows) if row[0] == key), None)
-    if position is None:
-        return {'found': False, 'previous': None, 'next': None, 'position': None, 'total': len(rows)}
-
-    def brief(row):
-        return {'id': row[0], 'nom': row[1]} if row else None
-    return {'found': True, 'position': position + 1, 'total': len(rows),
-            'previous': brief(rows[position - 1] if position > 0 else None),
-            'next': brief(rows[position + 1] if position + 1 < len(rows) else None)}
+    rows = g.db.execute(outil_query().with_only_columns(OutilFacilitateur.id, OutilFacilitateur.nom)).all()
+    return neighbors(rows, key, lambda row: {'id': row[0], 'nom': row[1]})
 
 
 @bp.get('/outils/<int:key>')

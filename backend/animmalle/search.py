@@ -111,6 +111,18 @@ def like_pattern(term):
     return f'%{escaped}%'
 
 
+def like(column_, pattern):
+    """`column_` repliée correspond au motif de `like_pattern`."""
+    return folded(column_).like(pattern, escape='\\')
+
+
+def term_patterns(values):
+    """Motifs LIKE échappés de chaque mot (ET) : (motif, motif d'extension de fichier `%.mot`)."""
+    for word in split_terms(values):
+        pattern = like_pattern(word)
+        yield pattern, f'%.{pattern[1:-1]}'
+
+
 def plain_text(value):
     """Texte brut d'un contenu éventuellement issu de l'éditeur riche."""
     if not value:

@@ -1,14 +1,22 @@
 """Aides de lecture des requêtes partagées par les routes (corps, pagination, tri, filtres, envoi de fichier)."""
+from dataclasses import dataclass
 from datetime import date
 import json
 
 from flask import abort, g, request, current_app
 from marshmallow import ValidationError
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 
+from ..constants import Statut
 from ..models import EvenementUsage
 from .. import files
-from .. import search as finder
+
+
+@dataclass
+class TaggedQuery:
+    """Requête de liste et identifiants des tags demandés (pertinence) ; la 2e colonne des lignes est `matched`."""
+    query: object
+    tags: object
 
 
 def track(kind, resource=None, key=None):
@@ -73,28 +81,57 @@ def id_args(name):
     return set(result)
 
 
-def paginate(items, dump=None):
-    """Page demandée de `items` ; `dump` ne sérialise que les éléments de cette page."""
-    page = integer_arg('page', 1)
-    size = integer_arg('page_size', 50, maximum=200)
-    chunk = items[(page - 1) * size:page * size]
-    return {'items': [dump(item) for item in chunk] if dump else chunk, 'total': len(items), 'page': page,
-            'page_size': size}
+def page_args(default_size, max_size):
+    """Page et taille de page demandées (`page`, `page_size`)."""
+    return integer_arg('page', 1), integer_arg('page_size', default_size, maximum=max_size)
 
 
 def count_rows(query):
     return g.db.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
 
 
-def search_terms():
-    """Chaque mot de chaque paramètre q est un critère (ET) : renvoie (motif LIKE, motif d'extension) échappés."""
-    for word in finder.split_terms(request.args.getlist('q')):
-        pattern = finder.like_pattern(word)
-        yield pattern, f'%.{pattern[1:-1]}'
+def paginate_query(query, dump, default_size=50, max_size=200):
+    """Page demandée d'une requête SQL ; `dump` sérialise chaque ligne de la page."""
+    page, size = page_args(default_size, max_size)
+    rows = g.db.execute(query.offset((page - 1) * size).limit(size)).all()
+    return {'items': [dump(row) for row in rows], 'total': count_rows(query), 'page': page, 'page_size': size}
 
 
-def like(column, pattern):
-    return finder.folded(column).like(pattern, escape='\\')
+def filter_reference(query, column, include_arg, exclude_arg, filtered=True):
+    """Filtre « inclus / exclus » d'une colonne de référence ; l'exclusion conserve les lignes où elle est NULL."""
+    if not filtered:
+        return query
+    included = id_args(include_arg)
+    if included:
+        query = query.where(column.in_(included))
+    excluded = id_args(exclude_arg)
+    if excluded:
+        query = query.where(or_(column.is_(None), column.not_in(excluded)))
+    return query
+
+
+def statut_args(name):
+    """Statuts du paramètre `name` (`statut` ou `non_statut`) ; ensemble vide si absent.
+
+    Une valeur non entière donne « Entier requis. », un entier qui n'est pas un statut « Valeur hors limites. ».
+    """
+    try:
+        values = {int(value) for value in request.args.getlist(name)}
+    except ValueError:
+        raise ValidationError({name: ['Entier requis.']}) from None
+    if not values <= set(Statut):
+        raise ValidationError({name: ['Valeur hors limites.']})
+    return values
+
+
+def neighbors(rows, key, brief=lambda row: row[0]):
+    """Voisins de `key` dans `rows` (tuples dont le premier élément est l'identifiant) ; `brief` met en forme."""
+    position = next((index for index, row in enumerate(rows) if row[0] == key), None)
+    if position is None:
+        return {'found': False, 'previous': None, 'next': None, 'position': None, 'total': len(rows)}
+    return {'found': True, 'position': position + 1, 'total': len(rows),
+            'previous': brief(rows[position - 1]) if position > 0 else None,
+            'next': brief(rows[position + 1]) if position + 1 < len(rows) else None}
 
 
 def multipart_data(schema):

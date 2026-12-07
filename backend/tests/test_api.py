@@ -1054,6 +1054,38 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/search?q=barrage').json['total'], 0)
         self.assertEqual(other['titre'], 'Autre')
 
+    def test_media_list_order_tags_sort_and_exclusions(self):
+        """Fige l'ordre des médias : pertinence des tags puis nom, tri explicite, exclusions."""
+        with self.db() as db:
+            db.add_all([Thesaurus(id=301, label='Rivière', reference='ref.thematiques', code=''),
+                        Thesaurus(id=302, label='Forêt', reference='ref.thematiques', code='')])
+            db.commit()
+        for nom, tags in (('Zeta', [301, 302]), ('Alpha', [301]), ('Beta', [302]), ('Gamma', []), ('Delta', [301, 302])):
+            response = self.mutate('post', '/api/media', {'nom': nom, 'fk_type_mat_id': 6, 'thematiques': tags})
+            self.assertEqual(response.status_code, 201, response.json)
+
+        def listed(path):
+            items = self.client.get('/api/media?' + path).json['items']
+            return [(row['nom'], row['pertinence']['matched']) for row in items]
+        everything = [('Alpha', 0), ('Beta', 0), ('Delta', 0), ('Gamma', 0), ('Zeta', 0)]
+        self.assertEqual(listed(''), everything)
+        self.assertEqual(listed('tag=301&tag=302'), [('Delta', 2), ('Zeta', 2), ('Alpha', 1), ('Beta', 1)])
+        self.assertEqual(listed('tag=301'), [('Alpha', 1), ('Delta', 1), ('Zeta', 1)])
+        # Avec un tri explicite, la pertinence n'influe plus sur l'ordre.
+        self.assertEqual(listed('tag=301&tag=302&tri=nom'), [('Alpha', 1), ('Beta', 1), ('Delta', 2), ('Zeta', 2)])
+        self.assertEqual(listed('tag=301&tag=302&tri=nom&ordre=desc'), [('Zeta', 2), ('Delta', 2), ('Beta', 1), ('Alpha', 1)])
+        self.assertEqual(listed('non_tag=301'), [('Beta', 0), ('Gamma', 0)])
+        self.assertEqual(listed('tag=302&non_tag=301'), [('Beta', 1)])
+        self.assertEqual(listed('tag=301&non_tag=301'), [])
+        self.assertEqual(listed('non_type=6'), [])
+        self.assertEqual(listed('type=6&tag=302'), [('Beta', 1), ('Delta', 1), ('Zeta', 1)])
+        page = self.client.get('/api/media?tag=301&tag=302&page=2&page_size=2').json
+        self.assertEqual((page['total'], [row['nom'] for row in page['items']]), (4, ['Alpha', 'Beta']))
+        neighbors = self.client.get(f"/api/media/{self.client.get('/api/media?tag=301&tag=302').json['items'][1]['id']}/neighbors?tag=301&tag=302").json
+        self.assertEqual((neighbors['position'], neighbors['total']), (2, 4))
+        self.assertIsInstance(neighbors['previous'], int)
+        self.assertIsInstance(neighbors['next'], int)
+
     def test_animation_neighbors(self):
         first = self.create_animation()
         data = self.animation_data()
@@ -1087,8 +1119,19 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(self.client.get(f'/api/animations?{query}').json['total'], total, query)
         self.assertEqual(self.client.get('/api/animations?duree_min=x').status_code, 422)
         self.assertEqual(self.client.get('/api/animations?page_size=0').status_code, 422)
+        # `statut` et `non_statut` : mêmes messages pour les mêmes entrées invalides.
+        for name in ('statut', 'non_statut'):
+            for value, message in (('x', 'Entier requis.'), ('', 'Entier requis.'), ('0', 'Valeur hors limites.'),
+                                   ('-1', 'Valeur hors limites.'), ('99', 'Valeur hors limites.')):
+                response = self.client.get('/api/animations', query_string={name: value})
+                self.assertEqual((response.status_code, response.json['error']['fields']), (422, {name: [message]}), (name, value))
+            self.assertEqual(self.client.get(f'/api/animations?{name}=3').status_code, 200)
         self.assertEqual(self.client.get('/api/media?type=no').status_code, 422)
-        self.assertEqual(self.client.get('/api/stats').status_code, 200)
+        stats = self.client.get('/api/stats').json
+        self.assertEqual(stats['dates'][-1][:7], datetime.now().strftime('%Y-%m'))
+        self.assertEqual((stats['y_anim_all'][-1], stats['y_anim_valid'][-1], stats['y_anim_unvalid'][-1]), (1, 0, 1))
+        self.assertEqual((stats['y_mat_peda'][-1], stats['y_outil'][-1]), (0, 0))
+        self.assertEqual(len(stats['connexions']), len(stats['dates']))
         self.assertEqual(self.client.get('/api/authors?q=ali').json['items'], ['alice'])
         self.assertEqual(self.client.get('/api/media/999').status_code, 404)
         self.assertEqual(self.client.get('/api/health').json['status'], 'ok')
