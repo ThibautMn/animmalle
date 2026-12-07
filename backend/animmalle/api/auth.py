@@ -1,12 +1,13 @@
 """Session, connexion locale/annuaire et OpenID."""
+from marshmallow import ValidationError
 from flask import Blueprint, abort, g, request, session, current_app
 
 from ..auth import authenticate, load_user, login_user, lookup_user
 from ..constants import EVENT_CONNEXION
-from ..schemas import LoginSchema
+from ..schemas import LoginSchema, OidcCallbackSchema
 from .. import accounts as acc
 from .. import oidc
-from .params import payload, track
+from .params import lenient_payload, payload, track
 
 bp = Blueprint('auth', __name__)
 
@@ -64,13 +65,13 @@ def oidc_authorize():
 
 @bp.post('/auth/oidc/callback')
 def oidc_callback():
-    data = request.get_json(silent=True)
-    data = data if isinstance(data, dict) else {}
-    code = data.get('code')
-    verifier = data.get('code_verifier')
-    if (not oidc.is_enabled() or not isinstance(code, str) or not code or len(code) > 2048
-            or not isinstance(verifier, str) or not oidc.RE_VERIFIER.match(verifier)):
+    try:
+        data = lenient_payload(OidcCallbackSchema())
+    except ValidationError:
+        data = None
+    if not oidc.is_enabled() or data is None:
         abort(400, description='Connexion OpenID indisponible.')
+    code, verifier = data['code'], data['code_verifier']
     try:
         login = oidc.login_from_claims(oidc.exchange_code(code, verifier))
     except oidc.InvalidOidcAuth:

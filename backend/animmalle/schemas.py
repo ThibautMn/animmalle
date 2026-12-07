@@ -2,11 +2,12 @@
 import re
 
 import nh3
-from marshmallow import Schema, fields, validate
+from marshmallow import EXCLUDE, Schema, ValidationError, fields, validate, validates_schema
 
 from .constants import Statut
 from .files import has_pictogram
 from .models import ROLES
+from .oidc import RE_VERIFIER
 
 RICH_TAGS = {'span', 'i', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'colgroup', 'col', 'p', 'br', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'a', 'h1', 'h2', 'h3', 'blockquote'}
 
@@ -154,3 +155,39 @@ class NewPasswordSchema(Schema):
     token = fields.String(required=True, validate=validate.Length(min=20, max=100))
     password = fields.String(required=True, load_only=True, validate=validate.Length(
         min=10, max=128, error='Le mot de passe doit contenir entre {min} et {max} caractères.'))
+
+
+class LenientSchema(Schema):
+    """Corps JSON dont les clés inconnues sont ignorées (contrat historique des routes à petit corps)."""
+
+    class Meta:
+        unknown = EXCLUDE
+
+
+class BannerPositionSchema(LenientSchema):
+    position = fields.Integer(strict=True, required=True, validate=validate.Range(min=0, max=100, error='Entier entre 0 et 100 requis.'), error_messages={
+        'required': 'Entier entre 0 et 100 requis.', 'null': 'Entier entre 0 et 100 requis.',
+        'invalid': 'Entier entre 0 et 100 requis.'})
+
+
+class TagMoveSchema(LenientSchema):
+    direction = fields.String(required=True, validate=validate.OneOf(('up', 'down'), error='Valeur attendue : up ou down.'),
+                              error_messages={'required': 'Valeur attendue : up ou down.',
+                                              'null': 'Valeur attendue : up ou down.',
+                                              'invalid': 'Valeur attendue : up ou down.'})
+
+
+class TaxhubImportSchema(LenientSchema):
+    """`cd_ref` et `id_media` entiers ; l'erreur unique est portée par `id_media`, comme avant."""
+    cd_ref = fields.Raw()
+    id_media = fields.Raw()
+
+    @validates_schema
+    def _integers(self, data, **kwargs):
+        if type(data.get('cd_ref')) is not int or type(data.get('id_media')) is not int:
+            raise ValidationError('cd_ref et id_media requis.', 'id_media')
+
+
+class OidcCallbackSchema(LenientSchema):
+    code = fields.String(required=True, validate=validate.Length(min=1, max=2048))
+    code_verifier = fields.String(required=True, validate=validate.Regexp(RE_VERIFIER))

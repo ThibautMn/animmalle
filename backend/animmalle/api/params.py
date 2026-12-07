@@ -32,6 +32,12 @@ def payload(schema):
     return schema.load(request.get_json())
 
 
+def lenient_payload(schema):
+    """Corps JSON absent, illisible ou non objet : traité comme `{}` (les champs manquants sont alors signalés)."""
+    data = request.get_json(silent=True)
+    return schema.load(data if isinstance(data, dict) else {})
+
+
 def integer_arg(name, default, minimum=1, maximum=1000000):
     value = request.args.get(name, str(default))
     try:

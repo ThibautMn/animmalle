@@ -5,7 +5,9 @@ from flask import Blueprint, abort, jsonify, request, send_file
 from marshmallow import ValidationError
 
 from ..auth import require_admin
+from ..schemas import BannerPositionSchema
 from .. import banners
+from .params import lenient_payload
 
 bp = Blueprint('banners', __name__)
 
@@ -56,11 +58,9 @@ def banner_file(name):
 @bp.put('/banners/<name>')
 def update_banner(name):
     require_admin()
-    value = (request.get_json(silent=True) or {}).get('position')
     if not banners.path_of(name):
         abort(404, description='Bannière introuvable.')
-    if type(value) is not int or not 0 <= value <= 100:
-        raise ValidationError({'position': ['Entier entre 0 et 100 requis.']})
+    value = lenient_payload(BannerPositionSchema())['position']
     banners.set_position(name, value)
     return {'name': name, 'position': value}
 

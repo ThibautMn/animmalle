@@ -5,10 +5,10 @@ from sqlalchemy import select
 
 from ..auth import require_thesaurus_editor
 from ..models import Thesaurus
-from ..schemas import ThesaurusSchema
+from ..schemas import TagMoveSchema, ThesaurusSchema
 from .. import services as svc
 from .. import files
-from .params import payload
+from .params import lenient_payload, payload
 
 bp = Blueprint('thesaurus', __name__)
 
@@ -42,9 +42,7 @@ def update_tag(key):
 def move_tag(key):
     require_thesaurus_editor()
     item = svc.get(Thesaurus, key)
-    direction = (request.get_json(silent=True) or {}).get('direction')
-    if direction not in ('up', 'down'):
-        raise ValidationError({'direction': ['Valeur attendue : up ou down.']})
+    direction = lenient_payload(TagMoveSchema())['direction']
     siblings = svc.move_tag(item, direction)
     g.db.commit()
     return {'items': ThesaurusSchema(many=True).dump(siblings)}

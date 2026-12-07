@@ -172,3 +172,44 @@ class SchemaTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SchemasEntreesTest(unittest.TestCase):
+    """Corps JSON à petit contrat : messages et clés d'erreur historiques."""
+
+    def erreurs(self, schema, data):
+        from marshmallow import ValidationError
+        with self.assertRaises(ValidationError) as ctx:
+            schema.load(data)
+        return ctx.exception.messages
+
+    def test_position_banniere(self):
+        from animmalle.schemas import BannerPositionSchema
+        attendu = {'position': ['Entier entre 0 et 100 requis.']}
+        for valeur in (-1, 101, 5.0, '5', True, None):
+            self.assertEqual(self.erreurs(BannerPositionSchema(), {'position': valeur}), attendu, valeur)
+        self.assertEqual(self.erreurs(BannerPositionSchema(), {}), attendu)
+        self.assertEqual(BannerPositionSchema().load({'position': 0, 'autre': 1}), {'position': 0})
+
+    def test_direction(self):
+        from animmalle.schemas import TagMoveSchema
+        attendu = {'direction': ['Valeur attendue : up ou down.']}
+        for valeur in ('left', None, 1):
+            self.assertEqual(self.erreurs(TagMoveSchema(), {'direction': valeur}), attendu, valeur)
+        self.assertEqual(self.erreurs(TagMoveSchema(), {}), attendu)
+        self.assertEqual(TagMoveSchema().load({'direction': 'up'}), {'direction': 'up'})
+
+    def test_import_taxhub(self):
+        from animmalle.schemas import TaxhubImportSchema
+        attendu = {'id_media': ['cd_ref et id_media requis.']}
+        for data in ({}, {'cd_ref': 1}, {'cd_ref': '1', 'id_media': 2}, {'cd_ref': True, 'id_media': 2}):
+            self.assertEqual(self.erreurs(TaxhubImportSchema(), data), attendu, data)
+        self.assertEqual(TaxhubImportSchema().load({'cd_ref': 1, 'id_media': 2}), {'cd_ref': 1, 'id_media': 2})
+
+    def test_callback_oidc(self):
+        from animmalle.schemas import OidcCallbackSchema
+        bon = 'v' * 43
+        for data in ({}, {'code': 'c'}, {'code': '', 'code_verifier': bon}, {'code': 'c' * 2049, 'code_verifier': bon},
+                     {'code': 'c', 'code_verifier': 'court'}, {'code': 1, 'code_verifier': bon}):
+            self.erreurs(OidcCallbackSchema(), data)
+        self.assertEqual(OidcCallbackSchema().load({'code': 'c', 'code_verifier': bon}), {'code': 'c', 'code_verifier': bon})
