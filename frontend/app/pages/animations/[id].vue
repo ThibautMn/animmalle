@@ -35,9 +35,12 @@ const sequenceDialog = ref(null)
 const outilTarget = ref(null)
 const { busy, error, run } = useAction({ busy: ref(true) })
 const reassignDialog = ref(null)
-const { draft, editing, resetDraft, cancel } = useEditableDraft(() => item.value, {
-  editing: creating
-})
+const { draft, editing, resetDraft, cancel } = useEditableDraft(
+  () => item.value,
+  {
+    editing: creating
+  }
+)
 const canEdit = computed(
   () =>
     session.canWrite &&
@@ -48,9 +51,19 @@ const canEdit = computed(
 const path = `/animations/${route.params.id}`
 const { neighbors, loadNeighbors } = useNeighbors(path, 'animation_search')
 const loadOutils = (ids) =>
-  ensureResources(ids, outilItems.value, (id) => api(`/outils/${id}`), 'Outil indisponible')
+  ensureResources(
+    ids,
+    outilItems.value,
+    (id) => api(`/outils/${id}`),
+    'Outil indisponible'
+  )
 const loadMedia = (ids) =>
-  ensureResources(ids, mediaItems.value, (id) => api(`/media/${id}`), 'Média indisponible')
+  ensureResources(
+    ids,
+    mediaItems.value,
+    (id) => api(`/media/${id}`),
+    'Média indisponible'
+  )
 async function load() {
   await run(async () => {
     await catalog.load()
@@ -92,7 +105,12 @@ async function action(suffix, method, body) {
 }
 const { askConfirm } = useConfirm()
 async function remove() {
-  if (!(await askConfirm('Supprimer définitivement cette animation et ses commentaires ?'))) return
+  if (
+    !(await askConfirm(
+      'Supprimer définitivement cette animation et ses commentaires ?'
+    ))
+  )
+    return
   await run(async () => {
     await api(path, { method: 'DELETE' })
     await navigateTo('/animations')
@@ -133,7 +151,8 @@ async function publishComment() {
   if (!error.value) comment.value = ''
 }
 async function removeComment(id) {
-  if (await askConfirm('Supprimer ce commentaire ?')) await action(`/comments/${id}`, 'DELETE')
+  if (await askConfirm('Supprimer ce commentaire ?'))
+    await action(`/comments/${id}`, 'DELETE')
 }
 onMounted(load)
 </script>
@@ -156,8 +175,17 @@ onMounted(load)
       @reassign="reassignDialog.open()"
       @remove="remove"
     />
-    <NeighborArrows v-if="neighbors && !editing" kind="animation" :neighbors="neighbors" />
-    <form v-if="editing" id="fiche-form" class="fiche-layout" @submit.prevent="save">
+    <NeighborArrows
+      v-if="neighbors && !editing"
+      kind="animation"
+      :neighbors="neighbors"
+    />
+    <form
+      v-if="editing"
+      id="fiche-form"
+      class="fiche-layout"
+      @submit.prevent="save"
+    >
       <FicheAside class="edit-aside" content-id="fiche-edit-aside">
         <section class="summary card edit-summary">
           <RefSelect
@@ -257,7 +285,11 @@ onMounted(load)
         />
       </div>
     </div>
-    <SequencePickerDialog v-if="editing" ref="sequenceDialog" @add="addExistingSequence" />
+    <SequencePickerDialog
+      v-if="editing"
+      ref="sequenceDialog"
+      @add="addExistingSequence"
+    />
     <OutilPickerDialog
       v-if="editing"
       ref="outilDialog"

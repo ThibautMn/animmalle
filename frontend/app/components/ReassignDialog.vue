@@ -8,7 +8,9 @@ const suggestions = ref([])
 const dialog = ref(null)
 async function searchUsers() {
   try {
-    suggestions.value = (await api('/users', { query: { q: author.value } })).items
+    suggestions.value = (
+      await api('/users', { query: { q: author.value } })
+    ).items
   } catch (e) {
     emit('error', e.message)
   }
@@ -35,7 +37,12 @@ defineExpose({
       </datalist>
       <div class="actions">
         <PButton type="submit" label="Réattribuer" :disabled="busy" />
-        <PButton type="button" class="secondary" label="Annuler" @click="dialog.close()" />
+        <PButton
+          type="button"
+          class="secondary"
+          label="Annuler"
+          @click="dialog.close()"
+        />
       </div>
     </form>
   </dialog>

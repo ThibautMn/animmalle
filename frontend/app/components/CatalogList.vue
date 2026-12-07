@@ -33,12 +33,22 @@ const filtersOpen = ref(false)
 // Termes de la dernière recherche aboutie, surlignés dans les résultats.
 const markedTerms = ref([])
 const summary = (statuses, ids) =>
-  [...statuses.map(statusLabel), ...ids.map((id) => catalog.label(id))].filter(Boolean)
+  [...statuses.map(statusLabel), ...ids.map((id) => catalog.label(id))].filter(
+    Boolean
+  )
 const summaryIncluded = computed(() =>
-  summary(filters.statuses, [...filters.tags, ...filters.types, ...filters.difficulties])
+  summary(filters.statuses, [
+    ...filters.tags,
+    ...filters.types,
+    ...filters.difficulties
+  ])
 )
 const summaryExcluded = computed(() =>
-  summary(filters.nonStatuses, [...filters.nonTags, ...filters.nonTypes, ...filters.nonDifficulties])
+  summary(filters.nonStatuses, [
+    ...filters.nonTags,
+    ...filters.nonTypes,
+    ...filters.nonDifficulties
+  ])
 )
 // Dernières recherches, réutilisées pour les flèches précédente/suivante des fiches.
 const navigation = useNavigationStore()
@@ -50,7 +60,16 @@ function remember(criteria) {
   else if (!props.picker) navigation.outil_search = criteria
 }
 const durationBounds = createDurationBounds()
-const { items, page, pageCount, busy, error, search, searchSoon, go: goToPage } = usePagedSearch({
+const {
+  items,
+  page,
+  pageCount,
+  busy,
+  error,
+  search,
+  searchSoon,
+  go: goToPage
+} = usePagedSearch({
   endpoint: config.endpoint,
   buildQuery: () => catalogQuery(props.kind, filters),
   onResult(result, query) {
@@ -73,7 +92,8 @@ function searchMine() {
 const { askConfirm } = useConfirm()
 // Suppression depuis une carte d'outil (les médias sont gérés par SequenceMedia).
 async function remove(item) {
-  if (!(await askConfirm('Supprimer cet outil et détacher ses associations ?'))) return
+  if (!(await askConfirm('Supprimer cet outil et détacher ses associations ?')))
+    return
   try {
     await api(`${config.endpoint}/${item.id}`, { method: 'DELETE' })
     if (items.value.length === 1 && page.value > 1) page.value--
@@ -108,19 +128,16 @@ onMounted(async () => {
 <template>
   <div v-if="!picker" class="toolbar">
     <h1>{{ config.heading }}</h1>
-    <NuxtLink
-      v-if="session.canWrite"
-      class="button"
-      :to="config.createPath"
-      >{{ config.createLabel }}</NuxtLink
-    >
+    <NuxtLink v-if="session.canWrite" class="button" :to="config.createPath">{{
+      config.createLabel
+    }}</NuxtLink>
   </div>
   <div
     :class="[
       'catalog-layout',
       animations && 'with-sidebar',
       picker && 'catalog-picker',
-      kind === 'outil' && 'tools-tint',
+      kind === 'outil' && 'tools-tint'
     ]"
   >
     <form class="card filters" @submit.prevent="search(true)">
@@ -131,8 +148,7 @@ onMounted(async () => {
               v-model="filters.text"
               type="search"
               maxlength="100"
-              :placeholder="config.searchPlaceholder"
-            />
+              :placeholder="config.searchPlaceholder" />
             <PButton
               v-if="filters.text.trim()"
               type="button"
@@ -189,58 +205,53 @@ onMounted(async () => {
         />Filtres
       </button>
       <div id="filter-boxes" :class="['filter-boxes', filtersOpen && 'open']">
-      <TagPicker
-        v-if="config.typeFamily"
-        v-model="filters.types"
-        v-model:excluded="filters.nonTypes"
-        :items="catalog.family(config.typeFamily)"
-        :legend="config.typeLegend"
-      />
-      <fieldset v-if="animations" class="status-box">
-        <legend>Statut</legend>
-        <label
-          v-for="[value, label] in STATUSES"
-          :key="value"
-          class="check"
-          ><TriCheck
-            v-model="filters.statuses"
-            v-model:excluded="filters.nonStatuses"
-            :value="String(value)"
-          />{{
-            label
-          }}</label
+        <TagPicker
+          v-if="config.typeFamily"
+          v-model="filters.types"
+          v-model:excluded="filters.nonTypes"
+          :items="catalog.family(config.typeFamily)"
+          :legend="config.typeLegend"
+        />
+        <fieldset v-if="animations" class="status-box">
+          <legend>Statut</legend>
+          <label v-for="[value, label] in STATUSES" :key="value" class="check"
+            ><TriCheck
+              v-model="filters.statuses"
+              v-model:excluded="filters.nonStatuses"
+              :value="String(value)"
+            />{{ label }}</label
+          >
+        </fieldset>
+        <TagPicker
+          v-if="kind === 'outil'"
+          v-model="filters.difficulties"
+          v-model:excluded="filters.nonDifficulties"
+          :items="catalog.family('ref.difficulte')"
+          legend="Difficulté"
+        />
+        <TagPicker
+          v-for="group in config.filterGroups"
+          :key="group"
+          v-model="filters.tags"
+          v-model:excluded="filters.nonTags"
+          :items="catalog.family(group)"
+          :legend="catalog.groupLabel(group)"
         >
-      </fieldset>
-      <TagPicker
-        v-if="kind === 'outil'"
-        v-model="filters.difficulties"
-        v-model:excluded="filters.nonDifficulties"
-        :items="catalog.family('ref.difficulte')"
-        legend="Difficulté"
-      />
-      <TagPicker
-        v-for="group in config.filterGroups"
-        :key="group"
-        v-model="filters.tags"
-        v-model:excluded="filters.nonTags"
-        :items="catalog.family(group)"
-        :legend="catalog.groupLabel(group)"
-      >
-        <div v-if="group === 'ref.duree'" class="duration-range">
-          <span class="duration-range-title">Durée totale des séquences</span>
-          <div class="duration-range-fields">
-            <label
-              >Entre
-              <DurationStepper v-model="filters.durationMin" :max="100000" />
-            </label>
-            <label
-              >et
-              <DurationStepper v-model="filters.durationMax" :max="100000" />
-              minutes
-            </label>
+          <div v-if="group === 'ref.duree'" class="duration-range">
+            <span class="duration-range-title">Durée totale des séquences</span>
+            <div class="duration-range-fields">
+              <label
+                >Entre
+                <DurationStepper v-model="filters.durationMin" :max="100000" />
+              </label>
+              <label
+                >et
+                <DurationStepper v-model="filters.durationMax" :max="100000" />
+                minutes
+              </label>
+            </div>
           </div>
-        </div>
-      </TagPicker>
+        </TagPicker>
       </div>
     </form>
     <div class="catalog-results">
@@ -251,7 +262,10 @@ onMounted(async () => {
         </p>
       </div>
       <div class="results-content" :inert="busy" :aria-busy="busy">
-        <FilterSummary :included="summaryIncluded" :excluded="summaryExcluded" />
+        <FilterSummary
+          :included="summaryIncluded"
+          :excluded="summaryExcluded"
+        />
         <PaginationNav
           :page="page"
           :page-count="pageCount"

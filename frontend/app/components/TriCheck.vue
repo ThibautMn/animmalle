@@ -5,12 +5,19 @@ const props = defineProps({ value: { required: true } })
 const included = defineModel({ default: () => [] })
 const excluded = defineModel('excluded', { default: undefined })
 const state = computed(() =>
-  included.value.includes(props.value) ? 'include' : excluded.value?.includes(props.value) ? 'exclude' : 'none'
+  included.value.includes(props.value)
+    ? 'include'
+    : excluded.value?.includes(props.value)
+      ? 'exclude'
+      : 'none'
 )
 function cycle() {
   const without = (list) => list.filter((item) => item !== props.value)
   if (excluded.value === undefined) {
-    included.value = state.value === 'include' ? without(included.value) : [...included.value, props.value]
+    included.value =
+      state.value === 'include'
+        ? without(included.value)
+        : [...included.value, props.value]
   } else if (state.value === 'none') {
     included.value = [...included.value, props.value]
   } else if (state.value === 'include') {
@@ -27,7 +34,9 @@ const labels = { none: 'non coché', include: 'requis', exclude: 'exclu' }
     type="button"
     role="checkbox"
     :class="['tri-check', `tri-${state}`]"
-    :aria-checked="state === 'none' ? 'false' : state === 'include' ? 'true' : 'mixed'"
+    :aria-checked="
+      state === 'none' ? 'false' : state === 'include' ? 'true' : 'mixed'
+    "
     :title="labels[state]"
     @click.prevent.stop="cycle"
   >

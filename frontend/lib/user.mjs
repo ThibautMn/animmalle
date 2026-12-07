@@ -1,6 +1,10 @@
 import { foldText } from './text.mjs'
 
-const words = (name) => String(name || '').trim().split(/\s+/).filter(Boolean)
+const words = (name) =>
+  String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
 
 export const firstName = (name) => words(name)[0] || ''
 

@@ -46,10 +46,7 @@ onMounted(async () => {
   </div>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <div v-else-if="home" class="home-panels">
-    <section
-      class="home-panel home-panel--wide"
-      aria-labelledby="home-latest"
-    >
+    <section class="home-panel home-panel--wide" aria-labelledby="home-latest">
       <h2 id="home-latest" class="section-title">La dernière animation</h2>
       <p v-if="!home.latest" class="muted">Aucune animation.</p>
       <div v-else class="home-latest">
@@ -93,8 +90,14 @@ onMounted(async () => {
         Aucune animation en attente.
       </p>
       <ul v-else class="home-list">
-        <li v-for="item in home.to_validate" :key="item.id" class="home-list-inline">
-          <small v-if="item.date_modif">{{ formatDate(item.date_modif) }}</small>
+        <li
+          v-for="item in home.to_validate"
+          :key="item.id"
+          class="home-list-inline"
+        >
+          <small v-if="item.date_modif">{{
+            formatDate(item.date_modif)
+          }}</small>
           <NuxtLink :to="`/animations/${item.id}`">{{ item.titre }}</NuxtLink>
         </li>
       </ul>

@@ -118,7 +118,10 @@ test('copySequence produit une copie indépendante sans identifiant', () => {
 
 test('Les filtres d’animation ajoutent la durée aux groupes de la fiche', () => {
   assert.ok(!ANIMATION_TAG_GROUPS.includes('ref.duree'))
-  assert.deepEqual(ANIMATION_FILTER_GROUPS, [...ANIMATION_TAG_GROUPS, 'ref.duree'])
+  assert.deepEqual(ANIMATION_FILTER_GROUPS, [
+    ...ANIMATION_TAG_GROUPS,
+    'ref.duree'
+  ])
 })
 
 test('Les fiches vides portent les champs envoyés à l’API et sont indépendantes', () => {

@@ -6,10 +6,12 @@ const props = defineProps({
   min: { type: Number, default: 0 },
   max: { type: Number, default: 1440 },
   stepFloor: { type: Number, default: 0 },
-  required: Boolean,
+  required: Boolean
 })
 const model = defineModel({ default: null })
-const current = computed(() => (Number.isInteger(model.value) ? model.value : 0))
+const current = computed(() =>
+  Number.isInteger(model.value) ? model.value : 0
+)
 function update(value) {
   model.value = Number.isInteger(value) ? value : null
 }

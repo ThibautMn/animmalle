@@ -23,7 +23,12 @@ test('un nom absent donne un texte vide', () => {
 
 test('les noms proposés sont triés par nom puis prénom, sans accents', () => {
   const names = ['Zoé Martin', 'Alice Durand', 'Émile Martin', 'Bob']
-  assert.deepEqual(matchNames(names, ''), ['Bob', 'Alice Durand', 'Émile Martin', 'Zoé Martin'])
+  assert.deepEqual(matchNames(names, ''), [
+    'Bob',
+    'Alice Durand',
+    'Émile Martin',
+    'Zoé Martin'
+  ])
   assert.deepEqual(matchNames(names, ' emi '), ['Émile Martin'])
   assert.deepEqual(matchNames(names, 'Bob'), [])
   assert.deepEqual(matchNames(names, '', 2), ['Bob', 'Alice Durand'])

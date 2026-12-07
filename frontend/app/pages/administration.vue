@@ -5,13 +5,17 @@ const route = useRoute()
 // Le thésaurus relève du groupe thésaurus ; utilisateurs et bannières, des administrateurs.
 const tabs = computed(() =>
   [
-    { id: 'thesaurus', label: 'Thésaurus', allowed: session.can_edit_thesaurus },
+    {
+      id: 'thesaurus',
+      label: 'Thésaurus',
+      allowed: session.can_edit_thesaurus
+    },
     { id: 'utilisateurs', label: 'Utilisateurs', allowed: session.is_admin },
-    { id: 'banniere', label: 'Bannière', allowed: session.is_admin },
-  ].filter((tab) => tab.allowed),
+    { id: 'banniere', label: 'Bannière', allowed: session.is_admin }
+  ].filter((tab) => tab.allowed)
 )
 const current = computed(
-  () => tabs.value.find((tab) => tab.id === route.query.onglet) || tabs.value[0],
+  () => tabs.value.find((tab) => tab.id === route.query.onglet) || tabs.value[0]
 )
 </script>
 <template>

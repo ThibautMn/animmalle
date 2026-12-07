@@ -9,7 +9,10 @@ const props = defineProps({
   plain: Boolean
 })
 const parts = computed(() =>
-  highlightParts(props.plain ? toPlainText(props.text) : props.text, props.terms)
+  highlightParts(
+    props.plain ? toPlainText(props.text) : props.text,
+    props.terms
+  )
 )
 </script>
 <template>

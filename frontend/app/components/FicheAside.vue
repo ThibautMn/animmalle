@@ -7,18 +7,28 @@ const asideHidden = useState('fiche-aside-hidden', () => false)
 const summaryHidden = useState('fiche-summary-hidden', () => false)
 </script>
 <template>
-  <aside class="fiche-aside" :class="{ collapsed: asideHidden, 'summary-hidden': summaryHidden }">
+  <aside
+    class="fiche-aside"
+    :class="{ collapsed: asideHidden, 'summary-hidden': summaryHidden }"
+  >
     <button
       type="button"
       class="aside-toggle"
       :aria-controls="contentId"
       :aria-expanded="!asideHidden"
-      :aria-label="asideHidden ? 'Afficher la colonne de gauche' : 'Masquer la colonne de gauche'"
+      :aria-label="
+        asideHidden
+          ? 'Afficher la colonne de gauche'
+          : 'Masquer la colonne de gauche'
+      "
       @click="asideHidden = !asideHidden"
     >
       <span>
         <i
-          :class="['pi', asideHidden ? 'pi-angle-double-right' : 'pi-angle-double-left']"
+          :class="[
+            'pi',
+            asideHidden ? 'pi-angle-double-right' : 'pi-angle-double-left'
+          ]"
           aria-hidden="true"
         />
         {{ asideHidden ? 'Informations' : 'Masquer' }}
@@ -31,7 +41,10 @@ const summaryHidden = useState('fiche-summary-hidden', () => false)
         :aria-expanded="!summaryHidden"
         @click="summaryHidden = !summaryHidden"
       >
-        <i :class="['pi', summaryHidden ? 'pi-eye' : 'pi-eye-slash']" aria-hidden="true" />
+        <i
+          :class="['pi', summaryHidden ? 'pi-eye' : 'pi-eye-slash']"
+          aria-hidden="true"
+        />
         {{ summaryHidden ? 'Afficher les infos' : 'Masquer les infos' }}
       </button>
       <slot />

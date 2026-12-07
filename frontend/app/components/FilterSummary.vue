@@ -9,8 +9,14 @@ const visible = computed(() => props.included.length || props.excluded.length)
 <template>
   <p v-if="visible" class="filter-summary" aria-live="polite">
     Recherche
-    <template v-if="included.length"><strong class="with">AVEC</strong> <strong class="with">{{ included.join(', ') }}</strong></template>
+    <template v-if="included.length"
+      ><strong class="with">AVEC</strong>
+      <strong class="with">{{ included.join(', ') }}</strong></template
+    >
     <template v-if="included.length && excluded.length"> et </template>
-    <template v-if="excluded.length"><strong class="without">SANS</strong> <strong class="without">{{ excluded.join(', ') }}</strong></template>
+    <template v-if="excluded.length"
+      ><strong class="without">SANS</strong>
+      <strong class="without">{{ excluded.join(', ') }}</strong></template
+    >
   </p>
 </template>

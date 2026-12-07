@@ -5,7 +5,8 @@ defineProps({
 })
 // Tracés 24×24 : note de musique, diaporama, document, feuille de calcul, archive, fichier générique.
 const paths = {
-  audio: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0m12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  audio:
+    'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0m12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   presentation: 'M3 4h18v12H3zM12 16v4m-4 0h8M8 12V9m4 3V7m4 5v-2',
   document: 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8M9 9h3',
   spreadsheet: 'M5 3h14v18H5zM5 9h14M5 15h14M12 9v12',

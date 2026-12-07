@@ -22,7 +22,11 @@ function select(name) {
         @keydown.esc="open = false"
       />
       <ul v-if="open && matches.length" class="author-popup">
-        <li v-for="name in matches" :key="name" @mousedown.prevent="select(name)">
+        <li
+          v-for="name in matches"
+          :key="name"
+          @mousedown.prevent="select(name)"
+        >
           {{ name }}
         </li>
       </ul></span

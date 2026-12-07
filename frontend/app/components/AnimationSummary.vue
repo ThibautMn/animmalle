@@ -9,16 +9,16 @@ const groups = computed(() =>
       label: catalog.groupLabel(code, ''),
       tags: props.item.tags.filter(
         (id) =>
-          catalog.items.value.find((tag) => tag.id === id)?.reference === code,
-      ),
+          catalog.items.value.find((tag) => tag.id === id)?.reference === code
+      )
     }))
-    .filter((group) => group.tags.length),
+    .filter((group) => group.tags.length)
 )
 const sequencesLabel = computed(() => {
   const total = props.item.sequences.reduce(
     (sum, seq) =>
       sum + (Number.isInteger(seq.duree_minutes) ? seq.duree_minutes : 0),
-    0,
+    0
   )
   const count = String(props.item.sequences.length)
   const duration = formatMinutes(total)
@@ -28,8 +28,8 @@ const facts = computed(() =>
   [
     ['Durée', catalog.label(props.item.fk_duree_id)],
     ['Lieu', props.item.lieu],
-    ['Séquences', sequencesLabel.value],
-  ].filter(([, value]) => value),
+    ['Séquences', sequencesLabel.value]
+  ].filter(([, value]) => value)
 )
 </script>
 <template>

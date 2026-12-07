@@ -13,7 +13,9 @@ const api = useApi()
 const { url: source, set: setSource, clear: release } = useObjectUrl()
 const failed = ref(false)
 const extension = computed(() =>
-  props.file ? fileExtension(props.file.name) : (props.item.extension || '').toLowerCase()
+  props.file
+    ? fileExtension(props.file.name)
+    : (props.item.extension || '').toLowerCase()
 )
 const kind = computed(() => fileKind(extension.value))
 const name = computed(() => props.file?.name || props.item.nom)
@@ -32,14 +34,25 @@ async function refresh() {
     failed.value = true
   }
 }
-watch(() => [props.file, props.item.has_file, props.item.id], refresh, { immediate: true })
+watch(() => [props.file, props.item.has_file, props.item.id], refresh, {
+  immediate: true
+})
 </script>
 <template>
   <figure class="outil-attachment">
     <button type="button" class="outil-attachment-button" @click="emit('edit')">
-      <span v-if="file && kind === 'pdf' && source" class="video-thumbnail thumbnail-pdf pdf-live">
-        <iframe :src="`${source}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`" :title="name" tabindex="-1" />
-        <span class="media-badge pdf-badge" aria-hidden="true"><FileTypeIcon kind="pdf" :size="14" />PDF</span>
+      <span
+        v-if="file && kind === 'pdf' && source"
+        class="video-thumbnail thumbnail-pdf pdf-live"
+      >
+        <iframe
+          :src="`${source}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`"
+          :title="name"
+          tabindex="-1"
+        />
+        <span class="media-badge pdf-badge" aria-hidden="true"
+          ><FileTypeIcon kind="pdf" :size="14" />PDF</span
+        >
       </span>
       <MediaTile
         v-else

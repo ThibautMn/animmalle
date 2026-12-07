@@ -11,7 +11,11 @@ const missing = ref({})
     <legend>{{ legend }}</legend>
     <div class="choices">
       <label v-for="item in items" :key="item.id"
-        ><TriCheck v-model="model" v-model:excluded="excluded" :value="item.id" />
+        ><TriCheck
+          v-model="model"
+          v-model:excluded="excluded"
+          :value="item.id"
+        />
         <PictoIcon
           :id="item.id"
           :size="20"

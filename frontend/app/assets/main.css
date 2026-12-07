@@ -135,7 +135,10 @@ header {
   max-width: 0;
   overflow: hidden;
   opacity: 0;
-  transition: max-width 0.25s ease, opacity 0.2s ease, margin 0.25s ease;
+  transition:
+    max-width 0.25s ease,
+    opacity 0.2s ease,
+    margin 0.25s ease;
 }
 .admin-link:hover,
 .admin-link:focus-visible,
@@ -256,7 +259,12 @@ button + button {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(to right, rgba(30, 20, 60, 0.5) 0%, rgba(30, 20, 60, 0.25) 55%, rgba(30, 20, 60, 0) 100%);
+  background: linear-gradient(
+    to right,
+    rgba(30, 20, 60, 0.5) 0%,
+    rgba(30, 20, 60, 0.25) 55%,
+    rgba(30, 20, 60, 0) 100%
+  );
 }
 .hero.hero--image h1,
 .hero.hero--image p {
@@ -960,7 +968,7 @@ th {
   background: var(--c-primary-mid);
 }
 .loader-bar::after {
-  content: "";
+  content: '';
   position: absolute;
   inset: 0 auto 0 0;
   width: 40%;
@@ -1481,7 +1489,11 @@ button.bare-icon svg {
   width: 24px;
   font-size: 1rem;
 }
-.catalog-layout.with-sidebar .filters .duration-range-fields .duration-stepper input {
+.catalog-layout.with-sidebar
+  .filters
+  .duration-range-fields
+  .duration-stepper
+  input {
   padding: 4px 2px;
   font-size: 0.85rem;
 }
@@ -1719,10 +1731,18 @@ button.bare-icon svg {
   margin: 0;
   padding: 2px 6px;
 }
-.rich-tools button[aria-label='Gras'] { font-weight: 700; }
-.rich-tools button[aria-label='Italique'] { font-style: italic; }
-.rich-tools button[aria-label='Souligné'] { text-decoration: underline; }
-.rich-tools button[aria-label='Barré'] { text-decoration: line-through; }
+.rich-tools button[aria-label='Gras'] {
+  font-weight: 700;
+}
+.rich-tools button[aria-label='Italique'] {
+  font-style: italic;
+}
+.rich-tools button[aria-label='Souligné'] {
+  text-decoration: underline;
+}
+.rich-tools button[aria-label='Barré'] {
+  text-decoration: line-through;
+}
 .rich-body .ProseMirror hr,
 .rich-view hr {
   border: 0;

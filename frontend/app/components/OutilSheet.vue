@@ -45,7 +45,10 @@ const fields = outilFields.filter(([key]) => key !== 'materiel')
           <p v-else class="prose">Non renseigné</p>
         </fieldset>
       </div>
-      <aside v-if="item.has_file || toPlainText(item.materiel)" class="tool-side">
+      <aside
+        v-if="item.has_file || toPlainText(item.materiel)"
+        class="tool-side"
+      >
         <SequenceMedia
           v-if="item.has_file"
           :items="[item]"

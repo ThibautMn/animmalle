@@ -170,7 +170,9 @@ async function fixture(page, admin = true) {
   await page.goto('/')
   expect(await page.content()).not.toContain('centralConfigPath')
   expect(await page.content()).not.toContain('postgresql')
-  await page.getByLabel('Identifiant ou adresse mail', { exact: true }).fill('alice')
+  await page
+    .getByLabel('Identifiant ou adresse mail', { exact: true })
+    .fill('alice')
   await page.getByLabel('Mot de passe', { exact: true }).fill('secret')
   await page.getByRole('button', { name: 'Se connecter', exact: true }).click()
   await expect(page.getByRole('navigation')).toBeVisible()
@@ -183,7 +185,9 @@ test('Connexion, création ordonnée, modification et commentaire avec rotation 
   const { errors, calls } = await fixture(page)
   await page.getByRole('link', { name: 'Créer une animation' }).click()
   await page.getByLabel('Titre *', { exact: true }).fill('Découvrir la forêt')
-  await page.getByRole('button', { name: 'Ajouter une séquence', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'Ajouter une séquence', exact: true })
+    .click()
   await page
     .getByLabel('Titre de la séquence *', { exact: true })
     .fill('Écouter')
@@ -270,9 +274,9 @@ test('Connexion, création ordonnée, modification et commentaire avec rotation 
     native.dismiss()
   })
   await page.getByRole('link', { name: '← Pédathèque' }).click()
-  await expect.poll(() => messages).toEqual([
-    'Quitter sans enregistrer les modifications ?'
-  ])
+  await expect
+    .poll(() => messages)
+    .toEqual(['Quitter sans enregistrer les modifications ?'])
   await page.getByRole('button', { name: 'Annuler', exact: true }).click()
   await expect(
     page.getByRole('heading', { name: 'Écouter', level: 3 })
@@ -303,8 +307,13 @@ test('Médiathèque, formulaire multipart, aperçu, vignette, téléchargement e
   ).toContain('multipart/form-data')
   await expect(
     page.getByRole('button', { name: 'Supprimer', exact: true })
-  ).toHaveAttribute('data-tooltip', 'Supprime définitivement le média après confirmation')
-  const preview = page.getByRole('dialog', { name: 'Aperçu de la pièce jointe' })
+  ).toHaveAttribute(
+    'data-tooltip',
+    'Supprime définitivement le média après confirmation'
+  )
+  const preview = page.getByRole('dialog', {
+    name: 'Aperçu de la pièce jointe'
+  })
   const openPreview = page.getByRole('button', {
     name: 'Aperçu de la pièce jointe',
     exact: true
@@ -314,11 +323,8 @@ test('Médiathèque, formulaire multipart, aperçu, vignette, téléchargement e
     await openPreview.click()
     const image = preview.getByAltText('Pièce jointe de la ressource')
     await expect(image).toHaveAttribute('src', /^blob:/)
-    await expect
-      .poll(() => image.evaluate((node) => node.naturalWidth))
-      .toBe(1)
-    if (i === 0)
-      await preview.getByRole('button', { name: 'Fermer' }).click()
+    await expect.poll(() => image.evaluate((node) => node.naturalWidth)).toBe(1)
+    if (i === 0) await preview.getByRole('button', { name: 'Fermer' }).click()
   }
   const download = page.waitForEvent('download')
   await preview
@@ -404,7 +410,9 @@ test('Droits visibles, erreur de validation et disposition mobile', async ({
   ).toHaveCount(0)
   const link = page.getByRole('link', { name: 'Pédathèque', exact: true })
   await expect(link).toBeHidden()
-  await expect(page.getByRole('searchbox', { name: /Recherche générale/ })).toBeVisible()
+  await expect(
+    page.getByRole('searchbox', { name: /Recherche générale/ })
+  ).toBeVisible()
   await page.getByRole('button', { name: 'Menu principal' }).click()
   await link.click()
   await expect(link).toBeHidden()

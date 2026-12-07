@@ -14,22 +14,27 @@ const queryKeys = {
   fk_approche_id: 'approche',
   fk_modalite_id: 'modalite'
 }
-const { items, total, page, pageCount, busy, error, search, searchSoon, go } = usePagedSearch({
-  endpoint: '/sequences',
-  buildQuery() {
-    const query = {}
-    // Chaque mot est un critère distinct : tous doivent être présents (ET).
-    const terms = text.value.split(/\s+/).filter(Boolean)
-    if (terms.length) query.q = terms
-    for (const [key, name] of Object.entries(queryKeys))
-      if (filters.value[key].length) query[name] = filters.value[key]
-    return query
-  }
-})
-watch([text, filters], () => {
-  page.value = 1
-  searchSoon(false)
-}, { deep: true })
+const { items, total, page, pageCount, busy, error, search, searchSoon, go } =
+  usePagedSearch({
+    endpoint: '/sequences',
+    buildQuery() {
+      const query = {}
+      // Chaque mot est un critère distinct : tous doivent être présents (ET).
+      const terms = text.value.split(/\s+/).filter(Boolean)
+      if (terms.length) query.q = terms
+      for (const [key, name] of Object.entries(queryKeys))
+        if (filters.value[key].length) query[name] = filters.value[key]
+      return query
+    }
+  })
+watch(
+  [text, filters],
+  () => {
+    page.value = 1
+    searchSoon(false)
+  },
+  { deep: true }
+)
 async function open() {
   opened.value = true
   dialog.value.showModal()
@@ -80,23 +85,27 @@ defineExpose({ open, close })
               v-for="term in catalog.family(family)"
               :key="term.id"
               class="check"
-              ><input v-model="filters[key]" type="checkbox" :value="term.id" />{{
-                term.label
-              }}</label
+              ><input
+                v-model="filters[key]"
+                type="checkbox"
+                :value="term.id"
+              />{{ term.label }}</label
             >
           </div>
         </fieldset>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p aria-live="polite">
-        {{ total }} séquence{{ total > 1 ? 's' : '' }}
-      </p>
+      <p aria-live="polite">{{ total }} séquence{{ total > 1 ? 's' : '' }}</p>
       <ul class="picker-results" :aria-busy="busy">
         <li v-for="seq in items" :key="seq.id" class="card">
           <div>
             <h3>{{ seq.titre }}</h3>
             <ul class="chips" aria-label="Caractéristiques">
-              <li v-for="[key, , label] in sequenceRefs" :key="key" :title="label">
+              <li
+                v-for="[key, , label] in sequenceRefs"
+                :key="key"
+                :title="label"
+              >
                 {{ catalog.label(seq[key]) }}
               </li>
               <li v-if="formatMinutes(seq.duree_minutes)">

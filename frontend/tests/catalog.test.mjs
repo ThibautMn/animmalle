@@ -88,5 +88,8 @@ test('sans durée connue ou avec une borne saisie, rien n’est rempli', () => {
 
 test('chaque type a une adresse de création cohérente avec ses fiches', () => {
   assert.equal(CATALOG_KINDS.outil.createPath, resourcePath('outil', 'nouveau'))
-  assert.equal(CATALOG_KINDS.animation.createPath, resourcePath('animation', 'nouveau'))
+  assert.equal(
+    CATALOG_KINDS.animation.createPath,
+    resourcePath('animation', 'nouveau')
+  )
 })

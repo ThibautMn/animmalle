@@ -11,7 +11,9 @@ const tabs = [
   { key: 'media', label: 'Média' }
 ]
 const kind = computed(() =>
-  tabs.some((tab) => tab.key === route.query.onglet) ? route.query.onglet : 'animations'
+  tabs.some((tab) => tab.key === route.query.onglet)
+    ? route.query.onglet
+    : 'animations'
 )
 const queryText = computed(() =>
   typeof route.query.q === 'string' ? route.query.q.trim() : ''
@@ -24,17 +26,26 @@ const filters = reactive({
   media: { type: [], non_type: [], tag: [], non_tag: [] }
 })
 const counts = ref(null)
-const { items, total, page, pageCount: page_count, busy, error, search, searchSoon, go: go_to_page } =
-  usePagedSearch({
-    endpoint: '/search',
-    buildQuery: () =>
-      terms.value.length
-        ? { q: queryText.value, kind: kind.value, ...filters[kind.value] }
-        : null,
-    clearOnError: true,
-    onResult: (result) => (counts.value = result.counts),
-    onClear: () => (counts.value = null)
-  })
+const {
+  items,
+  total,
+  page,
+  pageCount: page_count,
+  busy,
+  error,
+  search,
+  searchSoon,
+  go: go_to_page
+} = usePagedSearch({
+  endpoint: '/search',
+  buildQuery: () =>
+    terms.value.length
+      ? { q: queryText.value, kind: kind.value, ...filters[kind.value] }
+      : null,
+  clearOnError: true,
+  onResult: (result) => (counts.value = result.counts),
+  onClear: () => (counts.value = null)
+})
 watch(filters, () => searchSoon(), { deep: true })
 watch(
   () => [route.query.q, route.query.onglet],
@@ -63,7 +74,11 @@ const summaryOf = (prefix = '') =>
     .filter(Boolean)
 const summaryIncluded = computed(() => summaryOf())
 const summaryExcluded = computed(() => summaryOf('non_'))
-const RESOURCE_KINDS = { animations: 'animation', outils: 'outil', media: 'media' }
+const RESOURCE_KINDS = {
+  animations: 'animation',
+  outils: 'outil',
+  media: 'media'
+}
 const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
 </script>
 <template>
@@ -71,13 +86,15 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
     <h1>Résultats de la recherche</h1>
   </div>
   <p v-if="!terms.length" class="muted">
-    Saisissez un ou plusieurs mots dans la barre de recherche : tous doivent figurer dans le
-    contenu, sans ordre imposé.
+    Saisissez un ou plusieurs mots dans la barre de recherche : tous doivent
+    figurer dans le contenu, sans ordre imposé.
   </p>
   <template v-else>
     <p class="muted search-summary">
       Mots recherchés (tous requis) :
-      <mark v-for="term in terms" :key="term" class="search-term">{{ term }}</mark>
+      <mark v-for="term in terms" :key="term" class="search-term">{{
+        term
+      }}</mark>
     </p>
     <div class="search-tabs" role="tablist" aria-label="Type de résultats">
       <NuxtLink
@@ -93,8 +110,17 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
         <span v-if="counts" class="badge">{{ counts[tab.key] }}</span>
       </NuxtLink>
     </div>
-    <div :class="['catalog-layout with-sidebar', kind === 'outils' && 'tools-tint']">
-      <form class="card filters" aria-label="Filtres" @submit.prevent="search(true)">
+    <div
+      :class="[
+        'catalog-layout with-sidebar',
+        kind === 'outils' && 'tools-tint'
+      ]"
+    >
+      <form
+        class="card filters"
+        aria-label="Filtres"
+        @submit.prevent="search(true)"
+      >
         <template v-if="kind === 'animations'">
           <fieldset class="status-box">
             <legend>Statut</legend>
@@ -103,9 +129,7 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
                 v-model="filters.animations.statut"
                 v-model:excluded="filters.animations.non_statut"
                 :value="String(value)"
-              />{{
-                label
-              }}</label
+              />{{ label }}</label
             >
           </fieldset>
           <TagPicker
@@ -154,7 +178,10 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
           </p>
         </div>
         <div class="results-content" :inert="busy" :aria-busy="busy">
-          <FilterSummary :included="summaryIncluded" :excluded="summaryExcluded" />
+          <FilterSummary
+            :included="summaryIncluded"
+            :excluded="summaryExcluded"
+          />
           <p v-if="!busy && !error" class="muted" aria-live="polite">
             {{ total }} résultat{{ total > 1 ? 's' : '' }}
           </p>
@@ -187,21 +214,30 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
               <div class="card-title-row">
                 <h2>
                   <NuxtLink :to="link(item)"
-                    ><HighlightedText :text="item.titre || item.nom" :terms="terms" /></NuxtLink
-                  >
+                    ><HighlightedText
+                      :text="item.titre || item.nom"
+                      :terms="terms"
+                  /></NuxtLink>
                 </h2>
                 <span class="duration-badges">
                   <span
                     v-if="kind === 'animations'"
                     class="badge"
                     :class="`statut-${item.statut}`"
-                    >{{
-                    statusLabel(item.statut)
-                  }}</span>
+                    >{{ statusLabel(item.statut) }}</span
+                  >
                   <span
-                    v-if="catalog.label(item.fk_type_outil_id || item.fk_type_mat_id)"
+                    v-if="
+                      catalog.label(
+                        item.fk_type_outil_id || item.fk_type_mat_id
+                      )
+                    "
                     class="badge duration-badge"
-                    >{{ catalog.label(item.fk_type_outil_id || item.fk_type_mat_id) }}</span
+                    >{{
+                      catalog.label(
+                        item.fk_type_outil_id || item.fk_type_mat_id
+                      )
+                    }}</span
                   >
                   <span v-if="item.extension" class="badge duration-badge">{{
                     item.extension
@@ -218,14 +254,18 @@ const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
                 <li v-for="(extract, index) in item.extraits" :key="index">
                   <span class="snippet-source">{{ extract.source }}</span>
                   <span class="snippet-text"
-                    ><HighlightedText :text="extract.text" :terms="terms" /></span
-                  >
+                    ><HighlightedText :text="extract.text" :terms="terms"
+                  /></span>
                 </li>
               </ul>
-              <p v-if="kind === 'animations'" class="muted">{{ item.auteurs }}</p>
+              <p v-if="kind === 'animations'" class="muted">
+                {{ item.auteurs }}
+              </p>
             </article>
           </div>
-          <p v-if="!busy && !error && !items.length">Aucun résultat pour ces critères.</p>
+          <p v-if="!busy && !error && !items.length">
+            Aucun résultat pour ces critères.
+          </p>
           <PaginationNav
             :page="page"
             :page-count="page_count"

@@ -6,7 +6,7 @@ watch(
   (open) => {
     if (open && !dialog.value?.open) dialog.value?.showModal()
     else if (!open && dialog.value?.open) dialog.value.close()
-  },
+  }
 )
 </script>
 <template>

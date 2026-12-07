@@ -41,7 +41,11 @@ async function download() {
       :class="{ 'icon-button': icon && !showLabel }"
       :disabled="busy"
       @click="download"
-      ><i v-if="icon && icon.startsWith('pi-')" :class="['pi', icon]" aria-hidden="true" /><ActionIcon v-else-if="icon" :name="icon" /><template v-if="showLabel">
+      ><i
+        v-if="icon && icon.startsWith('pi-')"
+        :class="['pi', icon]"
+        aria-hidden="true"
+      /><ActionIcon v-else-if="icon" :name="icon" /><template v-if="showLabel">
         {{ label }}</template
       ></PButton
     ><span v-if="error" role="alert" class="error">{{ error }}</span></span

@@ -1,7 +1,11 @@
 <script setup>
 // Boutons « monter », « descendre » et « retirer » d'une séquence ou d'un outil d'une séquence.
 const props = defineProps({
-  kind: { type: String, required: true, validator: (v) => ['sequence', 'outil'].includes(v) },
+  kind: {
+    type: String,
+    required: true,
+    validator: (v) => ['sequence', 'outil'].includes(v)
+  },
   index: { type: Number, required: true },
   count: { type: Number, required: true }
 })

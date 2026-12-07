@@ -1,52 +1,49 @@
 <script setup>
-const api = useApi();
-const stats = ref(null);
-const error = ref("");
+const api = useApi()
+const stats = ref(null)
+const error = ref('')
 const series = [
-  ["y_anim_all", "Animations"],
-  ["y_anim_valid", "Validées"],
-  ["y_anim_unvalid", "Non validées"],
-  ["y_mat_peda", "Médias"],
-  ["y_outil", "Outils"],
-];
+  ['y_anim_all', 'Animations'],
+  ['y_anim_valid', 'Validées'],
+  ['y_anim_unvalid', 'Non validées'],
+  ['y_mat_peda', 'Médias'],
+  ['y_outil', 'Outils']
+]
 const rankings = [
-  ["Animations les plus consultées", "top_animation_consultes"],
-  ["Animations les plus téléchargées", "top_animation_telecharges"],
-  ["Outils facilitateurs les plus consultés", "top_outil_consultes"],
-  ["Outils facilitateurs les plus téléchargés", "top_outil_telecharges"],
-];
-const width = 720;
-const height = 220;
-const step = computed(
-  () => width / Math.max(stats.value?.dates.length || 1, 1),
-);
-const labelEvery = computed(() => Math.ceil(40 / step.value));
+  ['Animations les plus consultées', 'top_animation_consultes'],
+  ['Animations les plus téléchargées', 'top_animation_telecharges'],
+  ['Outils facilitateurs les plus consultés', 'top_outil_consultes'],
+  ['Outils facilitateurs les plus téléchargés', 'top_outil_telecharges']
+]
+const width = 720
+const height = 220
+const step = computed(() => width / Math.max(stats.value?.dates.length || 1, 1))
+const labelEvery = computed(() => Math.ceil(40 / step.value))
 const maxConnexions = computed(() =>
-  Math.max(1, ...(stats.value?.connexions || [])),
-);
+  Math.max(1, ...(stats.value?.connexions || []))
+)
 const lines = [
-  { key: "y_anim_all", label: "Animations" },
-  { key: "y_outil", label: "Outils" },
-];
+  { key: 'y_anim_all', label: 'Animations' },
+  { key: 'y_outil', label: 'Outils' }
+]
 const maxLines = computed(() =>
-  Math.max(1, ...lines.flatMap((line) => stats.value?.[line.key] || [])),
-);
-const lineY = (value) => height - 30 - (value / maxLines.value) * (height - 50);
+  Math.max(1, ...lines.flatMap((line) => stats.value?.[line.key] || []))
+)
+const lineY = (value) => height - 30 - (value / maxLines.value) * (height - 50)
 const points = (key) =>
   stats.value[key]
     .map(
-      (value, index) =>
-        `${index * step.value + step.value / 2},${lineY(value)}`,
+      (value, index) => `${index * step.value + step.value / 2},${lineY(value)}`
     )
-    .join(" ");
-const barHeight = (value) => (value / maxConnexions.value) * (height - 50);
+    .join(' ')
+const barHeight = (value) => (value / maxConnexions.value) * (height - 50)
 onMounted(async () => {
   try {
-    stats.value = await api("/stats");
+    stats.value = await api('/stats')
   } catch (e) {
-    error.value = e.message;
+    error.value = e.message
   }
-});
+})
 </script>
 <template>
   <h1>La malle en chiffres</h1>

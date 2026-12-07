@@ -43,21 +43,28 @@ const NuxtLink = resolveComponent('NuxtLink')
     </header>
     <p class="tool-desc prose">
       <template v-if="toPlainText(item.description)"
-        ><HighlightedText :text="item.description" :terms="terms" plain /></template
+        ><HighlightedText
+          :text="item.description"
+          :terms="terms"
+          plain /></template
       ><template v-else>Pas de description</template>
     </p>
     <p v-if="toPlainText(item.materiel)" class="tool-line">
-      <strong>Matériel :</strong> <HighlightedText :text="item.materiel" :terms="terms" plain />
+      <strong>Matériel :</strong>
+      <HighlightedText :text="item.materiel" :terms="terms" plain />
     </p>
     <p v-if="toPlainText(item.variante)" class="tool-line">
-      <strong>Variante :</strong> <HighlightedText :text="item.variante" :terms="terms" plain />
+      <strong>Variante :</strong>
+      <HighlightedText :text="item.variante" :terms="terms" plain />
     </p>
     <footer class="tool-foot">
       <small class="muted">Modifiée le {{ item.date_modif || '—' }}</small>
       <div v-if="picker" class="actions resource-actions">
         <PButton
           type="button"
-          :label="selected ? 'Déjà dans l\'animation' : 'Ajouter dans les séquences'"
+          :label="
+            selected ? 'Déjà dans l\'animation' : 'Ajouter dans les séquences'
+          "
           :disabled="selected"
           @click="$emit('pick', item)"
         />

@@ -29,11 +29,21 @@ let disposed = false
 const items = computed(() => props.items.filter(Boolean))
 // Formats dont le backend fournit une vignette ou un aperçu.
 const THUMBNAILED = ['image', 'video', 'pdf', 'presentation', 'document']
-const PREVIEWABLE = ['image', 'video', 'audio', 'pdf', 'presentation', 'document', 'spreadsheet']
+const PREVIEWABLE = [
+  'image',
+  'video',
+  'audio',
+  'pdf',
+  'presentation',
+  'document',
+  'spreadsheet'
+]
 function kind(item) {
   const found = fileKind(item.extension)
   if (found !== 'file') return found
-  return kindFromTypeLabel(catalog.label(item.fk_type_mat_id || item.fk_type_mat_outil_id))
+  return kindFromTypeLabel(
+    catalog.label(item.fk_type_mat_id || item.fk_type_mat_outil_id)
+  )
 }
 // Vignette réelle quand elle est disponible ; sinon tuile avec l'icône du format.
 function showsImage(item) {
@@ -43,27 +53,50 @@ function showsError(item) {
   return kind(item) === 'image' && Boolean(errors.value[item.id])
 }
 function loading(item) {
-  return THUMBNAILED.includes(kind(item)) && !sources[item.id] && !errors.value[item.id]
+  return (
+    THUMBNAILED.includes(kind(item)) &&
+    !sources[item.id] &&
+    !errors.value[item.id]
+  )
 }
 // Un outil et un média peuvent porter le même identifiant : le lien doit garder le type.
-const fichePath = (item) => resourcePath(props.base === '/outils' ? 'outil' : 'media', item.id)
+const fichePath = (item) =>
+  resourcePath(props.base === '/outils' ? 'outil' : 'media', item.id)
 function extensionLabel(item) {
   return (item.extension || '').toUpperCase()
 }
 async function loadThumbnails() {
-  await Promise.all(items.value.filter(item => THUMBNAILED.includes(kind(item)) && !sources[item.id] && !errors.value[item.id]).map(async item => {
-    try {
-      // Vignette légère ; l'original n'est chargé qu'à l'ouverture de l'aperçu.
-      const blob = await fetchThumbnail(api, props.base, item.id)
-      if (!disposed) thumbnails.set(item.id, blob)
-    } catch (error) {
-      if (!disposed) errors.value[item.id] = error.message
-    }
-  }))
+  await Promise.all(
+    items.value
+      .filter(
+        (item) =>
+          THUMBNAILED.includes(kind(item)) &&
+          !sources[item.id] &&
+          !errors.value[item.id]
+      )
+      .map(async (item) => {
+        try {
+          // Vignette légère ; l'original n'est chargé qu'à l'ouverture de l'aperçu.
+          const blob = await fetchThumbnail(api, props.base, item.id)
+          if (!disposed) thumbnails.set(item.id, blob)
+        } catch (error) {
+          if (!disposed) errors.value[item.id] = error.message
+        }
+      })
+  )
 }
 onMounted(loadThumbnails)
 // L'extension fait partie de la clé : une fiche complétée après coup (séquence copiée) déclenche la vignette.
-watch(() => items.value.map(item => `${item.id}.${item.extension || ''}.${item.fk_type_mat_id || ''}`).join(','), loadThumbnails)
+watch(
+  () =>
+    items.value
+      .map(
+        (item) =>
+          `${item.id}.${item.extension || ''}.${item.fk_type_mat_id || ''}`
+      )
+      .join(','),
+  loadThumbnails
+)
 onBeforeUnmount(() => {
   disposed = true
 })
@@ -80,10 +113,22 @@ onBeforeUnmount(() => {
           icon
           class="thumbnail-preview"
         >
-          <MediaTile :item="item" :kind="kind(item)" :source="sources[item.id]" :image="showsImage(item)" :extension="extensionLabel(item)" />
+          <MediaTile
+            :item="item"
+            :kind="kind(item)"
+            :source="sources[item.id]"
+            :image="showsImage(item)"
+            :extension="extensionLabel(item)"
+          />
         </MediaPreview>
         <span v-else class="thumbnail-preview">
-          <MediaTile :item="item" :kind="kind(item)" :source="sources[item.id]" :image="showsImage(item)" :extension="extensionLabel(item)" />
+          <MediaTile
+            :item="item"
+            :kind="kind(item)"
+            :source="sources[item.id]"
+            :image="showsImage(item)"
+            :extension="extensionLabel(item)"
+          />
         </span>
         <button
           type="button"
@@ -107,12 +152,20 @@ onBeforeUnmount(() => {
         @updated="emit('updated', $event)"
         @deleted="emit('deleted', $event)"
       >
-        <MediaTile :item="item" :kind="kind(item)" :source="sources[item.id]" :image="showsImage(item)" :extension="extensionLabel(item)" />
+        <MediaTile
+          :item="item"
+          :kind="kind(item)"
+          :source="sources[item.id]"
+          :image="showsImage(item)"
+          :extension="extensionLabel(item)"
+        />
       </MediaPreview>
       <NuxtLink v-else :to="fichePath(item)" class="file-tile-link">
         <span :class="['file-tile', `file-tile--${kind(item)}`]">
           <FileTypeIcon :kind="kind(item)" />
-          <span v-if="extensionLabel(item)" class="file-ext">{{ extensionLabel(item) }}</span>
+          <span v-if="extensionLabel(item)" class="file-ext">{{
+            extensionLabel(item)
+          }}</span>
         </span>
       </NuxtLink>
       <figcaption v-if="selectable">{{ item.nom }}</figcaption>

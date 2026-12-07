@@ -71,7 +71,11 @@ function removeOutil(index) {
         <RichEditor v-model="seq[key]" :label="label" />
       </fieldset>
       <div class="seq-outils">
-        <div v-for="(id, outilIndex) in seq.outils" :key="id" class="animation-outil">
+        <div
+          v-for="(id, outilIndex) in seq.outils"
+          :key="id"
+          class="animation-outil"
+        >
           <ReorderTools
             kind="outil"
             :index="outilIndex"

@@ -16,7 +16,7 @@ const isPublic = computed(() => current.value.path.startsWith('/mot-de-passe'))
 // Quand seule la connexion OpenID est proposée, les comptes extérieurs gardent leur formulaire.
 const externalForm = ref(false)
 const forbidden = computed(
-  () => current.value.params.id === 'nouveau' && !session.canWrite,
+  () => current.value.params.id === 'nouveau' && !session.canWrite
 )
 async function connect() {
   await run(async () => {
@@ -24,8 +24,8 @@ async function connect() {
     session.apply(
       await api('/auth/login', {
         method: 'POST',
-        body: { login: login.value, password: password.value },
-      }),
+        body: { login: login.value, password: password.value }
+      })
     )
     password.value = ''
     remember(TRIED, null)
@@ -67,18 +67,18 @@ async function connectOidc(silent = false) {
     const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)))
     const digest = await crypto.subtle.digest(
       'SHA-256',
-      new TextEncoder().encode(verifier),
+      new TextEncoder().encode(verifier)
     )
     const { url } = await api('/auth/oidc/authorize', {
       query: {
         state,
         code_challenge: base64url(new Uint8Array(digest)),
-        ...(silent ? { silent: 1 } : {}),
-      },
+        ...(silent ? { silent: 1 } : {})
+      }
     })
     sessionStorage.setItem(
       KEY,
-      JSON.stringify({ state, verifier, back: current.value.fullPath, silent }),
+      JSON.stringify({ state, verifier, back: current.value.fullPath, silent })
     )
     window.location.assign(url)
     return true
@@ -112,7 +112,7 @@ async function finishOidc() {
   if (!session.csrf_token) session.apply(await api('/auth/session'))
   const data = await api('/auth/oidc/callback', {
     method: 'POST',
-    body: { code, code_verifier: saved.verifier },
+    body: { code, code_verifier: saved.verifier }
   })
   const back =
     saved.back.startsWith('/') &&
@@ -141,7 +141,7 @@ async function logout() {
 const menuOpen = ref(false)
 watch(
   () => current.value.fullPath,
-  () => (menuOpen.value = false),
+  () => (menuOpen.value = false)
 )
 // Recherche générale : la saisie reste affichée sur la page des résultats.
 const searchText = ref('')
@@ -150,7 +150,7 @@ watch(
   ([path, q]) => {
     if (path === '/search') searchText.value = typeof q === 'string' ? q : ''
   },
-  { immediate: true },
+  { immediate: true }
 )
 async function submitSearch() {
   const q = searchText.value.trim()
@@ -217,7 +217,9 @@ onMounted(async () => {
       </button>
     </form>
     <div v-if="session.user" class="userbox">
-      <span class="avatar" aria-hidden="true">{{ initials(session.user.name) }}</span>
+      <span class="avatar" aria-hidden="true">{{
+        initials(session.user.name)
+      }}</span>
       <span class="name">{{ firstName(session.user.name) }}</span>
       <PButton
         class="linkbtn logout"
@@ -233,7 +235,9 @@ onMounted(async () => {
         class="admin-link"
         to="/administration"
         aria-label="Administration"
-        ><i class="pi pi-cog" aria-hidden="true" /><span>Administration</span></NuxtLink
+        ><i class="pi pi-cog" aria-hidden="true" /><span
+          >Administration</span
+        ></NuxtLink
       >
     </div>
     <button
@@ -246,7 +250,10 @@ onMounted(async () => {
       @click="menuOpen = !menuOpen"
       @keydown.esc="menuOpen = false"
     >
-      <i :class="['pi', menuOpen ? 'pi-times' : 'pi-bars']" aria-hidden="true" />
+      <i
+        :class="['pi', menuOpen ? 'pi-times' : 'pi-bars']"
+        aria-hidden="true"
+      />
     </button>
   </header>
   <main id="content">
@@ -278,10 +285,7 @@ onMounted(async () => {
       <form v-if="!oidc.only || externalForm" @submit.prevent="connect">
         <label
           >{{ oidc.only ? 'Adresse mail' : 'Identifiant ou adresse mail'
-          }}<input
-            v-model="login"
-            autocomplete="username"
-            required /></label
+          }}<input v-model="login" autocomplete="username" required /></label
         ><label
           >Mot de passe<input
             v-model="password"

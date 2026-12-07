@@ -30,7 +30,8 @@ function onFile(event) {
   file.value = event.target.files[0] || null
   if (!file.value || !creating) return
   draft.value.fk_type_mat_id =
-    guessMediaType(file.value.name, catalog.family('ref.type_mat')) ?? draft.value.fk_type_mat_id
+    guessMediaType(file.value.name, catalog.family('ref.type_mat')) ??
+    draft.value.fk_type_mat_id
 }
 </script>
 <template>
@@ -54,27 +55,25 @@ function onFile(event) {
           v-model="draft.thematiques"
           :items="catalog.family('ref.thematiques')"
           legend="Thématiques"
-        /><label
-          >Pièce jointe<input
-            type="file"
-            @change="onFile"
-        /></label>
+        /><label>Pièce jointe<input type="file" @change="onFile" /></label>
         <p v-if="!creating && file">
           La notice est enregistrée avant le remplacement du fichier ; vous
           pourrez réessayer si le transfert échoue.
         </p>
-        <div class="tip-above tip-start form-buttons"><PButton
-          type="submit"
-          label="Enregistrer"
-          data-tooltip="Enregistre les modifications de la ressource"
-        /><PButton
-          v-if="!creating"
-          type="button"
-          class="secondary"
-          label="Annuler"
-          data-tooltip="Abandonne les modifications et revient à la fiche"
-          @click="cancel"
-        /></div>
+        <div class="tip-above tip-start form-buttons">
+          <PButton
+            type="submit"
+            label="Enregistrer"
+            data-tooltip="Enregistre les modifications de la ressource"
+          /><PButton
+            v-if="!creating"
+            type="button"
+            class="secondary"
+            label="Annuler"
+            data-tooltip="Abandonne les modifications et revient à la fiche"
+            @click="cancel"
+          />
+        </div>
       </fieldset>
     </form>
     <template v-else
@@ -95,24 +94,22 @@ function onFile(event) {
         <span class="tool-badges">
           <span class="badge">{{ catalog.label(item.fk_type_mat_id) }}</span>
         </span>
-      </header><MediaPreview v-if="item.has_file" :id="item.id" />
-        <section v-for="[key, label] in mediaFields" :key="key" class="card">
-          <h2>{{ label }}</h2>
-          <RichText v-if="item[key]" :text="item[key]" /><p
-            v-else
-            class="prose"
-          >
-            Non renseigné
-          </p>
-        </section>
-        <p class="pictos">
-          <PictoIcon
-            v-for="tag in item.thematiques"
-            :id="tag"
-            :key="tag"
-            :size="40"
-          />
-        </p>
-        <p>{{ item.thematiques.map(catalog.label).join(' · ') }}</p></template
-  ></template>
+      </header>
+      <MediaPreview v-if="item.has_file" :id="item.id" />
+      <section v-for="[key, label] in mediaFields" :key="key" class="card">
+        <h2>{{ label }}</h2>
+        <RichText v-if="item[key]" :text="item[key]" />
+        <p v-else class="prose">Non renseigné</p>
+      </section>
+      <p class="pictos">
+        <PictoIcon
+          v-for="tag in item.thematiques"
+          :id="tag"
+          :key="tag"
+          :size="40"
+        />
+      </p>
+      <p>{{ item.thematiques.map(catalog.label).join(' · ') }}</p></template
+    ></template
+  >
 </template>

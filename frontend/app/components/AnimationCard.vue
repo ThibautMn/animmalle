@@ -11,11 +11,14 @@ const props = defineProps({
 })
 const catalog = useCatalog()
 // Un champ facultatif (objectifs) n'est affiché que s'il contient un terme recherché.
-const hasHit = (raw) => highlightParts(toPlainText(raw), props.terms).some((part) => part.hit)
+const hasHit = (raw) =>
+  highlightParts(toPlainText(raw), props.terms).some((part) => part.hit)
 </script>
 <template>
   <article class="card">
-    <span class="badge" :class="`statut-${item.statut}`">{{ statusLabel(item.statut) }}</span>
+    <span class="badge" :class="`statut-${item.statut}`">{{
+      statusLabel(item.statut)
+    }}</span>
     <div class="card-title-row">
       <h2>
         <NuxtLink :to="resourcePath('animation', item.id)"
@@ -42,7 +45,10 @@ const hasHit = (raw) => highlightParts(toPlainText(raw), props.terms).some((part
     </p>
     <p class="prose">
       <template v-if="item.description"
-        ><HighlightedText :text="item.description" :terms="terms" plain /></template
+        ><HighlightedText
+          :text="item.description"
+          :terms="terms"
+          plain /></template
       ><template v-else>Non renseignée</template>
     </p>
     <p v-if="hasHit(item.objectifs)" class="prose">
@@ -51,7 +57,10 @@ const hasHit = (raw) => highlightParts(toPlainText(raw), props.terms).some((part
     </p>
     <p class="muted">{{ item.auteurs }}</p>
     <small v-if="item.pertinence?.requested"
-      >{{ item.pertinence?.matched }}/{{ item.pertinence?.requested }} mots-clés</small
+      >{{ item.pertinence?.matched }}/{{
+        item.pertinence?.requested
+      }}
+      mots-clés</small
     >
   </article>
 </template>

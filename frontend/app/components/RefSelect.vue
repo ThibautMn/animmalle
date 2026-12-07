@@ -11,7 +11,14 @@ const parts = (label) => {
 <template>
   <div>
     <label :for="id"
-      >{{ parts(label).text }}<span v-if="parts(label).required" class="required-mark" aria-hidden="true"> *</span></label
+      >{{ parts(label).text
+      }}<span
+        v-if="parts(label).required"
+        class="required-mark"
+        aria-hidden="true"
+      >
+        *</span
+      ></label
     ><select :id="id" v-model="model" :required="required">
       <option :value="null">Choisir…</option>
       <option v-for="item in items" :key="item.id" :value="item.id">

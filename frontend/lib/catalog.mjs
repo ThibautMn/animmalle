@@ -42,7 +42,9 @@ export function newCatalogFilters(routeQuery = {}) {
     text: '',
     // Critères de recherche supplémentaires : tous doivent être remplis (ET).
     extraTerms: [],
-    statuses: STATUSES.map(([id]) => String(id)).filter((id) => wanted.includes(id)),
+    statuses: STATUSES.map(([id]) => String(id)).filter((id) =>
+      wanted.includes(id)
+    ),
     tags: [],
     types: [],
     difficulties: [],
@@ -71,8 +73,10 @@ export function catalogQuery(kind, filters) {
     if (filters.statuses.length) query.statut = filters.statuses
     if (filters.nonStatuses.length) query.non_statut = filters.nonStatuses
     // Champ numérique vidé = null ou chaîne vide : borne ignorée.
-    if (Number.isInteger(filters.durationMin)) query.duree_min = filters.durationMin
-    if (Number.isInteger(filters.durationMax)) query.duree_max = filters.durationMax
+    if (Number.isInteger(filters.durationMin))
+      query.duree_min = filters.durationMin
+    if (Number.isInteger(filters.durationMax))
+      query.duree_max = filters.durationMax
   } else {
     query.type = filters.types
     query.non_type = filters.nonTypes

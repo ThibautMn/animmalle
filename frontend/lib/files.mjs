@@ -1,7 +1,19 @@
 // Familles de formats reconnues par l'interface (icônes, vignettes, aperçus).
 export const FILE_EXTENSIONS = {
   image: ['jpg', 'jpeg', 'png', 'gif', 'webp'],
-  video: ['mp4', 'm4v', 'mov', 'avi', 'wmv', 'mpg', 'mpeg', 'mkv', 'webm', 'flv', '3gp'],
+  video: [
+    'mp4',
+    'm4v',
+    'mov',
+    'avi',
+    'wmv',
+    'mpg',
+    'mpeg',
+    'mkv',
+    'webm',
+    'flv',
+    '3gp'
+  ],
   audio: ['mp3', 'wma', 'wav', 'ogg', 'm4a', 'aac', 'flac'],
   pdf: ['pdf'],
   presentation: ['ppt', 'pptx', 'odp'],
@@ -11,12 +23,20 @@ export const FILE_EXTENSIONS = {
 }
 
 // Un nom sans point est renvoyé en entier.
-export const fileExtension = (name) => String(name || '').split('.').pop().toLowerCase()
+export const fileExtension = (name) =>
+  String(name || '')
+    .split('.')
+    .pop()
+    .toLowerCase()
 
 // Famille d'une extension (sans point), 'file' si elle est inconnue.
 export function fileKind(extension) {
   const wanted = String(extension || '').toLowerCase()
-  return Object.keys(FILE_EXTENSIONS).find((kind) => FILE_EXTENSIONS[kind].includes(wanted)) || 'file'
+  return (
+    Object.keys(FILE_EXTENSIONS).find((kind) =>
+      FILE_EXTENSIONS[kind].includes(wanted)
+    ) || 'file'
+  )
 }
 
 export function formatFileSize(bytes) {
@@ -38,7 +58,11 @@ const TYPE_PATTERNS = { ...LABEL_PATTERNS, pdf: /pdf|document|texte/i }
 
 // Famille déduite du libellé d'un type, quand l'extension ne dit rien.
 export function kindFromTypeLabel(label) {
-  return Object.keys(LABEL_PATTERNS).find((kind) => LABEL_PATTERNS[kind].test(label || '')) || 'file'
+  return (
+    Object.keys(LABEL_PATTERNS).find((kind) =>
+      LABEL_PATTERNS[kind].test(label || '')
+    ) || 'file'
+  )
 }
 
 // Type du thésaurus le plus proche d'une famille ; le premier par défaut.

@@ -43,7 +43,9 @@ async function save() {
   })
 }
 async function remove() {
-  if (!(await askConfirm(`Supprimer le pictogramme de « ${props.item.label} » ?`)))
+  if (
+    !(await askConfirm(`Supprimer le pictogramme de « ${props.item.label} » ?`))
+  )
     return
   await run(async () => {
     try {
@@ -94,7 +96,12 @@ onBeforeUnmount(clear)
           <figcaption>Actuel</figcaption>
         </figure>
         <figure v-if="preview">
-          <img :src="preview" alt="Nouveau pictogramme" width="96" height="96" />
+          <img
+            :src="preview"
+            alt="Nouveau pictogramme"
+            width="96"
+            height="96"
+          />
           <figcaption>Nouveau</figcaption>
         </figure>
       </div>

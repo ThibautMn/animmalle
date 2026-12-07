@@ -31,7 +31,10 @@ const {
   },
   afterLoad: () => loadNeighbors()
 })
-const { neighbors, loadNeighbors } = useNeighbors(`/outils/${route.params.id}`, 'outil_search')
+const { neighbors, loadNeighbors } = useNeighbors(
+  `/outils/${route.params.id}`,
+  'outil_search'
+)
 // Le matériel est saisi à part, dans la colonne latérale.
 const fields = outilFields.filter(([key]) => key !== 'materiel')
 const fileDialog = ref(null)
@@ -42,7 +45,11 @@ function pickFile({ file: picked, typeId }) {
 </script>
 <template>
   <NuxtLink to="/outils">← Retour aux ressources</NuxtLink>
-  <NeighborArrows v-if="neighbors && !editing" kind="outil" :neighbors="neighbors" />
+  <NeighborArrows
+    v-if="neighbors && !editing"
+    kind="outil"
+    :neighbors="neighbors"
+  />
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="busy" role="status">Chargement…</p>
   <template v-if="draft"
@@ -80,7 +87,10 @@ function pickFile({ file: picked, typeId }) {
               <fieldset
                 v-for="[key, label] in fields"
                 :key="key"
-                :class="['tool-block', key === 'variante' && 'tool-block-variante']"
+                :class="[
+                  'tool-block',
+                  key === 'variante' && 'tool-block-variante'
+                ]"
               >
                 <legend>{{ label }}</legend>
                 <RichEditor v-model="draft[key]" :label="label" />
@@ -133,14 +143,15 @@ function pickFile({ file: picked, typeId }) {
     <template v-else
       ><ResourceActions
         kind="outil"
-        :class="{ 'actions-narrow': item.has_file || toPlainText(item.materiel) }"
+        :class="{
+          'actions-narrow': item.has_file || toPlainText(item.materiel)
+        }"
         :path="path"
         :name="item.nom"
         :can-edit="canEdit"
         :busy="busy"
         @edit="editing = true"
-        @remove="remove"
-      />
+        @remove="remove" />
       <OutilSheet :item="item" /></template
   ></template>
   <MediaAddDialog

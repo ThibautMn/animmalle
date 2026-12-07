@@ -3,7 +3,7 @@
 defineProps({
   firstName: { type: String, default: '' },
   image: { type: String, default: '' },
-  position: { type: Number, default: 50 },
+  position: { type: Number, default: 50 }
 })
 </script>
 <template>
@@ -14,7 +14,7 @@ defineProps({
       image
         ? {
             backgroundImage: `url(${image})`,
-            backgroundPosition: `center ${position}%`,
+            backgroundPosition: `center ${position}%`
           }
         : {}
     "

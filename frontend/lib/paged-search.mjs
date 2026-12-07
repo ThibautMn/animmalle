@@ -83,7 +83,12 @@ export function createPagedSearch({
 
   // Retourne false si la page demandée est hors limites ou déjà affichée.
   async function go(target) {
-    if (target < 1 || target > pageCountFor(total.value, pageSize) || target === page.value) return false
+    if (
+      target < 1 ||
+      target > pageCountFor(total.value, pageSize) ||
+      target === page.value
+    )
+      return false
     page.value = target
     await search()
     return true

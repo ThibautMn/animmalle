@@ -1,7 +1,14 @@
 import { defineStore } from 'pinia'
 
 export const useSessionStore = defineStore('session', {
-  state: () => ({ user: null, role: null, is_admin: false, can_edit_thesaurus: false, csrf_token: '', ready: false }),
+  state: () => ({
+    user: null,
+    role: null,
+    is_admin: false,
+    can_edit_thesaurus: false,
+    csrf_token: '',
+    ready: false
+  }),
   getters: {
     // Un visiteur consulte et télécharge ; le serveur refuse de toute façon ses écritures.
     canWrite: (state) => state.role !== 'visiteur'

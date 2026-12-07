@@ -47,7 +47,7 @@ async function create() {
   const done = await write(async () => {
     const result = await api('/accounts', {
       method: 'POST',
-      body: created.value,
+      body: created.value
     })
     message = mailNotice(result.mail, result.email)
   })
@@ -79,7 +79,7 @@ async function save() {
   await runDialog(async () => {
     await api(`/accounts/${edited.value.id}`, {
       method: 'PUT',
-      body: draft.value,
+      body: draft.value
     })
     closeEdit()
     await load()
@@ -89,7 +89,7 @@ async function resetPassword() {
   dialogNotice.value = null
   await runDialog(async () => {
     const result = await api(`/accounts/${edited.value.id}/password-reset`, {
-      method: 'POST',
+      method: 'POST'
     })
     // Envoi à l'adresse enregistrée, pas à une saisie non validée.
     dialogNotice.value = mailNotice(result.mail, edited.value.email)
@@ -102,7 +102,7 @@ async function remove(item) {
 }
 const changeRole = (item, role) =>
   write(() =>
-    api(`/accounts/${item.id}/role`, { method: 'PUT', body: { role } }),
+    api(`/accounts/${item.id}/role`, { method: 'PUT', body: { role } })
   )
 onMounted(load)
 </script>
@@ -117,8 +117,8 @@ onMounted(load)
       {{ notice.text }}
     </p>
     <p v-if="!mailEnabled" role="alert" class="error">
-      L’envoi de mails est désactivé (section « mail » de la configuration) : les
-      comptes extérieurs ne peuvent pas recevoir leur mot de passe.
+      L’envoi de mails est désactivé (section « mail » de la configuration) :
+      les comptes extérieurs ne peuvent pas recevoir leur mot de passe.
     </p>
 
     <form v-if="creating" class="card account-form" @submit.prevent="create">
@@ -144,7 +144,7 @@ onMounted(load)
           class="button"
           :to="{
             path: '/administration',
-            query: { onglet: 'utilisateurs', nouveau: '1' },
+            query: { onglet: 'utilisateurs', nouveau: '1' }
           }"
           >Ajouter un compte</NuxtLink
         >

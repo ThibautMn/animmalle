@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createDebounce, createLatest, createPagedSearch, pageCountFor } from '../lib/paged-search.mjs'
+import {
+  createDebounce,
+  createLatest,
+  createPagedSearch,
+  pageCountFor
+} from '../lib/paged-search.mjs'
 
 const makeState = () => ({
   items: { value: [] },
@@ -14,7 +19,9 @@ const makeState = () => ({
 function makeFetch() {
   const calls = []
   const fetch = (endpoint, { query }) =>
-    new Promise((resolve, reject) => calls.push({ endpoint, query, resolve, reject }))
+    new Promise((resolve, reject) =>
+      calls.push({ endpoint, query, resolve, reject })
+    )
   return { calls, fetch }
 }
 
@@ -65,7 +72,9 @@ test('il y a toujours au moins une page', () => {
 
 test('une réponse obsolète est ignorée', async () => {
   const seen = []
-  const { state, calls, search } = setup({ onResult: (result) => seen.push(result.total) })
+  const { state, calls, search } = setup({
+    onResult: (result) => seen.push(result.total)
+  })
   const first = search()
   const second = search()
   calls[1].resolve({ items: ['récent'], total: 1 })
@@ -105,7 +114,10 @@ test('en cas d’erreur, les résultats sont conservés sauf demande contraire',
 
 test('sans critères, les résultats sont vidés sans requête', async () => {
   let cleared = false
-  const { state, calls, search } = setup({ buildQuery: () => null, onClear: () => (cleared = true) })
+  const { state, calls, search } = setup({
+    buildQuery: () => null,
+    onClear: () => (cleared = true)
+  })
   state.items.value = ['a']
   state.total.value = 1
   await search()

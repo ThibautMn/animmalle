@@ -26,7 +26,7 @@ function moved(item) {
     try {
       await api(`/banners/${encodeURIComponent(item.name)}`, {
         method: 'PUT',
-        body: { position: Number(item.position) },
+        body: { position: Number(item.position) }
       })
     } catch (e) {
       error.value = e.message

@@ -3,7 +3,9 @@
 const model = defineModel({ required: true })
 const props = defineProps({ media: { type: Object, required: true } })
 const dialog = ref(null)
-const items = computed(() => model.value.map((id) => props.media[id] || { id, nom: 'Média' }))
+const items = computed(() =>
+  model.value.map((id) => props.media[id] || { id, nom: 'Média' })
+)
 function add(media) {
   props.media[media.id] = media
   if (!model.value.includes(media.id)) model.value = [...model.value, media.id]

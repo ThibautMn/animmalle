@@ -27,7 +27,9 @@ export function useResourcePage({
     cancel: cancelDraft
   } = useEditableDraft(() => item.value, { editing: creating })
   // Administrateur, ou animateur sur ses propres créations (indiqué par le serveur).
-  const canEdit = computed(() => session.is_admin || Boolean(item.value.can_edit))
+  const canEdit = computed(
+    () => session.is_admin || Boolean(item.value.can_edit)
+  )
   const { busy, error, run } = useAction({ busy: ref(true) })
   async function load() {
     await run(async () => {

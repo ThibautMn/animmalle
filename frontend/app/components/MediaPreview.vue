@@ -98,7 +98,8 @@ async function openCurrent() {
   await load(false)
 }
 function onKey(event) {
-  if (event.target.closest?.('input, textarea, select, [contenteditable]')) return
+  if (event.target.closest?.('input, textarea, select, [contenteditable]'))
+    return
   if (event.key === 'ArrowLeft') show(neighbors.value?.previous)
   else if (event.key === 'ArrowRight') show(neighbors.value?.next)
 }
@@ -106,7 +107,9 @@ function onKey(event) {
 // si le navigateur ne sait pas lire le média, on redemande une copie convertie.
 async function load(convert) {
   await run(async () => {
-    const url = apiUrl(`${props.base}/${current.value}/preview${convert ? '' : '?natif=1'}`)
+    const url = apiUrl(
+      `${props.base}/${current.value}/preview${convert ? '' : '?natif=1'}`
+    )
     const controller = new AbortController()
     const response = await fetch(url, {
       credentials: 'include',
@@ -165,7 +168,8 @@ function close() {
       :class="{ 'icon-button': icon }"
       :disabled="busy"
       @click="preview()"
-      ><slot><ActionIcon v-if="icon" name="preview" /></slot></PButton>
+      ><slot><ActionIcon v-if="icon" name="preview" /></slot
+    ></PButton>
     <dialog
       ref="dialog"
       tabindex="-1"
@@ -214,7 +218,9 @@ function close() {
           title="Média précédent"
           :disabled="!neighbors"
           @click="show(neighbors.previous)"
-        ><ActionIcon name="prev" /></button>
+        >
+          <ActionIcon name="prev" />
+        </button>
         <button
           v-if="!neighbors || neighbors.next"
           type="button"
@@ -223,63 +229,69 @@ function close() {
           title="Média suivant"
           :disabled="!neighbors"
           @click="show(neighbors.next)"
-        ><ActionIcon name="next" /></button>
+        >
+          <ActionIcon name="next" />
+        </button>
       </template>
       <p v-if="busy" role="status">Préparation de l’aperçu…</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <div :class="{ 'preview-layout': details }">
-      <div v-if="source" class="media-preview">
-        <img
-          v-if="mime.startsWith('image/')"
-          :src="source"
-          alt="Pièce jointe de la ressource"
-        />
-        <audio
-          v-else-if="mime.startsWith('audio/')"
-          :src="source"
-          controls
-          @error="playbackFailed('ce fichier audio (format non pris en charge)')"
-        />
-        <video
-          v-else-if="mime.startsWith('video/')"
-          :src="source"
-          controls
-          @error="playbackFailed('cette vidéo (format ou codec non pris en charge)')"
-        />
-        <iframe v-else :src="source" title="Aperçu du document PDF" />
-      </div>
-      <form
-        v-if="details && draft"
-        class="media-details"
-        @submit.prevent="save"
-      >
-        <h3>Informations sur le média</h3>
-        <p v-if="formError" role="alert" class="error">{{ formError }}</p>
-        <p v-if="saved" role="status">Modifications enregistrées.</p>
-        <fieldset :disabled="saving || !(session.is_admin || draft.can_edit)">
-          <label
-            >Nom *<input v-model="draft.nom" required maxlength="100"
-          /></label>
-          <RefSelect
-            v-model="draft.fk_type_mat_id"
-            :items="catalog.family('ref.type_mat')"
-            label="Type *"
-            required
+        <div v-if="source" class="media-preview">
+          <img
+            v-if="mime.startsWith('image/')"
+            :src="source"
+            alt="Pièce jointe de la ressource"
           />
-          <TextFields v-model="draft" :fields="mediaFields" />
-          <TagPicker
-            v-model="draft.thematiques"
-            :items="catalog.family('ref.thematiques')"
-            legend="Thématiques"
+          <audio
+            v-else-if="mime.startsWith('audio/')"
+            :src="source"
+            controls
+            @error="
+              playbackFailed('ce fichier audio (format non pris en charge)')
+            "
           />
-          <PButton
-            v-if="session.is_admin || draft.can_edit"
-            type="submit"
-            label="Modifier"
-            :disabled="saving"
+          <video
+            v-else-if="mime.startsWith('video/')"
+            :src="source"
+            controls
+            @error="
+              playbackFailed('cette vidéo (format ou codec non pris en charge)')
+            "
           />
-        </fieldset>
-      </form>
+          <iframe v-else :src="source" title="Aperçu du document PDF" />
+        </div>
+        <form
+          v-if="details && draft"
+          class="media-details"
+          @submit.prevent="save"
+        >
+          <h3>Informations sur le média</h3>
+          <p v-if="formError" role="alert" class="error">{{ formError }}</p>
+          <p v-if="saved" role="status">Modifications enregistrées.</p>
+          <fieldset :disabled="saving || !(session.is_admin || draft.can_edit)">
+            <label
+              >Nom *<input v-model="draft.nom" required maxlength="100"
+            /></label>
+            <RefSelect
+              v-model="draft.fk_type_mat_id"
+              :items="catalog.family('ref.type_mat')"
+              label="Type *"
+              required
+            />
+            <TextFields v-model="draft" :fields="mediaFields" />
+            <TagPicker
+              v-model="draft.thematiques"
+              :items="catalog.family('ref.thematiques')"
+              legend="Thématiques"
+            />
+            <PButton
+              v-if="session.is_admin || draft.can_edit"
+              type="submit"
+              label="Modifier"
+              :disabled="saving"
+            />
+          </fieldset>
+        </form>
       </div>
     </dialog>
   </span>

@@ -20,7 +20,10 @@ const session = useSessionStore()
         <strong>{{ entry.auteur }}</strong>
         <span class="muted">{{ entry.date }}</span>
         <PButton
-          v-if="session.canWrite && (session.is_admin || entry.auteur === session.user.name)"
+          v-if="
+            session.canWrite &&
+            (session.is_admin || entry.auteur === session.user.name)
+          "
           class="icon-button comment-delete"
           aria-label="Supprimer le commentaire"
           title="Supprimer le commentaire"
@@ -33,7 +36,12 @@ const session = useSessionStore()
     </article>
     <p v-if="!comments.length" class="muted">Aucun commentaire.</p>
     <form v-if="session.canWrite" @submit.prevent="$emit('publish')">
-      <label>Votre commentaire<textarea v-model="text" required maxlength="100000" /></label
+      <label
+        >Votre commentaire<textarea
+          v-model="text"
+          required
+          maxlength="100000"
+        /></label
       ><PButton type="submit" label="Publier" :disabled="busy" />
     </form>
   </details>

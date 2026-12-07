@@ -16,7 +16,7 @@ async function submit() {
   await run(async () => {
     await api('/auth/password/reset', {
       method: 'POST',
-      body: { token: token.value, password: password.value },
+      body: { token: token.value, password: password.value }
     })
     done.value = true
     password.value = confirmation.value = ''

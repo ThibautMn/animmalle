@@ -46,14 +46,18 @@ useCssSizeVar(headEl, '--fiche-h')
       </template>
       <template v-else>
         <h1>{{ item.titre }}</h1>
-        <span class="badge" :class="`statut-${item.statut}`">{{ statusLabel(item.statut) }}</span>
+        <span class="badge" :class="`statut-${item.statut}`">{{
+          statusLabel(item.statut)
+        }}</span>
       </template>
     </div>
     <p v-if="editing" class="muted">
-      {{ creating ? 'Création d’une animation' : 'Modification' }} · le titre et les références des
-      séquences sont obligatoires.
+      {{ creating ? 'Création d’une animation' : 'Modification' }} · le titre et
+      les références des séquences sont obligatoires.
     </p>
-    <p v-else class="muted">{{ item.auteurs }} · modifiée le {{ item.date_modif }}</p>
+    <p v-else class="muted">
+      {{ item.auteurs }} · modifiée le {{ item.date_modif }}
+    </p>
     <div v-if="editing" class="actions edit-actions tip-below tip-start">
       <template v-if="isDraft">
         <PButton
@@ -136,12 +140,21 @@ useCssSizeVar(headEl, '--fiche-h')
         </summary>
         <ul>
           <li v-if="session.is_admin">
-            <button type="button" :disabled="busy" @click="fromMenu('reassign')">
+            <button
+              type="button"
+              :disabled="busy"
+              @click="fromMenu('reassign')"
+            >
               Réattribuer la fiche…
             </button>
           </li>
           <li v-if="canEdit">
-            <button type="button" class="danger-item" :disabled="busy" @click="fromMenu('remove')">
+            <button
+              type="button"
+              class="danger-item"
+              :disabled="busy"
+              @click="fromMenu('remove')"
+            >
               Supprimer l’animation
             </button>
           </li>

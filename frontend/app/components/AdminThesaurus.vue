@@ -16,7 +16,7 @@ async function save() {
   await run(async () => {
     await api(`/thesaurus/${editingId.value}`, {
       method: 'PUT',
-      body: { label: editedLabel.value },
+      body: { label: editedLabel.value }
     })
     editingId.value = null
     await load()
@@ -38,7 +38,7 @@ async function createEntry(group) {
   await run(async () => {
     await api('/thesaurus', {
       method: 'POST',
-      body: { label: entryLabel.value, reference: group.code },
+      body: { label: entryLabel.value, reference: group.code }
     })
     addingGroupId.value = null
     entryLabel.value = ''
@@ -48,7 +48,7 @@ async function createEntry(group) {
 async function remove(item) {
   if (
     !(await askConfirm(
-      `Supprimer « ${item.label} » ? Les mots-clés encore utilisés seront conservés.`,
+      `Supprimer « ${item.label} » ? Les mots-clés encore utilisés seront conservés.`
     ))
   )
     return
@@ -61,7 +61,7 @@ async function move(item, direction) {
   await run(async () => {
     await api(`/thesaurus/${item.id}/move`, {
       method: 'PUT',
-      body: { direction },
+      body: { direction }
     })
     await load()
   })
@@ -78,7 +78,10 @@ onMounted(load)
             class="bare-icon"
             title="Monter : définit l’ordre d’affichage dans les formulaires et les listes"
             :aria-label="`Monter ${group.label}`"
-            :disabled="busy || catalog.family('').findIndex((s) => s.id === group.id) === 0"
+            :disabled="
+              busy ||
+              catalog.family('').findIndex((s) => s.id === group.id) === 0
+            "
             @click="move(group, 'up')"
             ><ActionIcon name="up"
           /></PButton>
@@ -86,7 +89,11 @@ onMounted(load)
             class="bare-icon"
             title="Descendre : définit l’ordre d’affichage dans les formulaires et les listes"
             :aria-label="`Descendre ${group.label}`"
-            :disabled="busy || catalog.family('').findIndex((s) => s.id === group.id) === catalog.family('').length - 1"
+            :disabled="
+              busy ||
+              catalog.family('').findIndex((s) => s.id === group.id) ===
+                catalog.family('').length - 1
+            "
             @click="move(group, 'down')"
             ><ActionIcon name="down"
           /></PButton>
@@ -125,7 +132,12 @@ onMounted(load)
       >
         <label
           >Libellé de la catégorie
-          <input v-model="editedLabel" required maxlength="80" :disabled="busy" />
+          <input
+            v-model="editedLabel"
+            required
+            maxlength="80"
+            :disabled="busy"
+          />
         </label>
         <PButton
           type="submit"
@@ -152,7 +164,13 @@ onMounted(load)
       >
         <h3>Ajouter une entrée dans {{ group.label }}</h3>
         <div class="inline-form">
-          <label>Libellé *<input v-model="entryLabel" required maxlength="80" :disabled="busy" /></label>
+          <label
+            >Libellé *<input
+              v-model="entryLabel"
+              required
+              maxlength="80"
+              :disabled="busy"
+          /></label>
           <PButton
             type="submit"
             class="bare-icon"
@@ -181,7 +199,12 @@ onMounted(load)
           >
             <label
               >Libellé de l’entrée
-              <input v-model="editedLabel" required maxlength="80" :disabled="busy" />
+              <input
+                v-model="editedLabel"
+                required
+                maxlength="80"
+                :disabled="busy"
+              />
             </label>
             <PButton
               type="submit"
@@ -207,7 +230,12 @@ onMounted(load)
                 class="bare-icon"
                 title="Monter : définit l’ordre d’affichage dans les formulaires et les listes"
                 :aria-label="`Monter ${item.label}`"
-                :disabled="busy || catalog.family(group.code).findIndex((s) => s.id === item.id) === 0"
+                :disabled="
+                  busy ||
+                  catalog
+                    .family(group.code)
+                    .findIndex((s) => s.id === item.id) === 0
+                "
                 @click="move(item, 'up')"
                 ><ActionIcon name="up"
               /></PButton>
@@ -215,7 +243,13 @@ onMounted(load)
                 class="bare-icon"
                 title="Descendre : définit l’ordre d’affichage dans les formulaires et les listes"
                 :aria-label="`Descendre ${item.label}`"
-                :disabled="busy || catalog.family(group.code).findIndex((s) => s.id === item.id) === catalog.family(group.code).length - 1"
+                :disabled="
+                  busy ||
+                  catalog
+                    .family(group.code)
+                    .findIndex((s) => s.id === item.id) ===
+                    catalog.family(group.code).length - 1
+                "
                 @click="move(item, 'down')"
                 ><ActionIcon name="down"
               /></PButton>

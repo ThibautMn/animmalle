@@ -23,7 +23,7 @@ const themes = ref([])
 const query = ref('')
 const types = ref([])
 const searched = ref(false)
-const PAGE_SIZE = 12  // 3 lignes de 4 vignettes
+const PAGE_SIZE = 12 // 3 lignes de 4 vignettes
 const {
   items: results,
   page,
@@ -71,14 +71,21 @@ defineExpose({ open })
 const allowed = ref(null)
 async function loadAllowed() {
   try {
-    allowed.value = (await api('/files/config')).allowed_extensions.map((item) => item.toLowerCase())
+    allowed.value = (await api('/files/config')).allowed_extensions.map(
+      (item) => item.toLowerCase()
+    )
   } catch {
     allowed.value = null
   }
 }
-const extension = computed(() => (file.value ? fileExtension(file.value.name) : ''))
+const extension = computed(() =>
+  file.value ? fileExtension(file.value.name) : ''
+)
 const forbidden = computed(
-  () => Boolean(file.value) && Boolean(allowed.value) && !allowed.value.includes(extension.value)
+  () =>
+    Boolean(file.value) &&
+    Boolean(allowed.value) &&
+    !allowed.value.includes(extension.value)
 )
 const fileSize = computed(() => formatFileSize(file.value?.size))
 // Aperçu local du fichier choisi, avant tout envoi.
@@ -86,7 +93,11 @@ const { url: previewUrl, set: setPreview } = useObjectUrl()
 const previewKind = computed(() => {
   if (!file.value) return ''
   const found = extension.value
-  if (IMAGES.includes(found) && !['tif', 'tiff', 'heic', 'heif'].includes(found)) return 'image'
+  if (
+    IMAGES.includes(found) &&
+    !['tif', 'tiff', 'heic', 'heif'].includes(found)
+  )
+    return 'image'
   if (AUDIOS.includes(found)) return 'audio'
   if (VIDEOS.includes(found)) return 'video'
   if (found === 'pdf') return 'pdf'
@@ -95,8 +106,12 @@ const previewKind = computed(() => {
 watch(file, setPreview)
 function onFile(event) {
   file.value = event.target.files[0] || null
-  if (file.value) typeId.value = guessMediaType(file.value.name, catalog.family('ref.type_mat')) ?? typeId.value
-  if (file.value && !name.value) name.value = file.value.name.replace(/\.[^.]+$/, '').slice(0, 100)
+  if (file.value)
+    typeId.value =
+      guessMediaType(file.value.name, catalog.family('ref.type_mat')) ??
+      typeId.value
+  if (file.value && !name.value)
+    name.value = file.value.name.replace(/\.[^.]+$/, '').slice(0, 100)
 }
 async function upload() {
   if (!file.value || !typeId.value || forbidden.value) return
@@ -107,7 +122,14 @@ async function upload() {
   }
   await run(async () => {
     const body = new FormData()
-    body.append('data', JSON.stringify({ nom: name.value, fk_type_mat_id: Number(typeId.value), thematiques: themes.value }))
+    body.append(
+      'data',
+      JSON.stringify({
+        nom: name.value,
+        fk_type_mat_id: Number(typeId.value),
+        thematiques: themes.value
+      })
+    )
     body.append('file', file.value)
     const media = await api('/media', { method: 'POST', body })
     emit('add', media)
@@ -132,7 +154,10 @@ watch(tab, (value) => {
 <template>
   <dialog
     ref="dialog"
-    :class="['media-add-dialog', { 'media-library': !tool && tab !== 'upload' }]"
+    :class="[
+      'media-add-dialog',
+      { 'media-library': !tool && tab !== 'upload' }
+    ]"
     aria-label="Ajouter un média"
     @close="reset"
     @click="$event.target === dialog && close()"
@@ -171,46 +196,88 @@ watch(tab, (value) => {
     >
       <label class="file-picker">
         Fichier
-        <input type="file" required class="file-picker-input" @change="onFile" />
+        <input
+          type="file"
+          required
+          class="file-picker-input"
+          @change="onFile"
+        />
         <span class="file-picker-row">
           <span class="file-picker-button">Parcourir…</span>
-          <span class="file-picker-name">{{ file ? file.name : 'Aucun fichier sélectionné' }}</span>
+          <span class="file-picker-name">{{
+            file ? file.name : 'Aucun fichier sélectionné'
+          }}</span>
         </span>
       </label>
       <div v-if="file" class="file-details">
         <div class="file-preview" aria-label="Aperçu du fichier">
-          <img v-if="previewKind === 'image'" :src="previewUrl" :alt="file.name" />
-          <video v-else-if="previewKind === 'video'" :src="previewUrl" controls preload="metadata" />
-          <audio v-else-if="previewKind === 'audio'" :src="previewUrl" controls />
-          <iframe v-else-if="previewKind === 'pdf'" :src="previewUrl" :title="file.name" />
+          <img
+            v-if="previewKind === 'image'"
+            :src="previewUrl"
+            :alt="file.name"
+          />
+          <video
+            v-else-if="previewKind === 'video'"
+            :src="previewUrl"
+            controls
+            preload="metadata"
+          />
+          <audio
+            v-else-if="previewKind === 'audio'"
+            :src="previewUrl"
+            controls
+          />
+          <iframe
+            v-else-if="previewKind === 'pdf'"
+            :src="previewUrl"
+            :title="file.name"
+          />
           <p v-else class="file-preview-name">{{ extension.toUpperCase() }}</p>
         </div>
         <div class="file-info">
           <p class="file-info-name">{{ file.name }}</p>
           <p v-if="fileSize" class="muted">{{ fileSize }}</p>
-          <p v-if="forbidden" role="alert" class="file-forbidden">Format de fichier non autorisé</p>
+          <p v-if="forbidden" role="alert" class="file-forbidden">
+            Format de fichier non autorisé
+          </p>
           <label>
             {{ tool ? 'Type de pièce jointe' : 'Type de média' }}
             <select v-model="typeId" required>
               <option :value="null" disabled>Choisir…</option>
-              <option v-for="type in catalog.family('ref.type_mat')" :key="type.id" :value="type.id">
+              <option
+                v-for="type in catalog.family('ref.type_mat')"
+                :key="type.id"
+                :value="type.id"
+              >
                 {{ type.label }}
               </option>
             </select>
           </label>
         </div>
       </div>
-      <label v-if="!tool">Nom du média<input v-model="name" required maxlength="100" /></label>
+      <label v-if="!tool"
+        >Nom du média<input v-model="name" required maxlength="100"
+      /></label>
       <TagPicker
         v-if="!tool"
         v-model="themes"
         :items="catalog.family('ref.thematiques')"
         legend="Thématiques"
       />
-      <PButton type="submit" :label="tool ? 'Ajouter' : 'Télécharger et ajouter'" :disabled="busy || forbidden" />
+      <PButton
+        type="submit"
+        :label="tool ? 'Ajouter' : 'Télécharger et ajouter'"
+        :disabled="busy || forbidden"
+      />
     </form>
-    <div v-else-if="tab === 'library'" role="tabpanel" aria-labelledby="media-tab-library">
-      <p class="pnc-intro">Ces médias sont ceux déjà enregistrés dans les autres animations</p>
+    <div
+      v-else-if="tab === 'library'"
+      role="tabpanel"
+      aria-labelledby="media-tab-library"
+    >
+      <p class="pnc-intro">
+        Ces médias sont ceux déjà enregistrés dans les autres animations
+      </p>
       <input
         v-model="query"
         type="search"

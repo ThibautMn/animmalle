@@ -7,7 +7,7 @@ async function submit() {
   await run(async () => {
     sent.value = await api('/auth/password/forgot', {
       method: 'POST',
-      body: { email: email.value.trim() },
+      body: { email: email.value.trim() }
     })
   })
 }

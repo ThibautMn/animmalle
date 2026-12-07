@@ -5,7 +5,7 @@ const props = defineProps({
   // Compte modifié ; absent à la création.
   accountId: { type: Number, default: null },
   // Un administrateur ne change pas ses propres droits.
-  lockRole: Boolean,
+  lockRole: Boolean
 })
 const draft = defineModel({ type: Object, required: true })
 const valid = defineModel('valid', { type: Boolean, default: false })
@@ -34,8 +34,8 @@ watch(
         const result = await api('/accounts/check-email', {
           query: {
             email: email.trim(),
-            ...(props.accountId ? { id: props.accountId } : {}),
-          },
+            ...(props.accountId ? { id: props.accountId } : {})
+          }
         })
         if (request !== latest) return
         valid.value = result.available
@@ -47,7 +47,7 @@ watch(
       }
     }, 350)
   },
-  { immediate: true },
+  { immediate: true }
 )
 onBeforeUnmount(() => {
   clearTimeout(timer)

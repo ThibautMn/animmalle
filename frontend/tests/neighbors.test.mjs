@@ -27,10 +27,13 @@ test('une fiche hors recherche revient à la liste complète', async () => {
 
 test('une fiche introuvable n’a pas de voisins', async () => {
   let count = 0
-  const result = await findNeighbors(async () => {
-    count++
-    return { found: false }
-  }, { value: null })
+  const result = await findNeighbors(
+    async () => {
+      count++
+      return { found: false }
+    },
+    { value: null }
+  )
   assert.equal(result, null)
   assert.equal(count, 1)
 })

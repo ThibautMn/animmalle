@@ -11,7 +11,11 @@ defineProps({
 const catalog = useCatalog()
 </script>
 <template>
-  <li :id="`seq-${index + 1}`" class="sequence" :class="catalog.sequenceKind(seq)">
+  <li
+    :id="`seq-${index + 1}`"
+    class="sequence"
+    :class="catalog.sequenceKind(seq)"
+  >
     <div class="rail">
       <span class="rail-label">{{ catalog.label(seq.fk_type_seq_id) }}</span>
     </div>
@@ -28,7 +32,11 @@ const catalog = useCatalog()
           >
             {{ catalog.label(seq[key]) }}
           </li>
-          <li v-show="formatMinutes(seq.duree_minutes)" class="chip-duration" title="Durée">
+          <li
+            v-show="formatMinutes(seq.duree_minutes)"
+            class="chip-duration"
+            title="Durée"
+          >
             {{ formatMinutes(seq.duree_minutes) }}
           </li>
         </ul>
@@ -44,7 +52,12 @@ const catalog = useCatalog()
         <RichText :text="seq[key]" />
       </fieldset>
       <div v-if="seq.outils.length" class="seq-outils">
-        <OutilSheet v-for="id in seq.outils" :key="id" :item="outils[id] || { id }" embedded />
+        <OutilSheet
+          v-for="id in seq.outils"
+          :key="id"
+          :item="outils[id] || { id }"
+          embedded
+        />
       </div>
       <div v-if="seq.materiel.length">
         <h4>Médias</h4>
