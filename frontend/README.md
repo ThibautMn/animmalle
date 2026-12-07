@@ -315,3 +315,21 @@ dont tout changement relance la recherche. Les composants `AuthorCombobox`,
 `SortLinks`, `AnimationCard` et `OutilCard` en sont extraits. La page de
 recherche garde ses propres cartes, dont la structure diffère (extraits, position
 du statut).
+
+## Fiche d’une animation
+
+`pages/animations/[id].vue` orchestre le chargement, l’édition et les actions ; l’affichage est
+réparti en composants : `AnimationHeader` (titre, statut, actions, menu « Autres actions »),
+`FicheAside` (informations latérales), `SequenceView` (séquence en lecture), `SequenceEditor`
+(séquence en édition), `ReorderTools` (monter, descendre, retirer — séquences et outils),
+`CommentsPanel`, `ReassignDialog` et `NeighborArrows` (aussi utilisé par `materials/[id].vue`).
+Les trois blocs de lecture (déroulement, objectifs, matériel complémentaire) sont produits depuis
+`sequenceFields` ; leurs classes CSS sont désormais `block-seq-*`, comme en édition, et les styles
+sont dans `assets/fiche-block.css` et `assets/fiche-sequence.css`.
+
+Les fiches d’outils et de médias liées sont chargées par `ensureResources` (`lib/resources.mjs`) :
+une fiche impossible à charger est remplacée par une entrée « indisponible ».
+
+Validation du 7 décembre 2026 : `npm test` (62 tests) et `npm run build` réussis ; Playwright 11 sur
+12 (échec connu : disposition mobile). La comparaison visuelle complète avant/après n’a pas été
+terminée ; affichage réel non vérifié.
