@@ -17,7 +17,7 @@ class ExportTests(ApiTestCase):
         data = self.animation_data()
         data['sequences'][0]['materiel'] = [material['id']]
         item = self.mutate('post', '/api/animations', data).json
-        response = self.client.get(f'/api/animations/{item["id"]}/download')
+        response = self.fetch(f'/api/animations/{item["id"]}/download')
         from xml.etree import ElementTree
 
         with ZipFile(io.BytesIO(response.data)) as archive:
@@ -46,7 +46,7 @@ class ExportTests(ApiTestCase):
         data = self.animation_data()
         data['sequences'][0]['outils'] = [outil['id']]
         item = self.mutate('post', '/api/animations', data).json
-        response = self.client.get(f'/api/animations/{item["id"]}/download')
+        response = self.fetch(f'/api/animations/{item["id"]}/download')
         from xml.etree import ElementTree
 
         with ZipFile(io.BytesIO(response.data)) as archive:

@@ -1,13 +1,12 @@
 """Kit ZIP : fiche ODT, conversions (PDF, DOCX) et médias nommés d'après leur titre."""
 
 import hashlib
-import io
 import re
 import tempfile
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from flask import current_app
+from flask import abort, current_app
 from werkzeug.exceptions import HTTPException, NotFound
 
 from .. import files
@@ -34,7 +33,7 @@ def unique_name(name, taken):
     return candidate
 
 
-def convert_odt(odt_bytes, extension, timeout=120):
+def convert_odt(odt_bytes, extension, timeout=60):
     """Même document au format `extension` (pdf, docx) via LibreOffice ; None si la conversion est impossible."""
     try:
         with tempfile.TemporaryDirectory(prefix='kit_') as tmp:
@@ -85,27 +84,52 @@ def _collect_tool_files(fiche, register):
 
 
 def export_kit(fiche, formats=('pdf',)):
-    """ZIP : fiche ODT, ses conversions (`formats`) et médias nommés d'après leur titre."""
+    """ZIP : fiche ODT, ses conversions (`formats`) et médias nommés d'après leur titre.
+
+    L'archive est construite dans un fichier temporaire (en mémoire jusqu'à 8 Mio) ; sa taille est plafonnée par
+    `backend.max_export_mb`. Les vignettes sont facultatives : elles n'utilisent que la moitié du budget de temps
+    de la requête, le reste étant réservé aux conversions PDF/DOCX."""
     builder = OdtBuilder()
     taken = set()
     media_entries = []
     by_content = {}
+    limit = files.backend_settings().get('max_export_mb', files.DEFAULT_MAX_EXPORT_MB) * 1024 * 1024
+    total = 0
 
     def register(source, name):
         """Nom du fichier dans le ZIP ; un contenu identique n'est ajouté qu'une fois."""
-        digest = hashlib.sha1(source.read_bytes()).hexdigest()
+        nonlocal total
+        with source.open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha1').hexdigest()
         if digest in by_content:
             return by_content[digest]
+        total += source.stat().st_size
+        if total > limit:
+            abort(
+                422,
+                description=f'Kit trop volumineux (limite : {limit >> 20} Mo).',
+            )
         filename = unique_name(name + source.suffix.lower(), taken)
         by_content[digest] = filename
         media_entries.append((source, filename))
         return filename
 
     base = safe_name(fiche['titre'], 'fiche')
-    _collect_media(fiche, register)
-    _collect_tool_files(fiche, register)
+    with files.deadline(files.remaining_budget(3600) / 2):
+        _collect_media(fiche, register)
+        _collect_tool_files(fiche, register)
     odt = build_odt(fiche, builder)
-    archive_io = io.BytesIO()
+    archive_io = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)  # fermé par l'envoi de la réponse
+    try:
+        _write_archive(archive_io, base, odt, formats, taken, media_entries)
+    except BaseException:
+        archive_io.close()
+        raise
+    archive_io.seek(0)
+    return archive_io
+
+
+def _write_archive(archive_io, base, odt, formats, taken, media_entries):
     with ZipFile(archive_io, 'w', compression=ZIP_DEFLATED) as archive:
         archive.writestr(unique_name(base + '.odt', taken), odt)
         for extension in formats:
@@ -114,5 +138,3 @@ def export_kit(fiche, formats=('pdf',)):
                 archive.writestr(unique_name(f'{base}.{extension}', taken), converted)
         for source, filename in media_entries:
             archive.write(source, f'medias/{filename}')
-    archive_io.seek(0)
-    return archive_io

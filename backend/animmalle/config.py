@@ -257,6 +257,23 @@ def _validate_gunicorn(gunicorn):
         raise ValueError('Configuration gunicorn invalide.')
 
 
+def _validate_limits(backend, gunicorn):
+    """Limites des traitements lourds (conversions, transcodages, export, caches), avec valeurs par défaut."""
+    ranges = {
+        'max_conversions': (2, 1, 16),
+        'max_transcodes': (2, 1, 16),
+        'max_export_mb': (512, 1, 65536),
+        'cache_max_mb': (2048, 1, 1048576),
+    }
+    for key, (default, low, high) in ranges.items():
+        if not _is_int(backend.setdefault(key, default), low, high):
+            raise ValueError(f'backend.{key} invalide.')
+    # Chaque outil doit finir avant que Gunicorn ne remplace le processus.
+    timeout = backend.setdefault('conversion_timeout', max(1, min(45, gunicorn['timeout'] - 5)))
+    if not _is_int(timeout, 1) or timeout >= gunicorn['timeout']:
+        raise ValueError('backend.conversion_timeout doit être un entier inférieur à gunicorn.timeout.')
+
+
 def _validate_taxhub(data):
     """TaxHub est facultatif : adresse absente ou vide = fonction désactivée (api_url vaut alors '')."""
     taxhub = data['taxhub'] = _section(data, 'taxhub')
@@ -308,6 +325,7 @@ def load_settings(path=CONFIG_PATH):
     _resolve_paths(data)
     _validate_extensions(data['backend'])
     _validate_gunicorn(data['gunicorn'])
+    _validate_limits(data['backend'], data['gunicorn'])
     _validate_taxhub(data)
     _validate_mail(data)
     return data

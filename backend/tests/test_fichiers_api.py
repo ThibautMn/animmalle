@@ -188,6 +188,7 @@ class FichiersApiTests(ApiTestCase):
                 response = self.client.get(f'/api/media/{key}/preview')
                 self.assertEqual(response.data, b'%PDF converted')
                 response.close()
+            self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'office 2'), 'autre.odt')})
             with patch('subprocess.run'):
                 self.assertEqual(self.client.get(f'/api/media/{key}/preview').status_code, 422)
         self.assertEqual(self.client.get('/api/media/999999/preview').status_code, 404)

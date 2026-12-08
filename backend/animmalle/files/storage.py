@@ -13,6 +13,12 @@ def paths():
     return current_app.extensions['settings']['paths']
 
 
+def thumbnail_directory():
+    # Dossier distinct des originaux, qui ne sont jamais modifiés.
+    configured = paths().get('thumbnails')
+    return configured or paths()['uploads'].with_name(paths()['uploads'].name + '_vignettes')
+
+
 def atomic_write(target, data):
     """Écrit `data` (texte UTF-8 ou octets) dans `target` via un fichier temporaire voisin puis `os.replace`.
 

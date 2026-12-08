@@ -35,7 +35,7 @@ class MediaOutilsTests(ApiTestCase):
         )
         self.assertFalse(self.client.get(f'/api/media/{key}/neighbors?q=%25zzz_').json['found'])
         self.assertEqual(self.mutate('delete', f'/api/media/{key}').status_code, 403)
-        response = self.client.get(f'/api/media/{key}/download')
+        response = self.fetch(f'/api/media/{key}/download')
         with ZipFile(io.BytesIO(response.data)) as archive:
             self.assertTrue(any(name.endswith('.odt') for name in archive.namelist()))
             self.assertTrue(any(name.startswith('medias/') for name in archive.namelist()))
@@ -65,7 +65,7 @@ class MediaOutilsTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/media?q=outil').json['total'], 0)
         self.assertEqual(self.client.get(f'/api/outils/{key}').json['nom'], 'Un outil')
         self.assertEqual(self.client.get(f'/api/media/{key}').status_code, 404)
-        response = self.client.get(f'/api/outils/{key}/download')
+        response = self.fetch(f'/api/outils/{key}/download')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.mutate('delete', f'/api/outils/{key}').status_code, 403)
         self.login('admin')

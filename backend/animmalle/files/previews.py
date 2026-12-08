@@ -1,7 +1,6 @@
 """Vignettes et aperçus des médias (images, vidéos, PDF, documents bureautiques)."""
 
 import hashlib
-import io
 import mimetypes
 import shutil
 import subprocess
@@ -12,8 +11,17 @@ from pathlib import Path
 from flask import abort
 from PIL import Image, ImageOps, ImageStat
 
+from .limits import (
+    TRANSCODE_STALE_SECONDS,
+    conversion_slot,
+    ensure_transcode_capacity,
+    purge_cache,
+    remaining_budget,
+    tool_timeout,
+    touch,
+)
 from .office import office_to_pdf
-from .storage import media_path, paths
+from .storage import media_path, thumbnail_directory
 from .tools import run_tool
 
 THUMBNAIL_SIZE = (480, 360)
@@ -26,7 +34,6 @@ FOREIGN_AUDIO_EXTENSIONS = {'.wma', '.ra', '.amr'}
 PROBED_VIDEO_EXTENSIONS = {'.mp4', '.m4v', '.mov'}
 MAX_NATIVE_BIT_RATE = 40_000_000
 TRANSCODE_WAIT_SECONDS = 40
-TRANSCODE_STALE_SECONDS = 1800
 TRANSCODE_SCRIPT = (
     'ffmpeg -v error -nostdin -y -i "$1" -c:v libx264 -preset veryfast -crf 26 '
     '-vf "scale=min(1280\\,iw):-2" -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart -f mp4 "$2" '
@@ -36,12 +43,6 @@ AUDIO_TRANSCODE_SCRIPT = (
     'ffmpeg -v error -nostdin -y -i "$1" -vn -c:a aac -b:a 128k -movflags +faststart -f mp4 "$2" '
     '&& mv "$2" "$3" || rm -f "$2"'
 )
-
-
-def thumbnail_directory():
-    # Dossier distinct des originaux, qui ne sont jamais modifiés.
-    configured = paths().get('thumbnails')
-    return configured or paths()['uploads'].with_name(paths()['uploads'].name + '_vignettes')
 
 
 def _video_frame(source, raw):
@@ -117,6 +118,7 @@ def thumbnail_file(item):
     directory = thumbnail_directory()
     target = directory / f'{key}.jpg'
     if target.is_file():
+        touch(target)
         return target
     if is_video and not shutil.which('ffmpeg'):
         abort(503, description='ffmpeg doit être installé sur le serveur pour les vignettes vidéo.')
@@ -136,6 +138,7 @@ def thumbnail_file(item):
         except (subprocess.SubprocessError, OSError, Image.DecompressionBombError, ValueError):
             abort(422, description='Vignette impossible à générer. Utilisez l’aperçu ou le téléchargement.')
         (work / 'vignette.jpg').replace(target)
+    purge_cache(directory, keep=target)
     return target
 
 
@@ -147,25 +150,26 @@ def needs_video_conversion(source):
     if suffix not in PROBED_VIDEO_EXTENSIONS or not shutil.which('ffprobe'):
         return False
     try:
-        result = subprocess.run(
-            [
-                'ffprobe',
-                '-v',
-                'error',
-                '-select_streams',
-                'v:0',
-                '-show_entries',
-                'stream=codec_name,bit_rate',
-                '-of',
-                'csv=p=0',
-                str(source),
-            ],
-            check=True,
-            timeout=15,
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-        )
+        with conversion_slot():
+            result = subprocess.run(
+                [
+                    'ffprobe',
+                    '-v',
+                    'error',
+                    '-select_streams',
+                    'v:0',
+                    '-show_entries',
+                    'stream=codec_name,bit_rate',
+                    '-of',
+                    'csv=p=0',
+                    str(source),
+                ],
+                check=True,
+                timeout=tool_timeout(15),
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+            )
     except (subprocess.SubprocessError, OSError):
         return False
     codec, _, bit_rate = result.stdout.strip().partition(',')
@@ -187,6 +191,7 @@ def playable_video(source, audio=False):
     directory = thumbnail_directory() / 'lecture'
     target = directory / (f'{key}.m4a' if audio else f'{key}.mp4')
     if target.is_file():
+        touch(target)
         return target
     directory.mkdir(parents=True, exist_ok=True)
     part = directory / f'{key}.part'
@@ -194,6 +199,7 @@ def playable_video(source, audio=False):
         if time.time() - part.stat().st_mtime < TRANSCODE_STALE_SECONDS:
             abort(503, description='Conversion du média en cours ; réessayez dans quelques minutes.')
         part.unlink(missing_ok=True)
+    ensure_transcode_capacity(directory)
     try:
         process = subprocess.Popen(
             [
@@ -213,11 +219,12 @@ def playable_video(source, audio=False):
     except OSError:
         abort(422, description='La conversion du média a échoué. Utilisez le téléchargement.')
     try:
-        process.wait(timeout=TRANSCODE_WAIT_SECONDS)
+        process.wait(timeout=remaining_budget(TRANSCODE_WAIT_SECONDS))
     except subprocess.TimeoutExpired:
         abort(503, description='Conversion du média en cours ; réessayez dans quelques minutes.')
     if not target.is_file():
         abort(422, description='La conversion du média a échoué. Utilisez le téléchargement.')
+    purge_cache(thumbnail_directory(), keep=target)
     return target
 
 
@@ -240,6 +247,21 @@ def preview_file(item, native=False):
         return source, mime
     if source.suffix.lower() not in OFFICE_EXTENSIONS:
         abort(415, description='Aperçu indisponible pour ce format. Utilisez le téléchargement.')
-    with tempfile.TemporaryDirectory(prefix='animmalle-preview-') as directory:
-        output = office_to_pdf(source, Path(directory), 60)
-        return io.BytesIO(output.read_bytes()), 'application/pdf'
+    return office_preview(source), 'application/pdf'
+
+
+def office_preview(source):
+    """PDF d'un document bureautique, converti une fois puis mis en cache sur disque (nom + taille + mtime)."""
+    stat = source.stat()
+    key = hashlib.sha256(f'apercu:{source.name}:{stat.st_size}:{stat.st_mtime_ns}'.encode()).hexdigest()
+    directory = thumbnail_directory() / 'apercus'
+    target = directory / f'{key}.pdf'
+    if target.is_file():
+        touch(target)
+        return target
+    directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='animmalle-apercu-', dir=directory) as work:
+        output = office_to_pdf(source, Path(work), 60)
+        output.replace(target)
+    purge_cache(thumbnail_directory(), keep=target)
+    return target

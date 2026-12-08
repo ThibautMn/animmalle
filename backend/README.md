@@ -542,3 +542,39 @@ Validation : `tests/test_sanitization.py` (lignes piégées insérées en base :
 `/api/outils/<id>` ; texte brut inchangé ; commande en simulation puis appliquée, sur base de test) ;
 le test échoue sans le correctif. 140 tests backend réussis (SQLite jetable), `ruff check` et
 `ruff format --check` sans erreur. Aucune commande de nettoyage lancée sur une base réelle.
+
+## Sécurité — chantier 2 : déni de service par conversions lourdes (8 décembre 2026)
+
+Constat : aperçus bureautiques reconvertis par LibreOffice à chaque requête, export ZIP construit en mémoire avec
+lecture intégrale des médias, délais d’outils supérieurs au délai Gunicorn, transcodages et conversions sans
+plafond de concurrence.
+
+Changements (`files/limits.py`, `files/tools.py`, `files/previews.py`, `kit/archive.py`) :
+- **Cache des aperçus** : le PDF d’un document bureautique est converti une fois puis relu depuis
+  `<vignettes>/apercus/` (clé : nom + taille + mtime, comme les vignettes).
+- **Concurrence** : chaque outil externe (LibreOffice, ffmpeg, ffprobe, pdftoppm) prend l’un des
+  `backend.max_conversions` créneaux (`flock` sur `<vignettes>/verrous/`, partagés entre processus Gunicorn, libérés
+  par le système en cas de mort du processus). Après 2 s d’attente, 503 « réessayez ». Transcodages en arrière-plan
+  limités à `backend.max_transcodes` (fichiers `.part` non périmés).
+- **Délais** : chaque outil est plafonné par `backend.conversion_timeout` (strictement inférieur à
+  `gunicorn.timeout`, contrôlé au chargement ; défaut `min(45, gunicorn.timeout - 5)`), et chaque requête dispose d’un
+  budget global de 80 % de `gunicorn.timeout` pour ses outils (`before_request`). `odt_to_pdf(120)` n’est plus
+  possible : tous les délais passent par `run_tool`.
+- **Export** : ZIP écrit dans un `SpooledTemporaryFile` (disque au-delà de 8 Mio, fermé à l’envoi), empreintes SHA-1
+  lues par blocs, plafond `backend.max_export_mb` sur la taille des médias (422 « Kit trop volumineux »). Les
+  vignettes, facultatives, ne consomment que la moitié du budget de temps : le reste est réservé au PDF/DOCX.
+- **Caches** : purge LRU (mtime, rafraîchi à chaque lecture) au-delà de `backend.cache_max_mb`.
+
+Nouveaux paramètres YAML (tous facultatifs, valeurs par défaut ci-dessus, ajoutés à l’exemple) :
+`conversion_timeout`, `max_conversions` (2), `max_transcodes` (2), `max_export_mb` (512), `cache_max_mb` (2048).
+Aucune migration ni action d’exploitation autre que l’ajustement éventuel du YAML.
+
+Non fait : la limitation du débit par utilisateur des routes coûteuses (point 6) dépend du limiteur du
+chantier 4 ; elle y sera branchée. Les requêtes qui chargent toutes les lignes (`/stats`, `/search`, voisins) n’ont
+pas été modifiées.
+
+Validation : `tests/test_limites.py` (12 tests : validation de la configuration, plafond de délai, budget de
+requête, aperçu servi du cache au 2ᵉ appel sans relancer LibreOffice, créneaux saturés → 503 sans lancer l’outil,
+transcodages limités, purge LRU, export en fichier temporaire, dédoublonnage, plafond d’export, PDF sous le délai
+Gunicorn). 152 tests backend réussis avec `-W error::ResourceWarning`, 25 tests installation réussis,
+`ruff check` et `ruff format` sans erreur. Outils externes simulés ; LibreOffice et ffmpeg réels non exercés.

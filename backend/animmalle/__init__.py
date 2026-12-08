@@ -31,9 +31,11 @@ def create_app(config_path=CONFIG_PATH, *, engine=None):
     register_error_handlers(app)
     register_response_headers(app, settings)
 
+    from . import files
     from .api import register_blueprints
     from .auth import install_auth
 
+    files.install(app)
     install_auth(app)
     register_blueprints(app)
     return app

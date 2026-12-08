@@ -8,7 +8,7 @@ from .params import track
 
 
 def send_preview(item):
-    """Aperçu navigable du fichier (PDF ou original), jamais mis en cache."""
+    """Aperçu navigable du fichier (PDF ou original) ; les conversions sont mises en cache sur le serveur seulement."""
     source, mime = files.preview_file(item, native=request.args.get('natif') == '1')
     return send_file(source, mimetype=mime, download_name='apercu.pdf' if mime == 'application/pdf' else None)
 
