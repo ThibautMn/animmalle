@@ -377,7 +377,7 @@ Validation : `npm test` (62 tests) et `npm run build` réussis ; formatage dans 
   `PictoIcon`, `PictoDialog`, `CatalogList`, `OutilCard`, `AdminThesaurus`, `AdminUsers`, `AdminBanners`, `PncLibrary`).
 - `definePageMeta({ validate })` : `animations/[id]` et `materials/[id]` n’acceptent qu’un entier ou `nouveau`
   (`isResourceId`) ; `pages/[name]` le motif du backend `[a-zA-Z0-9_-]{1,80}` (`isPageName`). Sinon : page 404, aucun appel d’API.
-- Reste au chantier 4 : garde générale dans `useApi` (URL absolue, jeton CSRF réservé aux méthodes non sûres).
+- La garde générale de `useApi` relève du chantier 4 (ci-dessous).
 - Vérifications : `npm test` (73 réussis), `npm run build`, `npm run test:browser` (13 réussis ; seul échec : « disposition
   mobile », antérieur). `traversee.spec.js` : `/animations/..%2Fusers%2F1`, `/materials/..%2F…`, `/pages/..%2Fusers` ⇒ 404,
   aucune requête d’API. Les mocks de `workflows.spec.js` utilisent désormais l’identifiant `7` au lieu de `demo`.
@@ -409,3 +409,15 @@ n’en déplacez pas un sans vérifier les surcharges. Les styles des fenêtres 
 Les couleurs des outils (`--c-outil*`) et des séquences (`--c-seq-*`) sont des variables de `:root` (`base.css`).
 Les règles de l’impression restent dans `formulaires.css` ; les `@media` ne sont pas fusionnés pour ne pas
 modifier la cascade.
+
+## Sécurité : garde des chemins d’API (sécurité frontend, chantier 4)
+
+- `lib/api-guard.mjs` : `checkApiPath(path)` refuse (erreur, sans appel réseau) tout chemin qui ne commence pas par
+  un unique `/`, contient `\`, `//`, un caractère de contrôle ou un segment `.`/`..` (y compris encodé, jusqu’à
+  quatre décodages), ou une URL absolue/un schéma. La chaîne de requête n’est pas analysée comme chemin.
+- `useApi` applique cette garde avant `ofetch` ; `useApiUrl` (utilisé par `MediaPreview`, `PictoIcon`, bannières)
+  passe par `buildApiUrl`, donc le `fetch` direct de `MediaPreview` est couvert.
+- `X-CSRF-Token` n’est joint qu’aux méthodes non sûres (`POST`, `PUT`, `PATCH`, `DELETE`) : `csrfHeaders`.
+- Message d’erreur de l’API borné à 300 caractères et débarrassé de toute balise : `errorMessage`.
+- Vérifications : `npm test`, `npm run build`, `npm run test:browser` (13 réussis ; seul échec : « disposition
+  mobile », défaut antérieur connu). Tests unitaires : `tests/api-guard.test.mjs`.
