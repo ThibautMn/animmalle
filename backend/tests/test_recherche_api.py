@@ -162,3 +162,11 @@ class RechercheApiTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/media/999').status_code, 404)
         self.assertEqual(self.client.get('/api/health').json['status'], 'ok')
         self.assertEqual(self.client.get('/installation/config_principal.yaml').status_code, 404)
+
+    def test_authors_and_users_do_not_leak(self):
+        self.create_animation()
+        self.login('bob')
+        self.assertEqual(self.client.get('/api/authors?q=ali').json['items'], [])
+        self.assertEqual(self.client.get('/api/users?q=al').status_code, 403)
+        self.login('admin')
+        self.assertEqual(self.client.get('/api/authors?q=ali').json['items'], ['alice'])

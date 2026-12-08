@@ -443,7 +443,7 @@ def remove_comment(key, comment_id):
 def known_authors(prefix):
     """Auteurs connus dont le nom commence par `prefix` (sans accents ni casse), sans exposer l'annuaire complet."""
     prefix = finder.fold(prefix)
-    names = g.db.scalars(select(Animation.auteurs).distinct().order_by(Animation.auteurs))
+    names = g.db.scalars(select(Animation.auteurs).where(svc.visible_animations()).distinct().order_by(Animation.auteurs))
     return [name for name in names if finder.fold(name).startswith(prefix)][:100]
 
 
@@ -454,6 +454,7 @@ def authors():
 
 @bp.get('/users')
 def users():
+    require_admin()
     prefix = request.args.get('q', '').strip()
     if not 2 <= len(prefix) <= 100:
         raise ValidationError({'q': ['Saisir entre 2 et 100 caractères.']})

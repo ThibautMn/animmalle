@@ -301,6 +301,7 @@ class AuthApiTests(ApiTestCase):
         from animmalle.auth import authenticate
 
         config = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())['auth']
+        original_auth = self.app.extensions['settings']['auth']
         self.app.extensions['settings']['auth'] = config
         entry = MagicMock()
         entry.entry_attributes_as_dict = {
@@ -319,7 +320,9 @@ class AuthApiTests(ApiTestCase):
             connection.unbind.assert_called_once()
             connection.bind.return_value = False
             self.assertIsNone(authenticate('alice', 'bad'))
-        self.app.extensions['settings']['auth'] = self.settings['auth']
+        self.app.extensions['settings']['auth'] = original_auth
+        self.assertEqual(self.client.get('/api/users?q=al').status_code, 403)
+        self.login('admin')
         response = self.client.get('/api/users?q=al')
         self.assertEqual(response.json['items'], ['alice'])
         self.assertEqual(self.client.get('/api/users?q=a').status_code, 422)

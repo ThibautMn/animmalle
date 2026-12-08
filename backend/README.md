@@ -830,3 +830,18 @@ et de la vidéo sous Firefox/Chrome avec cette CSP (à vérifier à la main avan
 
 Validation : `tests/test_entetes.py` (JSON, erreur, vignette et aperçu inline, téléchargement) et `test_deploy.py::test_security_headers` ;
 suites backend (229) et installation (28) réussies.
+
+## Sécurité — chantier 10 : fuites d’information mineures (8 décembre 2026)
+
+- `GET /api/authors` ne renvoie plus que les auteurs des animations visibles par l’utilisateur
+  (`visible_animations()`) : le nom de l’auteur d’un brouillon privé n’est plus divulgué aux autres comptes.
+  `GET /api/users` réutilise cette liste en repli (annuaire indisponible), donc le filtre s’y applique aussi.
+- `GET /api/users` (parcours de l’annuaire) est réservé aux administrateurs (`require_admin()`). Seul
+  `ReassignDialog.vue` (changement d’auteur, réservé aux administrateurs) l’appelle ; aucun changement frontend.
+- `GET /api/stats` : inchangé. Les courbes d’animations et les classements sont déjà filtrés par
+  `visible_animations()` ; restent les compteurs agrégés (connexions, médias, outils), visibles de tout
+  utilisateur connecté. Restreindre à `require_admin()` attend la décision de l’utilisateur.
+- `GET /api/health` : inchangé. Action d’exploitation éventuelle : restreindre par `allow` Nginx en production.
+
+Vérifications exécutées : `test_recherche_api` et `test_auth_api` (20 tests) réussis, dont le nouveau
+`test_authors_and_users_do_not_leak` ; suite complète ci-dessous.
