@@ -9,8 +9,8 @@ import {
   ANIMATION_TAG_GROUPS
 } from '~~/lib/forms.mjs'
 import { ensureResources } from '~~/lib/resources.mjs'
-import { apiPath, isResourceId } from '~~/lib/paths.mjs'
-definePageMeta({ validate: (route) => isResourceId(route.params.id) })
+import { apiPath, isAnimationId } from '~~/lib/paths.mjs'
+definePageMeta({ validate: (route) => isAnimationId(route.params.id) })
 const route = useRoute()
 const api = useApi()
 const session = useSessionStore()

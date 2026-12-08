@@ -5,6 +5,7 @@ import {
   bannerImagePath,
   isPageName,
   isResourceId,
+  isAnimationId,
   resourcePath
 } from '../lib/paths.mjs'
 
@@ -73,6 +74,10 @@ test('identifiants et noms de page acceptés dans l’adresse', () => {
     undefined
   ])
     assert.ok(!isResourceId(bad), String(bad))
+  for (const ok of ['95b684e893334a07aadfc1a6e926e271', '7', 'nouveau'])
+    assert.ok(isAnimationId(ok), ok)
+  for (const bad of ['..', '../users/1', 'a/b', '', 'x'.repeat(41), undefined])
+    assert.ok(!isAnimationId(bad), String(bad))
   for (const ok of ['accueil', 'a_b-C9']) assert.ok(isPageName(ok), ok)
   for (const bad of ['..', 'a/b', 'a b', '', 'x'.repeat(81), undefined])
     assert.ok(!isPageName(bad), String(bad))

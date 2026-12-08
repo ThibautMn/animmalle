@@ -15,6 +15,11 @@ export const bannerImagePath = (name) =>
 export const isResourceId = (value) =>
   typeof value === 'string' && /^(?:[1-9][0-9]{0,9}|nouveau)$/.test(value)
 
+// Identifiant de fiche animation : chaîne alphanumérique de 40 caractères au plus
+// (hexadécimal généré par le backend, ou ancien identifiant) ou « nouveau ».
+export const isAnimationId = (value) =>
+  typeof value === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(value)
+
 // Nom d'une page éditoriale (même motif que le backend).
 export const isPageName = (value) =>
   typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value)
