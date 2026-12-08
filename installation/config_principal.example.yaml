@@ -228,6 +228,11 @@ nginx:
   # Il doit préserver Host et n’exposer que les deux noms publics déclarés.
   # Adresse IP et port d’écoute Nginx ; avec upstream_tls: true, utiliser 127.0.0.1 pour le relais TLS local.
   listen: 127.0.0.1:8080
+  # Politique CSP des pages du frontend : report-only (défaut, signale sans bloquer) ou enforce (bloque).
+  # Nuxt injecte des scripts en ligne (configuration publique, table d’import) : en enforce, lister leurs empreintes
+  # dans csp_script_hashes (la console du navigateur les affiche en mode report-only), sinon l’application ne démarre pas.
+  # csp_mode: report-only
+  # csp_script_hashes: []   # ex. ['sha256-…=']
   # true : un proxy local en amont termine TLS et préserve Host ; false : Nginx assure lui-même le HTTPS des origines HTTPS.
   upstream_tls: true
   # Proxy TLS amont sur une autre machine : listen: 0.0.0.0:80 et liste des adresses ou réseaux autorisés

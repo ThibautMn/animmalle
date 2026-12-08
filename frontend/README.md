@@ -382,6 +382,23 @@ Validation : `npm test` (62 tests) et `npm run build` réussis ; formatage dans 
   mobile », antérieur). `traversee.spec.js` : `/animations/..%2Fusers%2F1`, `/materials/..%2F…`, `/pages/..%2Fusers` ⇒ 404,
   aucune requête d’API. Les mocks de `workflows.spec.js` utilisent désormais l’identifiant `7` au lieu de `demo`.
 
+## Sécurité : en-têtes de l’origine frontend (sécurité frontend, chantier 3)
+
+Les en-têtes sont posés par Nginx (`installation/lib/deploy.py`), seule source : `/`, `/_nuxt/` et `/oidc` portent
+`X-Frame-Options`, `frame-ancestors`, `X-Content-Type-Options: nosniff`, `Referrer-Policy` (`no-referrer` sur `/oidc`
+où transite le code OIDC), `Permissions-Policy`, `Cross-Origin-Opener-Policy` et HSTS en HTTPS ; `server_tokens off`
+existait déjà. Cache : `/_nuxt/` (fichiers à empreinte) en `immutable` un an, le reste en `no-cache`.
+
+La CSP (`default-src 'self'`, scripts `'self'`, `object-src 'none'`, origines API et TaxHub issues de la configuration)
+est émise en **`Content-Security-Policy-Report-Only`** par défaut (`nginx.csp_mode`). Le rendu Nitro contient deux scripts
+en ligne (`window.__NUXT__.config=…` et la table `importmap`, vus dans `.output/server/chunks/routes/renderer.mjs`) : sans
+leurs empreintes (`nginx.csp_script_hashes`), le passage en `enforce` bloquerait l’application. À faire avant `enforce` :
+charger l’application en Report-Only, relever les empreintes dans la console, les déclarer, puis parcourir connexion,
+édition riche, aperçus PDF/vidéo, médiathèque PNC et téléchargements sans violation.
+
+Vérifié : `python3 -m unittest discover -s installation/tests` (29 tests OK, dont en-têtes, mode `enforce`, empreintes et
+origines TaxHub). **Non vérifié** : aucun navigateur ni Nginx lancé (`nginx -t` non exécuté), aucune CSP validée en conditions réelles.
+
 ## Feuilles de style
 
 `app/assets/main.css` ne contient que des `@import` vers les partiels de `app/assets/css/` (base, accueil,

@@ -41,6 +41,52 @@ def nginx_listen(config):
     return listen
 
 
+PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=()'
+
+
+def host_origin(scheme, host):
+    if not re.fullmatch(r'[a-zA-Z0-9.:-]+', host or ''):
+        raise ValueError('Hôte TaxHub non pris en charge dans la politique CSP.')
+    return f'{scheme}://{host}'
+
+
+def content_security_policy(config, front, api, same_host):
+    """Politique CSP des pages du frontend ; les origines viennent exclusivement de la configuration validée."""
+    cfg = config['nginx']
+    hashes = cfg.get('csp_script_hashes', [])
+    if not isinstance(hashes, list) or not all(isinstance(h, str) and re.fullmatch(r'sha256-[A-Za-z0-9+/]{43}=', h) for h in hashes):
+        raise ValueError('nginx.csp_script_hashes doit être une liste d’empreintes sha256-… (44 caractères base64).')
+    api_origin = f'{api.scheme}://{api.hostname}'
+    # Médias TaxHub affichés directement par la médiathèque PNC (jusqu'au passage par l'API, chantier 5).
+    taxhub = config.get('taxhub') or {}
+    media = []
+    if taxhub.get('api_url'):
+        base = urlsplit(taxhub['api_url'])
+        media = [host_origin(base.scheme, base.netloc)]
+        media += [host_origin(base.scheme, host) for host in taxhub.get('media_hosts') or []]
+    media = sorted(set(media))
+    scripts = ' '.join(["'self'"] + [f"'{h}'" for h in hashes])
+    sources = lambda *extra: ' '.join(dict.fromkeys(extra))
+    policy = [
+        "default-src 'self'",
+        f'script-src {scripts}',
+        "style-src 'self' 'unsafe-inline'",
+        'img-src ' + sources("'self'", 'blob:', 'data:', api_origin, *media),
+        'media-src ' + sources("'self'", 'blob:', api_origin, *media),
+        'frame-src ' + sources("'self'", 'blob:', api_origin, *media),
+        'connect-src ' + sources("'self'", api_origin),
+        "font-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+    ]
+    mode = cfg.get('csp_mode', 'report-only')
+    if mode not in ('report-only', 'enforce'):
+        raise ValueError('nginx.csp_mode doit valoir report-only ou enforce.')
+    name = 'Content-Security-Policy' if mode == 'enforce' else 'Content-Security-Policy-Report-Only'
+    return name, '; '.join(policy)
+
+
 def render(config, root=ROOT, node=None, user=None):
     node = node or shutil.which('node')
     user = user or getpass.getuser()
@@ -86,9 +132,9 @@ def render(config, root=ROOT, node=None, user=None):
     blocks = []
     nuxt_target = f'127.0.0.1:{port}'
     if same_host:
-        servers = [(front, [('/api/', bind), ('/', nuxt_target)])]
+        servers = [(front, [('/api/', bind), ('/_nuxt/', nuxt_target), ('= /oidc', nuxt_target), ('/', nuxt_target)])]
     else:
-        servers = [(front, [('/', nuxt_target)]), (api, [('/api/', bind), ('/', None)])]
+        servers = [(front, [('/_nuxt/', nuxt_target), ('= /oidc', nuxt_target), ('/', nuxt_target)]), (api, [('/api/', bind), ('/', None)])]
     for url, locations in servers:
         tls = ''
         if url.scheme == 'https' and not upstream_tls:
@@ -121,7 +167,23 @@ def render(config, root=ROOT, node=None, user=None):
                 # Première barrière contre la force brute, en amont du limiteur applicatif (par login et par IP).
                 parts.append(f'    location /api/auth/ {{\n        limit_req zone=animmalle_auth burst=10 nodelay;\n        limit_req_status 429;\n{proxy}{hsts}\n    }}')
             # Pages du frontend : jamais encadrées (sauf par elles-mêmes) ; l'API pose ses propres en-têtes.
-            anti_frame = f'\n        add_header X-Frame-Options {frame} always;\n        add_header Content-Security-Policy "frame-ancestors {ancestors}" always;{hsts}' if location == '/' and target else hsts
+            # add_header d'un bloc location masque ceux du serveur : chaque location frontend porte donc tout le jeu.
+            if target and location != '/api/':
+                csp_name, csp = content_security_policy(config, front, api, same_host)
+                referrer = 'no-referrer' if location == '= /oidc' else 'strict-origin-when-cross-origin'
+                # Seuls les fichiers de /_nuxt/ portent une empreinte dans leur nom : eux seuls sont mis en cache longtemps.
+                cache = 'public, max-age=31536000, immutable' if location == '/_nuxt/' else 'no-cache'
+                anti_frame = (f'\n        proxy_hide_header Cache-Control;'
+                              f'\n        add_header Cache-Control "{cache}" always;'
+                              f'\n        add_header X-Frame-Options {frame} always;'
+                              f'\n        add_header Content-Security-Policy "frame-ancestors {ancestors}" always;'
+                              f'\n        add_header {csp_name} "{csp}" always;'
+                              f'\n        add_header X-Content-Type-Options nosniff always;'
+                              f'\n        add_header Referrer-Policy {referrer} always;'
+                              f'\n        add_header Permissions-Policy "{PERMISSIONS_POLICY}" always;'
+                              f'\n        add_header Cross-Origin-Opener-Policy same-origin always;{hsts}')
+            else:
+                anti_frame = hsts
             parts.append(f'    location {location} {{\n{proxy}{anti_frame}\n    }}')
         header = f'''server {{
     listen {listen_line};

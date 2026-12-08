@@ -86,12 +86,37 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(nginx.count('server_tokens off;'), 2)
         self.assertIn('add_header X-Frame-Options DENY always;', nginx)
         self.assertIn('''add_header Content-Security-Policy "frame-ancestors 'none'" always;''', nginx)
-        self.assertEqual(nginx.count('Strict-Transport-Security'), 3)  # /api/auth/, /api/ et /
+        self.assertEqual(nginx.count('Strict-Transport-Security'), 5)  # /api/auth/, /api/, /_nuxt/, /oidc et /
+        for header in ('X-Content-Type-Options nosniff', 'Permissions-Policy "camera=()', 'Cross-Origin-Opener-Policy same-origin',
+                       'Referrer-Policy strict-origin-when-cross-origin', 'Referrer-Policy no-referrer', 'Cache-Control "no-cache"',
+                       'Cache-Control "public, max-age=31536000, immutable"'):
+            self.assertIn(header, nginx)
+        # Mode par défaut : signalement seul, l'origine API configurée est autorisée en connexion.
+        self.assertIn("add_header Content-Security-Policy-Report-Only \"default-src 'self'; script-src 'self';", nginx)
+        self.assertIn("connect-src 'self' https://api.example.org;", nginx)
+        self.assertIn("object-src 'none'", nginx)
+        self.assertNotIn("script-src 'self' 'unsafe", nginx)
         config = self.config()
         config['public'] = {'frontend_url': 'http://app.example.org', 'api_url': 'http://app.example.org'}
         nginx = deploy.render(config, node='/usr/bin/node', user='app')['animmalle.conf']
         self.assertNotIn('Strict-Transport-Security', nginx)
         self.assertIn('X-Frame-Options SAMEORIGIN', nginx)  # l'aperçu PDF de l'API est encadré par le frontend
+
+    def test_csp_enforce_hashes_and_taxhub(self):
+        config = self.config()
+        digest = 'sha256-' + 'A' * 43 + '='
+        config['nginx'].update({'csp_mode': 'enforce', 'csp_script_hashes': [digest]})
+        config['taxhub'] = {'api_url': 'https://taxhub.example.org/api', 'media_hosts': ['media.example.org']}
+        nginx = deploy.render(config, node='/usr/bin/node', user='app')['animmalle.conf']
+        self.assertIn('add_header Content-Security-Policy "default-src', nginx)
+        self.assertNotIn('Report-Only', nginx)
+        self.assertIn(f"script-src 'self' '{digest}';", nginx)
+        self.assertIn('img-src \'self\' blob: data: https://api.example.org https://media.example.org https://taxhub.example.org;', nginx)
+        for bad in ({'csp_mode': 'off'}, {'csp_script_hashes': ["'unsafe-inline'"]}, {'csp_script_hashes': 'x'}):
+            broken = self.config()
+            broken['nginx'].update(bad)
+            with self.assertRaises(ValueError):
+                deploy.render(broken, node='/usr/bin/node', user='app')
 
     def test_local_upstream_has_no_access_filter(self):
         nginx = deploy.render(self.config(), node='/usr/bin/node', user='app')['animmalle.conf']
