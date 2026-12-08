@@ -1,5 +1,7 @@
 """Prépare les unités et le proxy ; applique uniquement sur demande explicite."""
+import base64
 import getpass
+import hashlib
 import ipaddress
 import os
 from pathlib import Path
@@ -238,6 +240,47 @@ def http_status(url, resolve=None, insecure=False):
     return int(result.stdout) if result.stdout.isdigit() else 0
 
 
+def fetch(url, resolve=None, insecure=False, headers_only=False):
+    """Corps (ou en-têtes) d'une réponse HTTP ; chaîne vide en cas d'échec."""
+    args = ['curl', '-sS', '--max-time', '10']
+    args += ['-D', '-', '-o', '/dev/null'] if headers_only else []
+    if resolve:
+        args += ['--resolve', resolve]
+    if insecure:
+        args.append('-k')
+    result = subprocess.run(args + [url], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    return result.stdout if result.returncode == 0 else ''
+
+
+def inline_script_hashes(html):
+    """Empreintes CSP des scripts en ligne exécutables (les blocs de données JSON ne sont pas soumis à la CSP)."""
+    found = []
+    for attributes, body in re.findall(r'<script([^>]*)>(.*?)</script>', html, re.S):
+        if 'src=' in attributes or 'application/json' in attributes or not body.strip():
+            continue
+        found.append('sha256-' + base64.b64encode(hashlib.sha256(body.encode()).digest()).decode())
+    return found
+
+
+def check_csp(config, html, headers):
+    """Retourne (erreurs, avertissements) : en-têtes réellement servis et empreintes des scripts en ligne."""
+    cfg = config['nginx']
+    mode = cfg.get('csp_mode', 'report-only')
+    name = 'content-security-policy' if mode == 'enforce' else 'content-security-policy-report-only'
+    names = {line.split(':', 1)[0].strip().lower() for line in headers.splitlines() if ':' in line}
+    errors, warnings = [], []
+    for header in (name, 'x-content-type-options', 'referrer-policy', 'permissions-policy'):
+        if header not in names:
+            errors.append(f'en-tête {header} absent de la réponse Nginx')
+    declared = set(cfg.get('csp_script_hashes') or [])
+    missing = [h for h in dict.fromkeys(inline_script_hashes(html)) if h not in declared]
+    if missing:
+        message = ('scripts en ligne de Nuxt non déclarés dans nginx.csp_script_hashes : ' + ', '.join(missing))
+        # Bloquant en enforce (l'application ne démarrerait pas) ; simple avertissement en report-only.
+        (errors if mode == 'enforce' else warnings).append(message)
+    return errors, warnings
+
+
 def wait_for(description, check, timeout=60):
     deadline = time.monotonic() + timeout
     while True:
@@ -274,6 +317,14 @@ def verify(config):
         expected = (lambda s: s == 200) if path == '/api/health' else (lambda s: 200 <= s < 400)
         wait_for(f'Nginx {url.hostname}{path} (via 127.0.0.1:{listen_port})',
                  lambda: expected(http_status(target, resolve, insecure=direct_tls)), timeout=20)
+    html = fetch(f'http://127.0.0.1:{port}/')
+    headers = fetch(f'{scheme}://{front.hostname}:{listen_port}/', f'{front.hostname}:{listen_port}:127.0.0.1', insecure=direct_tls, headers_only=True)
+    errors, warnings = check_csp(config, html, headers)
+    for warning in warnings:
+        print(f'  Attention : {warning}')
+    if errors:
+        raise RuntimeError('Politique CSP : ' + ' ; '.join(errors) + '.')
+    print(f'  OK  en-têtes de sécurité et CSP ({config["nginx"].get("csp_mode", "report-only")})')
 
 
 def warn_default_site(config):

@@ -217,7 +217,7 @@ L’installateur comporte maintenant les phases suivantes, sans phase par défau
 | `schema` | Provisionnement non destructeur et Alembic (sudo seulement si PostgreSQL est local) |
 | `restore` | Import contrôlé seulement sur base vide |
 | `prepare` | Rendu Nginx/systemd dans `installation/generated`, sans sudo |
-| `deploy` | Applique les fichiers préparés, redémarre les services puis vérifie services, API et Nuxt directement et via Nginx |
+| `deploy` | Applique les fichiers préparés, redémarre les services puis vérifie services, API et Nuxt directement et via Nginx, puis les en-têtes de sécurité servis et les empreintes CSP des scripts en ligne de Nuxt (erreur en `enforce`, avertissement en `report-only`) |
 | `all` | Enchaîne dependencies, check, node, frontend, schema, restore, deploy |
 
 ### Robustesse de l’installateur

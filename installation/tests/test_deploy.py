@@ -118,6 +118,21 @@ class DeployTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 deploy.render(broken, node='/usr/bin/node', user='app')
 
+    def test_csp_check_detects_inline_scripts_and_headers(self):
+        html = '<script>window.__NUXT__={}</script><script type="importmap">{"imports":{}}</script><script type="application/json">[1]</script><script src="/a.js"></script>'
+        hashes = deploy.inline_script_hashes(html)
+        self.assertEqual(len(hashes), 2)
+        headers = 'HTTP/1.1 200\r\nContent-Security-Policy-Report-Only: x\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: a\r\nPermissions-Policy: b\r\n'
+        config = self.config()
+        errors, warnings = deploy.check_csp(config, html, headers)
+        self.assertEqual((errors, len(warnings)), ([], 1))  # report-only : avertissement seul
+        config['nginx'].update({'csp_mode': 'enforce'})
+        errors, _ = deploy.check_csp(config, html, headers)
+        self.assertEqual(len(errors), 2)  # en-tête enforce absent + empreintes manquantes
+        config['nginx']['csp_script_hashes'] = hashes
+        errors, _ = deploy.check_csp(config, html, headers.replace('-Report-Only', ''))
+        self.assertEqual(errors, [])
+
     def test_local_upstream_has_no_access_filter(self):
         nginx = deploy.render(self.config(), node='/usr/bin/node', user='app')['animmalle.conf']
         self.assertNotIn('deny all', nginx)
