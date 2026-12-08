@@ -17,7 +17,7 @@ def banner_image(name):
     path = banners.path_of(name)
     if not path:
         abort(404, description='Bannière introuvable.')
-    response = send_file(path, mimetype=banners.mime(name))
+    response = send_file(path, mimetype=banners.mime(name), download_name='banniere')
     response.headers['Cache-Control'] = 'no-cache'
     return response
 

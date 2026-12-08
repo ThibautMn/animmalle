@@ -81,6 +81,18 @@ class DeployTests(unittest.TestCase):
         self.assertIn('allow 127.0.0.1;', nginx)
         self.assertIn('proxy_set_header X-Forwarded-Proto https;', nginx)
 
+    def test_security_headers(self):
+        nginx = deploy.render(self.config(), node='/usr/bin/node', user='app')['animmalle.conf']
+        self.assertEqual(nginx.count('server_tokens off;'), 2)
+        self.assertIn('add_header X-Frame-Options DENY always;', nginx)
+        self.assertIn('''add_header Content-Security-Policy "frame-ancestors 'none'" always;''', nginx)
+        self.assertEqual(nginx.count('Strict-Transport-Security'), 3)  # /api/auth/, /api/ et /
+        config = self.config()
+        config['public'] = {'frontend_url': 'http://app.example.org', 'api_url': 'http://app.example.org'}
+        nginx = deploy.render(config, node='/usr/bin/node', user='app')['animmalle.conf']
+        self.assertNotIn('Strict-Transport-Security', nginx)
+        self.assertIn('X-Frame-Options SAMEORIGIN', nginx)  # l'aperçu PDF de l'API est encadré par le frontend
+
     def test_local_upstream_has_no_access_filter(self):
         nginx = deploy.render(self.config(), node='/usr/bin/node', user='app')['animmalle.conf']
         self.assertNotIn('deny all', nginx)

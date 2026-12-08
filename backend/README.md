@@ -804,3 +804,29 @@ les deux (rebinding) n'est pas couvert. La liste blanche, limitée à des hôtes
 Validation : `tests/test_media_outils.py::TaxhubSecurityTest` (liste blanche, import hors hôte → 404, adresses privées refusées, option
 réseau privé, redirections désactivées, type de contenu, cache et 429, validation de la configuration). 225 tests backend réussis,
 `ruff check` sans erreur. Non exercé : TaxHub réel.
+
+## Sécurité — chantier 9 : en-têtes de sécurité (8 décembre 2026)
+
+Constat : seuls `nosniff` et `Cache-Control` étaient posés ; les fichiers téléversés sont servis inline sur l'origine de l'API ;
+le gabarit Nginx n'avait ni HSTS, ni protection anti-cadre, ni `server_tokens off`.
+
+Changements :
+- `animmalle/headers.py` : toutes les réponses reçoivent `Referrer-Policy: no-referrer` et `Cross-Origin-Resource-Policy: same-site`.
+  JSON, erreurs et téléchargements : `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
+  Fichiers inline (aperçus, vignettes, bannières, pictogrammes) : `default-src 'none'; img-src 'self'; media-src 'self'; object-src 'self';
+  style-src 'unsafe-inline'; frame-ancestors <public.frontend_url>` — l'aperçu PDF est encadré (`<iframe>`) par le frontend, d'où cette
+  origine plutôt que `'none'`. Aucun `sandbox`, qui casse le lecteur PDF des navigateurs.
+- `animmalle/api/delivery.py`, `banners.py`, `thesaurus.py` : nom explicite et neutre (`Content-Disposition: inline; filename=…`),
+  plus de nom de fichier interne (empreinte) exposé.
+- `installation/lib/deploy.py` (gabarit Nginx) : `server_tokens off` ; `Strict-Transport-Security` si l'origine publique est en HTTPS ;
+  sur les pages du frontend, `X-Frame-Options` et `frame-ancestors` (`DENY`/`'none'`, ou `SAMEORIGIN`/`'self'` quand frontend et API
+  partagent le nom d'hôte, sinon l'aperçu PDF serait bloqué). Les en-têtes de l'API restent ceux du backend (pas de doublon).
+
+**Action d'exploitation** : régénérer et recharger la configuration Nginx ; le HSTS est mis en cache un an par les navigateurs
+(ne le garder qu'une fois le HTTPS définitif).
+**Limites** : `Cross-Origin-Resource-Policy: same-site` suppose frontend et API sur le même site (sous-domaines d'un même domaine) ;
+sur deux domaines distincts, les images/médias inclus par balise seraient bloquées. **Non exercé** : affichage réel du PDF, de l'audio
+et de la vidéo sous Firefox/Chrome avec cette CSP (à vérifier à la main avant mise en production) ; Nginx n'a pas été relancé.
+
+Validation : `tests/test_entetes.py` (JSON, erreur, vignette et aperçu inline, téléchargement) et `test_deploy.py::test_security_headers` ;
+suites backend (229) et installation (28) réussies.

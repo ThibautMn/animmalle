@@ -1,6 +1,12 @@
-"""En-têtes communs des réponses : CORS, absence de cache et `nosniff`."""
+"""En-têtes communs des réponses : CORS, absence de cache, `nosniff`, CSP et politique de référent."""
 
 from flask import request
+
+# Réponses JSON : rien à charger ni à afficher, aucun cadre.
+CSP_API = "default-src 'none'; frame-ancestors 'none'"
+# Fichiers servis inline (aperçus, vignettes, bannières, pictogrammes) : le frontend, d'une autre origine, les
+# affiche dans <img>, <audio>, <video> ou <iframe> ; seule son origine peut les encadrer, aucun script n'y est exécuté.
+CSP_FILE = "default-src 'none'; img-src 'self'; media-src 'self'; object-src 'self'; style-src 'unsafe-inline'; frame-ancestors {origin}"
 
 
 def register_response_headers(app, settings):
@@ -20,4 +26,10 @@ def register_response_headers(app, settings):
         if not response.headers.get('Cache-Control', '').startswith('private, max-age='):
             response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        response.headers['Cross-Origin-Resource-Policy'] = 'same-site'
+        if response.headers.get('Content-Disposition', '').startswith('inline'):
+            response.headers['Content-Security-Policy'] = CSP_FILE.format(origin=frontend_origin)
+        else:
+            response.headers['Content-Security-Policy'] = CSP_API
         return response

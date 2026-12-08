@@ -100,6 +100,10 @@ def render(config, root=ROOT, node=None, user=None):
         # L'origine publique est validée ; on écrase les en-têtes fournis par le client.
         scheme = url.scheme if upstream_tls else '$scheme'
         parts = []
+        # add_header d'un bloc location masque ceux du serveur : HSTS est donc répété avec les en-têtes anti-cadre.
+        hsts = '\n        add_header Strict-Transport-Security "max-age=31536000" always;' if url.scheme == 'https' else ''
+        frame = 'SAMEORIGIN' if same_host else 'DENY'
+        ancestors = "'self'" if same_host else "'none'"
         for location, target in locations:
             if target is None:  # nom API distinct : seul /api/ est servi
                 parts.append(f'    location {location} {{ return 404; }}')
@@ -115,11 +119,14 @@ def render(config, root=ROOT, node=None, user=None):
         proxy_read_timeout 90s;'''
             if location == '/api/':
                 # Première barrière contre la force brute, en amont du limiteur applicatif (par login et par IP).
-                parts.append(f'    location /api/auth/ {{\n        limit_req zone=animmalle_auth burst=10 nodelay;\n        limit_req_status 429;\n{proxy}\n    }}')
-            parts.append(f'    location {location} {{\n{proxy}\n    }}')
+                parts.append(f'    location /api/auth/ {{\n        limit_req zone=animmalle_auth burst=10 nodelay;\n        limit_req_status 429;\n{proxy}{hsts}\n    }}')
+            # Pages du frontend : jamais encadrées (sauf par elles-mêmes) ; l'API pose ses propres en-têtes.
+            anti_frame = f'\n        add_header X-Frame-Options {frame} always;\n        add_header Content-Security-Policy "frame-ancestors {ancestors}" always;{hsts}' if location == '/' and target else hsts
+            parts.append(f'    location {location} {{\n{proxy}{anti_frame}\n    }}')
         header = f'''server {{
     listen {listen_line};
-    server_name {url.hostname};{tls}{access}
+    server_name {url.hostname};
+    server_tokens off;{tls}{access}
     client_max_body_size {config['backend']['max_upload_mb']}m;
 '''
         blocks.append(header + '\n'.join(parts) + '\n}')

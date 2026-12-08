@@ -11,12 +11,12 @@ def send_preview(item):
     """Aperçu navigable du fichier (PDF ou original) ; les conversions sont mises en cache sur le serveur seulement."""
     ratelimit.throttle_heavy()
     source, mime = files.preview_file(item, native=request.args.get('natif') == '1')
-    return send_file(source, mimetype=mime, download_name='apercu.pdf' if mime == 'application/pdf' else None)
+    return send_file(source, mimetype=mime, download_name='apercu.pdf' if mime == 'application/pdf' else 'apercu')
 
 
 def send_thumbnail(item):
     """Vignette JPEG ; le cache privé explicite est le seul à échapper à `no-store` (voir `headers.py`)."""
-    response = send_file(files.thumbnail_file(item), mimetype='image/jpeg')
+    response = send_file(files.thumbnail_file(item), mimetype='image/jpeg', download_name='vignette.jpg')
     response.headers['Cache-Control'] = 'private, max-age=86400'
     return response
 
