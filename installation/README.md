@@ -210,15 +210,18 @@ L’installateur comporte maintenant les phases suivantes, sans phase par défau
 
 | Phase | Opération |
 | --- | --- |
-| `check` | Contrôle en lecture seule, sans sudo : système, paquets, YAML complet (base, backend, rendu Nginx/systemd), serveur et cluster PostgreSQL local, Node, ports internes |
-| `dependencies` | Paquets système manquants (Python, Nginx, ffmpeg, poppler-utils, libreoffice-writer, fonts-liberation, curl, iproute2), venv, dépendances backend, PostgreSQL local si `postgresql.host` est local (apt/sudo) |
+| `check` | Contrôle en lecture seule, sans sudo : système, paquets, YAML complet (base, backend, rendu Nginx/systemd), serveur et cluster PostgreSQL local, Node, ports internes, bac à sable `bwrap` réellement utilisable, recommandations du YAML (clés absentes de l’exemple, `backend.sandbox`, `proxy.x_for`, `cookie_secure`, `nginx.csp_mode`), migrations Alembic en attente |
+| `dependencies` | Paquets système manquants (Python, Nginx, ffmpeg, poppler-utils, libreoffice-writer, fonts-liberation, curl, iproute2, bubblewrap, postgresql-client), venv, dépendances backend, PostgreSQL local si `postgresql.host` est local (apt/sudo) |
 | `node` | Installe nvm (`NVM_VERSION`, défaut v0.40.3) dans `~/.nvm` puis Node 24 LTS (`NODE_MAJOR`) s’ils sont absents ou incompatibles ; sans sudo |
 | `frontend` | Appelle la logique de la phase `node` si besoin, puis `npm ci`, tests unitaires et build Nuxt |
-| `schema` | Provisionnement non destructeur et Alembic (sudo seulement si PostgreSQL est local) |
+| `schema` | Provisionnement non destructeur et Alembic (sudo seulement si PostgreSQL est local) ; si des migrations s’appliquent à une base existante, sauvegarde `pg_dump` préalable dans `installation/sauvegardes/` (600, hors Git ; `ANIMMALLE_SKIP_BACKUP=1` pour l’ignorer après sauvegarde manuelle), puis rappel de redémarrer les services actifs |
 | `restore` | Import contrôlé seulement sur base vide |
+| `data` | Contrôle en lecture seule des données après mise à jour : champs riches à nettoyer (`animmalle.cleanup`) et lignes historiques à rattacher à un compte (`animmalle.auteurs`). `ANIMMALLE_APPLY_CLEANUP=1` applique le nettoyage après sauvegarde automatique ; le rattachement des auteurs reste manuel, après les premières connexions |
+| `test` | Tests backend (base jetable) et installation, `pip check`, `ruff` ; ne touche jamais à la base réelle |
+| `audit` | `pip-audit` (si installé via `requirements-dev.txt`) et `npm audit` ; réseau requis, avertit sans bloquer |
 | `prepare` | Rendu Nginx/systemd dans `installation/generated`, sans sudo |
 | `deploy` | Applique les fichiers préparés, redémarre les services puis vérifie services, API et Nuxt directement et via Nginx, puis les en-têtes de sécurité servis et les empreintes CSP des scripts en ligne de Nuxt (erreur en `enforce`, avertissement en `report-only`) |
-| `all` | Enchaîne dependencies, check, node, frontend, schema, restore, deploy |
+| `all` | Enchaîne dependencies, check, node, frontend, schema, restore, data, deploy (`test` et `audit` se lancent à part) |
 
 ### Robustesse de l’installateur
 

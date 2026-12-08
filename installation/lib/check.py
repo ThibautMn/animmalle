@@ -55,12 +55,54 @@ def load_deploy_config(path):
     return config
 
 
+def missing_keys(example, actual, prefix=''):
+    """Clés (chemin pointé) de l'exemple absentes du YAML réel ; les listes et valeurs libres ne sont pas comparées."""
+    missing = []
+    for key, value in example.items():
+        path = f'{prefix}{key}'
+        if key not in actual:
+            missing.append(path)
+        elif isinstance(value, dict) and isinstance(actual[key], dict):
+            missing += missing_keys(value, actual[key], f'{path}.')
+    return missing
+
+
+def advice(path):
+    """Recommandations de sécurité issues des chantiers, sans effet sur la validité du YAML."""
+    import yaml
+
+    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+    example = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text(encoding='utf-8'))
+    notes = []
+    absent = [key for key in missing_keys(example, raw) if not key.startswith('auth.')]
+    if absent:
+        notes.append('clés de config_principal.example.yaml absentes du YAML (valeurs par défaut appliquées) : ' + ', '.join(absent))
+    backend = raw.get('backend') or {}
+    if backend.get('sandbox', 'auto') != 'bwrap':
+        notes.append('backend.sandbox n\'est pas « bwrap » : en production, l\'imposer pour refuser toute conversion non isolée.')
+    x_for = (raw.get('proxy') or {}).get('x_for', 0)
+    if not isinstance(x_for, int) or x_for < 1:
+        notes.append('proxy.x_for vaut 0 : derrière Nginx, mettre 1 (ou le nombre de relais), sinon le quota de connexions par IP bloque tous les utilisateurs ensemble.')
+    if backend.get('cookie_secure') is False:
+        notes.append('backend.cookie_secure vaut false : à réserver à un accès HTTP local.')
+    if (raw.get('nginx') or {}).get('csp_mode', 'report-only') != 'enforce':
+        notes.append('nginx.csp_mode vaut report-only : la CSP ne bloque rien ; relever les empreintes (csp_script_hashes) puis passer en enforce.')
+    oidc = (raw.get('auth') or {}).get('oidc') or {}
+    if oidc.get('discovery_url') and oidc.get('allow_http'):
+        notes.append('auth.oidc.allow_http est actif : développement uniquement.')
+    return notes
+
+
 def main(argv):
     from animmalle.config import CONFIG_PATH
 
-    if argv not in (['database'], ['full']):
-        raise ValueError('Utilisation : check.py database|full')
+    if argv not in (['database'], ['full'], ['advice']):
+        raise ValueError('Utilisation : check.py database|full|advice')
     check_file(CONFIG_PATH)
+    if argv == ['advice']:
+        for note in advice(CONFIG_PATH):
+            print(note)
+        return
     url = check_database(CONFIG_PATH)
     facts = {'PG_LOCAL': '1' if is_local(url) else '0', 'PG_PORT': str(url.port)}
     if argv == ['full']:

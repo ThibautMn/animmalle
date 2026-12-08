@@ -92,6 +92,18 @@ class InstallTests(unittest.TestCase):
         self.assertFalse(any(c.startswith('sudo') for c in calls))
         self.assertTrue(calls[-1].endswith('database.py restore'))
 
+    def test_data_checks_migrations_then_data_without_sudo(self):
+        result, calls, _ = self.run_phase('data')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(any(c.startswith('sudo') for c in calls))
+        self.assertTrue(any(c.endswith('verify.py migrations') for c in calls))
+
+    def test_data_phase_is_listed_in_usage(self):
+        result, _, _ = self.run_phase('--help')
+        self.assertEqual(result.returncode, 0)
+        for phase in ('data', 'test', 'audit'):
+            self.assertIn(f'  {phase} ', result.stdout)
+
     def test_unknown_phase_shows_usage(self):
         result, calls, _ = self.run_phase('inconnue')
         self.assertEqual(result.returncode, 2)

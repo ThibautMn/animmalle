@@ -1,4 +1,4 @@
-"""Contrôle d'accès des écritures réservées : chaque appel d'administration du frontend est refusé (403) sans le droit."""
+"""Contrôle d'accès des écritures réservées : chaque appel d'administration du frontend est refusé (403) sans droit."""
 
 from base import ApiTestCase
 

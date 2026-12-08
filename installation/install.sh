@@ -24,7 +24,7 @@ NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 PG_LOCAL=0
 KEEPALIVE_PID=''
 TEE_PID=''
-SYSTEM_PACKAGES=(python3 python3-venv ffmpeg poppler-utils libreoffice-writer fonts-liberation curl ca-certificates nginx iproute2)
+SYSTEM_PACKAGES=(python3 python3-venv ffmpeg poppler-utils libreoffice-writer fonts-liberation curl ca-certificates nginx iproute2 bubblewrap postgresql-client)
 
 say() { printf '==> %s\n' "$*"; }
 warn() { printf 'Attention : %s\n' "$*" >&2; }
@@ -45,11 +45,15 @@ Usage : installation/install.sh PHASE
   dependencies  Paquets système (Python, Nginx, ffmpeg, poppler-utils, LibreOffice Writer, curl, PostgreSQL si local), venv et dépendances backend
   node          Installer nvm puis Node 24 LTS s'ils sont absents ou incompatibles (sans sudo, dans ~/.nvm)
   frontend      Installer Node si nécessaire, puis les dépendances verrouillées, tests et build Nuxt
-  schema        Créer rôle et base absents, puis appliquer Alembic (étape 3)
+  schema        Créer rôle et base absents, sauvegarder (pg_dump) si des migrations s'appliquent à une base existante, puis appliquer Alembic
   restore       Reprendre les données du dump sur une base vide (étape 4)
+  data          Contrôler les données après mise à jour : champs riches à nettoyer, auteurs à rattacher (lecture seule ;
+                ANIMMALLE_APPLY_CLEANUP=1 applique le nettoyage après sauvegarde automatique)
+  test          Tests backend (base jetable) et installation, pip check, ruff ; sans toucher à la base réelle
+  audit         Audit des dépendances (pip-audit, npm audit) ; nécessite l'accès réseau, avertit sans bloquer
   prepare       Générer Nginx/systemd dans installation/generated sans les appliquer
   deploy        Installer Nginx/systemd, redémarrer les services et vérifier le routage
-  all           dependencies, check, node, frontend, schema, restore puis deploy
+  all           dependencies, check, node, frontend, schema, restore, data puis deploy
   --help        Afficher cette aide
 Aucune phase n'est exécutée par défaut. Ne pas lancer avec sudo.
 Supporté : Debian 12/13, Ubuntu 24.04. Journal : installation/logs/install-*.log
@@ -160,6 +164,77 @@ require_config() {
   check_config "$1" || fail 'corriger installation/config_principal.yaml (message ci-dessus).'
 }
 
+# --- Contrôles issus des chantiers de sécurité et de refactorisation --------
+# Bac à sable des convertisseurs (backend/files/sandbox.py) : bwrap installé ET utilisable.
+check_sandbox() {
+  if ! command -v bwrap >/dev/null; then
+    warn 'bubblewrap absent (phase dependencies) : les conversions ffmpeg/LibreOffice/pdftoppm tourneraient sans isolation.'
+    return 1
+  fi
+  if bwrap --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
+       --proc /proc --dev /dev --unshare-all true >/dev/null 2>&1; then
+    say 'Bac à sable bwrap utilisable.'
+  else
+    warn 'bwrap est installé mais inutilisable (espaces de noms utilisateur refusés). Debian : « sudo sysctl -w kernel.unprivileged_userns_clone=1 » ; Ubuntu >= 23.10 : autoriser bwrap dans AppArmor ou « sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 ». Avec backend.sandbox: bwrap, les conversions échoueraient.'
+  fi
+}
+# Recommandations de configuration (clés manquantes, sandbox, proxy.x_for, CSP…) : informatives.
+report_advice() {
+  local note
+  while IFS= read -r note; do
+    [[ -z "$note" ]] || warn "config_principal.yaml : $note"
+  done < <("$VENV/bin/python" "$SCRIPT_DIR/lib/check.py" advice 2>/dev/null || true)
+}
+# Lit l'état Alembic de la base (MIGRATION_STATE, MIGRATION_CURRENT, MIGRATION_HEAD, DB_*), sans secret.
+load_migration_facts() {
+  local output key value
+  MIGRATION_STATE=''; MIGRATION_CURRENT=''; MIGRATION_HEAD=''; DB_HOST=''; DB_PORT=''; DB_USER=''; DB_NAME=''
+  output="$("$VENV/bin/python" "$SCRIPT_DIR/lib/verify.py" migrations)" || return 1
+  while IFS='=' read -r key value; do
+    case "$key" in
+      MIGRATION_STATE|MIGRATION_CURRENT|MIGRATION_HEAD|DB_HOST|DB_PORT|DB_USER|DB_NAME) printf -v "$key" '%s' "$value" ;;
+    esac
+  done <<<"$output"
+}
+report_migrations() {
+  load_migration_facts || { warn 'état des migrations illisible.'; return 0; }
+  case "$MIGRATION_STATE" in
+    ok) say "Schéma à jour (révision $MIGRATION_HEAD)." ;;
+    behind)
+      warn "migrations en attente (base : $MIGRATION_CURRENT ; code : $MIGRATION_HEAD). Les lancer avec « install.sh schema » (sauvegarde pg_dump automatique), puis « install.sh deploy » : les sessions ouvertes avant la mise à jour seront refusées une fois."
+      ;;
+    unmanaged) warn 'la base contient des tables non gérées par Alembic : intervention manuelle nécessaire.' ;;
+    empty) say 'Base vide : sera structurée par la phase schema.' ;;
+    unreachable) say 'Base injoignable : normal avant la phase schema.' ;;
+  esac
+}
+# Sauvegarde pg_dump (600, hors Git) ; $1 = étiquette du fichier.
+make_backup() {
+  local target="$SCRIPT_DIR/sauvegardes/$1-$(date +%Y%m%d-%H%M%S).dump"
+  say "Sauvegarde pg_dump : $target"
+  "$VENV/bin/python" "$SCRIPT_DIR/lib/verify.py" backup "$target" \
+    || fail "sauvegarde impossible. La faire à la main (pg_dump -Fc -h $DB_HOST -p $DB_PORT -U $DB_USER $DB_NAME > fichier.dump), puis relancer avec ANIMMALLE_SKIP_BACKUP=1."
+}
+# Avant d'appliquer des migrations à une base qui contient déjà des données.
+backup_before_migration() {
+  load_migration_facts || { warn 'état des migrations illisible : sauvegarde non vérifiée.'; return 0; }
+  [[ "$MIGRATION_STATE" == behind ]] || return 0
+  say "Migrations en attente ($MIGRATION_CURRENT -> $MIGRATION_HEAD) sur une base existante."
+  if [[ "${ANIMMALLE_SKIP_BACKUP:-0}" == 1 ]]; then
+    warn 'sauvegarde ignorée (ANIMMALLE_SKIP_BACKUP=1).'
+    return 0
+  fi
+  make_backup avant-migration
+}
+# Les services déjà démarrés gardent l'ancien code et l'ancien schéma en mémoire.
+warn_restart_services() {
+  local service active=()
+  for service in animmalle-backend animmalle-frontend; do
+    ! systemctl is-active --quiet "$service" 2>/dev/null || active+=("$service")
+  done
+  (( ${#active[@]} == 0 )) || warn "services actifs (${active[*]}) : lancer « install.sh deploy » pour les redémarrer avec le nouveau code et le nouveau schéma."
+}
+
 # --- Node ------------------------------------------------------------------
 node_compatible() {
   command -v node >/dev/null && command -v npm >/dev/null && node -e 'const [a,b,c] = process.versions.node.split(".").map(Number); process.exit((a === 22 && (b > 22 || b === 22 && c >= 3)) || (a === 24 && b >= 15) || a >= 26 ? 0 : 1)'
@@ -229,9 +304,11 @@ phase_check() {
         warn "aucun cluster PostgreSQL en ligne sur le port $PG_PORT (pg_lsclusters)."; errors=1
       else
         say "PostgreSQL local en ligne sur le port $PG_PORT."
+        report_migrations
       fi
     else
       say 'PostgreSQL distant : il doit accepter la connexion du YAML ; la base est créée si le rôle a CREATEDB.'
+      report_migrations
     fi
   else
     errors=1
@@ -247,6 +324,8 @@ phase_check() {
   else
     warn 'Node compatible absent (phase node).'; warnings=1
   fi
+  check_sandbox || warnings=1
+  report_advice
   # Ports internes déjà pris par un autre programme que nos services.
   local ports port service
   ports="$("$VENV/bin/python" - "$CONFIG" <<'PY' 2>/dev/null || true
@@ -314,13 +393,91 @@ phase_schema() {
   require_config database
   # sudo n'est nécessaire que pour administrer un PostgreSQL local.
   [[ "$PG_LOCAL" != 1 ]] || authenticate_sudo
+  # Base existante en retard sur les migrations : la sauvegarder avant de la modifier.
+  backup_before_migration
   "$VENV/bin/python" "$SCRIPT_DIR/lib/database.py" schema
+  warn_restart_services
+  say 'Suite : « install.sh data » vérifie les données historiques (nettoyage des champs riches, rattachement des auteurs).'
 }
 phase_restore() {
   require_venv
   check_config_file
   require_config database
   "$VENV/bin/python" "$SCRIPT_DIR/lib/database.py" restore
+}
+phase_data() {
+  require_venv
+  check_config_file
+  require_config database
+  load_migration_facts || fail 'état des migrations illisible (base injoignable ?).'
+  case "$MIGRATION_STATE" in
+    ok) ;;
+    behind) warn 'migrations en attente : lancer « install.sh schema » avant de contrôler les données.'; return 0 ;;
+    *) warn 'base absente, vide ou non gérée par Alembic : contrôle des données ignoré.'; return 0 ;;
+  esac
+  local args=() output key value
+  local CLEANUP_APPLIED='' CLEANUP_PENDING=0 AUTEURS_PENDING=0 AUTEURS_SANS_COMPTE=0 AUTEURS_AMBIGUS=0 DATA=''
+  if [[ "${ANIMMALLE_APPLY_CLEANUP:-0}" == 1 ]]; then
+    [[ "${ANIMMALLE_SKIP_BACKUP:-0}" == 1 ]] || make_backup avant-nettoyage
+    args+=(--apply-cleanup)
+  fi
+  output="$("$VENV/bin/python" "$SCRIPT_DIR/lib/verify.py" data "${args[@]}")" || fail 'contrôle des données impossible (message ci-dessus).'
+  while IFS='=' read -r key value; do
+    case "$key" in
+      DATA|CLEANUP_APPLIED|CLEANUP_PENDING|AUTEURS_PENDING|AUTEURS_SANS_COMPTE|AUTEURS_AMBIGUS) printf -v "$key" '%s' "$value" ;;
+    esac
+  done <<<"$output"
+  [[ "$DATA" != skipped ]] || { warn 'contrôle des données ignoré (schéma non à jour).'; return 0; }
+  [[ -z "$CLEANUP_APPLIED" ]] || say "Nettoyage appliqué : $CLEANUP_APPLIED ligne(s) de champs riches assainie(s)."
+  if (( CLEANUP_PENDING > 0 )); then
+    warn "$CLEANUP_PENDING ligne(s) de champs riches contiennent encore du HTML non nettoyé (contenus historiques : risque de XSS stocké). Après sauvegarde : « ANIMMALLE_APPLY_CLEANUP=1 ./installation/install.sh data » (équivalent de PYTHONPATH=backend .venv/bin/python -m animmalle.cleanup --apply)."
+  else
+    say 'Champs riches : rien à nettoyer.'
+  fi
+  if (( AUTEURS_PENDING > 0 )); then
+    warn "$AUTEURS_PENDING ligne(s) historiques (animations, commentaires) peuvent être rattachées au compte de leur auteur. Après sauvegarde : PYTHONPATH=backend .venv/bin/python -m animmalle.auteurs (simulation) puis --apply."
+  else
+    say 'Auteurs : aucune ligne rattachable à un compte pour le moment.'
+  fi
+  (( AUTEURS_SANS_COMPTE == 0 )) || say "$AUTEURS_SANS_COMPTE nom(s) d'auteur sans compte : normal tant que les agents ne se sont pas connectés ; relancer « install.sh data » ensuite (les droits reposent sur le nom en attendant)."
+  (( AUTEURS_AMBIGUS == 0 )) || warn "$AUTEURS_AMBIGUS nom(s) d'auteur portés par plusieurs comptes : lignes non rattachées ; voir PYTHONPATH=backend .venv/bin/python -m animmalle.auteurs."
+}
+phase_test() {
+  require_venv
+  local failed=0
+  cd "$PROJECT_DIR"
+  say 'Tests backend (base jetable, jamais la base réelle)'
+  env -u ANIMMALLE_TEST_POSTGRES PYTHONPATH=backend "$VENV/bin/python" -W error::ResourceWarning -m unittest discover -s backend/tests || failed=1
+  say 'Tests d’installation'
+  "$VENV/bin/python" -m unittest discover -s installation/tests || failed=1
+  "$VENV/bin/python" -m pip check || failed=1
+  if [[ -x "$VENV/bin/ruff" ]]; then
+    "$VENV/bin/ruff" check backend || failed=1
+  else
+    warn 'ruff absent (outil de développement) : .venv/bin/pip install -r backend/requirements-dev.txt pour l’analyse statique.'
+  fi
+  say 'Tests frontend : lancés par « install.sh frontend » (npm test, build, test:postbuild). Non lancé ici : « npm run test:browser » (Playwright, navigateurs et services requis).'
+  (( failed == 0 )) || fail 'tests en échec (voir ci-dessus).'
+  say 'Tests réussis.'
+}
+phase_audit() {
+  local findings=0
+  cd "$PROJECT_DIR"
+  if [[ -x "$VENV/bin/pip-audit" ]]; then
+    "$VENV/bin/pip-audit" -r backend/requirements.txt || findings=1
+  else
+    warn 'pip-audit absent (outil de développement) : .venv/bin/pip install -r backend/requirements-dev.txt puis relancer.'
+  fi
+  if resolve_node; then
+    (cd frontend && npm audit --omit=dev --audit-level=high && npm audit --audit-level=high) || findings=1
+  else
+    warn 'Node compatible absent : audit npm ignoré (phase node).'
+  fi
+  if (( findings )); then
+    warn 'audit : vulnérabilité signalée ou audit impossible (réseau) ; voir backend/README.md et frontend/README.md avant de mettre à jour.'
+  else
+    say 'Audit des dépendances sans vulnérabilité haute.'
+  fi
 }
 phase_prepare() {
   require_venv
@@ -344,17 +501,17 @@ phase_all() {
   authenticate_sudo
   start_sudo_keepalive
   local phase
-  for phase in dependencies check node frontend schema restore deploy; do
+  for phase in dependencies check node frontend schema restore data deploy; do
     "$SCRIPT_DIR/install.sh" "$phase" || fail "phase $phase en échec : corriger puis relancer « install.sh $phase » et les suivantes, ou « install.sh all » (relance sans risque)."
   done
-  say 'Installation complète terminée.'
+  say 'Installation complète terminée. À lancer à part : « install.sh test » et « install.sh audit » (réseau), puis « install.sh data » après les premières connexions.'
 }
 
 # --- Point d'entrée ---------------------------------------------------------
 [[ $# -eq 1 ]] || { usage; exit 2; }
 case "$PHASE" in
   --help|-h) usage; exit 0 ;;
-  check|dependencies|node|frontend|prepare|schema|restore|deploy|all) ;;
+  check|dependencies|node|frontend|prepare|schema|restore|data|test|audit|deploy|all) ;;
   *) usage; exit 2 ;;
 esac
 [[ $EUID -ne 0 ]] || fail 'Lancer sous le compte applicatif, sans sudo.'
