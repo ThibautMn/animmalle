@@ -39,6 +39,11 @@ def _http_url(value, *, origin_only=False, allow_query=True):
     return allow_query or not parsed.query
 
 
+def _https_or_dev(url, allow_http):
+    parts = urlsplit(url)
+    return parts.scheme == 'https' or (allow_http and parts.hostname in ('localhost', '127.0.0.1', '::1'))
+
+
 def _is_bool(value):
     return type(value) is bool
 
@@ -189,13 +194,26 @@ def validate_oidc(auth, public):
         'scope': oidc.get('scope') or 'openid profile email',
         'redirect_uri': oidc.get('redirect_uri') or public['frontend_url'].rstrip('/') + '/oidc',
         'only_oidc_connexion': only,
+        'login_claim': oidc.get('login_claim') or 'preferred_username',
+        'allow_http': oidc.get('allow_http', False),
+        'endpoint_origins': oidc.get('endpoint_origins') or [],
     }
-    for key in ('provider_name', 'discovery_url', 'client_id', 'client_secret', 'scope', 'redirect_uri'):
+    if not _is_bool(cfg['allow_http']):
+        raise ValueError('auth.oidc.allow_http doit être un booléen.')
+    origins = cfg['endpoint_origins']
+    if not isinstance(origins, list) or not all(_http_url(item, origin_only=True) for item in origins):
+        raise ValueError('auth.oidc.endpoint_origins doit être une liste d’origines HTTP(S).')
+    for key in ('provider_name', 'discovery_url', 'client_id', 'client_secret', 'scope', 'redirect_uri', 'login_claim'):
         if not _single_line(cfg[key]):
             raise ValueError(f'auth.oidc.{key} invalide.')
     if cfg['discovery_url'] and cfg['client_id']:
         if not _http_url(cfg['discovery_url']):
             raise ValueError('auth.oidc.discovery_url doit être une adresse HTTP(S).')
+        if not _https_or_dev(cfg['discovery_url'], cfg['allow_http']):
+            raise ValueError('auth.oidc.discovery_url doit être en https (http://localhost avec allow_http: true).')
+        insecure = [url for url in origins if not _https_or_dev(url, cfg['allow_http'])]
+        if insecure:
+            raise ValueError('auth.oidc.endpoint_origins doit être en https.')
         if not cfg['client_secret']:
             raise ValueError('auth.oidc.client_secret requis.')
         if auth['mode'] == 'ldap' and not (

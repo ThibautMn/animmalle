@@ -59,7 +59,7 @@ PostgreSQL restauré. Le YAML reste privé avec des permissions 600.
 - `auth.oidc` : connexion OpenID Connect facultative (code + PKCE), désactivée si
   `discovery_url` ou `client_id` est vide. `redirect_uri` vaut par défaut
   `<public.frontend_url>/oidc` et doit être déclarée à l’identique chez le
-  fournisseur. Le compte est cherché par `preferred_username` (jamais par e-mail)
+  fournisseur. Le compte est cherché par la claim `login_claim` (défaut `preferred_username`, sans repli, jamais l'e-mail)
   dans `auth.users` ou l’annuaire LDAP (qui exige alors `service_bind_dn` et
   `service_password`) ; aucun compte n’est créé. `only_oidc_connexion: true`
   masque le formulaire et fait refuser `POST /auth/login` (403) ; sans effet si
@@ -751,3 +751,29 @@ Validation : `tests/test_sessions.py` (9 tests : cookie rejoué après logout �
 durée absolue, ancienne session sans `sid`, purge des lignes périmées, groupes retirés après revalidation, compte
 supprimé de l'annuaire, panne d'annuaire, validation de la configuration). 202 tests backend et installation réussis,
 `ruff check`/`ruff format --check` sans erreur. Non exercé : PostgreSQL réel (migration `0018`), LDAP réel.
+
+## Sécurité — chantier 7 : durcissement OpenID Connect (8 décembre 2026)
+
+Constat : découverte permise en `http://`, points d'accès du document jamais vérifiés, cache à vie, login tiré de
+`preferred_username` avec repli sur `sub`, `id_token` ignoré.
+
+Changements (`animmalle/oidc.py`, `config.validate_oidc`) :
+- **HTTPS obligatoire** pour `discovery_url` et les points d'accès (autorisation, jeton, userinfo). Exception de
+  développement : `auth.oidc.allow_http: true` n'admet `http://` que vers `localhost`/`127.0.0.1`/`::1`.
+- **Document vérifié** : `issuer` identique à `discovery_url` sans `/.well-known/openid-configuration` ; chaque point d'accès
+  sur l'origine de `discovery_url` ou dans `auth.oidc.endpoint_origins` (liste d'origines https). Sinon 503. Les
+  redirections HTTP sont refusées (le secret client et le code ne partent jamais vers une adresse non vérifiée).
+- **Cache de découverte** : une heure par processus ; JSON invalide ou fournisseur injoignable → 503 propre.
+- **Claim de login** `auth.oidc.login_claim` (défaut `preferred_username`, comportement historique) **sans repli** sur `sub`.
+  Choisir `sub` si le fournisseur laisse l'utilisateur modifier son nom.
+- **id_token** : s'il est fourni, `iss`, `aud` (contient `client_id`), `exp` et `sub` (égal à celui du userinfo) sont contrôlés,
+  sinon 401. La signature n'est pas vérifiée (jeton reçu en direct par TLS du point d'accès jeton, OIDC Core 3.1.3.7) ;
+  aucune dépendance ajoutée. Pas de `nonce` : le flux code + PKCE lie déjà la réponse à la requête ; `state` est contrôlé par le navigateur.
+
+**Actions d'exploitation** : passer `discovery_url` en https ; si l'`issuer` du fournisseur diffère de l'adresse de découverte
+(certains fournisseurs), le chantier refusera la connexion : le signaler. Choisir `login_claim` ; ajouter `endpoint_origins`
+si les points d'accès sont sur un autre domaine.
+
+Validation : `tests/test_oidc.py` (15 tests : http refusée, localhost avec drapeau, endpoint hors origine, issuer différent, cache expiré,
+503 sur document invalide, id_token valide/refusé, claim configurée sans repli). 217 tests backend et installation réussis,
+`ruff check` sans erreur. Non exercé : fournisseur OpenID réel.

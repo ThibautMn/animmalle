@@ -248,7 +248,7 @@ class ApiTestCase(unittest.TestCase):
     def enable_oidc(self, only=False):
         self.settings['auth']['oidc'] = {
             'provider_name': 'Échange',
-            'discovery_url': 'http://idp.test/.well-known',
+            'discovery_url': 'https://idp.test/.well-known/openid-configuration',
             'client_id': 'cid',
             'client_secret': 'secret',
             'only_oidc_connexion': only,

@@ -129,7 +129,7 @@ auth:
     # Mot de passe secret du compte de lecture ; requis avec service_bind_dn pour l’autocomplétion LDAP.
     service_password: ''
   # Connexion OpenID Connect (flux code + PKCE), facultative : désactivée si discovery_url ou client_id est vide.
-  # Le compte est ensuite cherché par login (preferred_username) dans auth.users (mode local) ou l’annuaire LDAP
+  # Le compte est ensuite cherché par login (claim login_claim) dans auth.users (mode local) ou l’annuaire LDAP
   # (mode ldap, qui exige alors service_bind_dn et service_password) ; aucun compte n’est créé.
   oidc:
     # Nom affiché sur le bouton « Connexion via "…" ».
@@ -147,6 +147,14 @@ auth:
     # true : la connexion par mot de passe de l’annuaire est refusée ; seuls le bouton OpenID et la connexion des
     # comptes extérieurs restent proposés. Sans effet si OpenID est désactivé.
     only_oidc_connexion: false
+    # Claim servant de login pour retrouver le compte (auth.users ou annuaire LDAP), sans repli sur une autre.
+    # preferred_username : à n’utiliser que si le fournisseur interdit à l’utilisateur de le modifier
+    # (Keycloak : désactiver « Edit username ») ; sub : identifiant stable, si les comptes sont déclarés avec lui.
+    login_claim: preferred_username
+    # Développement uniquement : autorise http:// vers localhost. Sinon la découverte et ses points d’accès sont en https.
+    allow_http: false
+    # Origines https supplémentaires admises pour les points d’accès (par défaut : seule l’origine de discovery_url).
+    endpoint_origins: []
   # Alternative explicite mode: local ; aucun compte fourni par défaut.
   # Comptes du mode local : liste obligatoire et non vide dans ce mode ; ignorée en mode ldap.
   users: []
