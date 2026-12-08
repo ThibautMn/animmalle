@@ -158,6 +158,10 @@ auth:
     allow_http: false
     # Origines https supplémentaires admises pour les points d’accès (par défaut : seule l’origine de discovery_url).
     endpoint_origins: []
+    # Émetteur (champ « issuer » du document de découverte) quand il diffère de discovery_url sans
+    # « /.well-known/openid-configuration » (par ex. Nextcloud : discovery_url en …/index.php/.well-known/…, issuer sans /index.php).
+    # Vide : déduit de discovery_url.
+    # issuer: ''
   # Alternative explicite mode: local ; aucun compte fourni par défaut.
   # Comptes du mode local : liste obligatoire et non vide dans ce mode ; ignorée en mode ldap.
   users: []

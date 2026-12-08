@@ -84,15 +84,18 @@ def _secure(url, cfg):
     return parts.scheme == 'http' and cfg['allow_http'] and parts.hostname in LOCAL_HOSTS
 
 
-def expected_issuer(discovery_url):
-    url = discovery_url.split('?')[0]
+def expected_issuer(cfg):
+    """Émetteur attendu : `auth.oidc.issuer` s'il est déclaré, sinon l'adresse de découverte sans son suffixe."""
+    if cfg.get('issuer'):
+        return cfg['issuer'].rstrip('/')
+    url = cfg['discovery_url'].split('?')[0]
     return (url[: -len(WELL_KNOWN)] if url.endswith(WELL_KNOWN) else url).rstrip('/')
 
 
 def check_discovery(document, cfg):
     """Refuse un document dont l'émetteur ou un point d'accès sort du cadre configuré (ValueError)."""
     issuer = document.get('issuer')
-    if not isinstance(issuer, str) or issuer.rstrip('/') != expected_issuer(cfg['discovery_url']):
+    if not isinstance(issuer, str) or issuer.rstrip('/') != expected_issuer(cfg):
         raise ValueError('Émetteur OpenID inattendu.')
     allowed = {_origin(cfg['discovery_url'])} | {_origin(url) for url in cfg['endpoint_origins']}
     for key in ENDPOINTS:
@@ -134,7 +137,7 @@ def check_id_token(id_token, cfg, userinfo):
     exp = claims.get('exp')
     if (
         not isinstance(claims.get('iss'), str)
-        or claims['iss'].rstrip('/') != expected_issuer(cfg['discovery_url'])
+        or claims['iss'].rstrip('/') != expected_issuer(cfg)
         or cfg['client_id'] not in audiences
         or type(exp) not in (int, float)
         or exp < time.time()

@@ -68,6 +68,7 @@ class ConfigTests(ApiTestCase):
             {'allow_http': 'oui'},
             {'endpoint_origins': 'x'},
             {'endpoint_origins': ['http://a.test']},
+            {'issuer': 'http://idp.test'},
             {'login_claim': 'a\nb'},
         ):
             with self.assertRaises(ValueError, msg=bad):
@@ -100,6 +101,14 @@ class DiscoveryTests(ApiTestCase):
         with self.assertRaises(ValueError):
             oidc.check_discovery(document(issuer='https://autre.test'), cfg())
         oidc.check_discovery(document(issuer=ISSUER + '/'), cfg())
+
+    def test_declared_issuer_replaces_derived_one(self):
+        declared = cfg(discovery_url=ISSUER + '/index.php' + oidc.WELL_KNOWN, issuer=ISSUER)
+        oidc.check_discovery(document(), declared)
+        with self.assertRaises(ValueError):
+            oidc.check_discovery(document(), cfg(discovery_url=ISSUER + '/index.php' + oidc.WELL_KNOWN))
+        with self.assertRaises(ValueError):
+            oidc.check_discovery(document(issuer='https://autre.test'), declared)
 
     def test_http_localhost_only_with_flag(self):
         local = 'http://localhost:8080'

@@ -225,13 +225,14 @@ def validate_oidc(auth, public):
         'login_claim': oidc.get('login_claim') or 'preferred_username',
         'allow_http': oidc.get('allow_http', False),
         'endpoint_origins': oidc.get('endpoint_origins') or [],
+        'issuer': oidc.get('issuer') or '',
     }
     if not _is_bool(cfg['allow_http']):
         raise ValueError('auth.oidc.allow_http doit être un booléen.')
     origins = cfg['endpoint_origins']
     if not isinstance(origins, list) or not all(_http_url(item, origin_only=True) for item in origins):
         raise ValueError('auth.oidc.endpoint_origins doit être une liste d’origines HTTP(S).')
-    for key in ('provider_name', 'discovery_url', 'client_id', 'client_secret', 'scope', 'redirect_uri', 'login_claim'):
+    for key in ('provider_name', 'discovery_url', 'client_id', 'client_secret', 'scope', 'redirect_uri', 'login_claim', 'issuer'):
         if not _single_line(cfg[key]):
             raise ValueError(f'auth.oidc.{key} invalide.')
     if cfg['discovery_url'] and cfg['client_id']:
@@ -239,6 +240,8 @@ def validate_oidc(auth, public):
             raise ValueError('auth.oidc.discovery_url doit être une adresse HTTP(S).')
         if not _https_or_dev(cfg['discovery_url'], cfg['allow_http']):
             raise ValueError('auth.oidc.discovery_url doit être en https (http://localhost avec allow_http: true).')
+        if cfg['issuer'] and not _https_or_dev(cfg['issuer'], cfg['allow_http']):
+            raise ValueError('auth.oidc.issuer doit être une adresse https (http://localhost avec allow_http: true).')
         insecure = [url for url in origins if not _https_or_dev(url, cfg['allow_http'])]
         if insecure:
             raise ValueError('auth.oidc.endpoint_origins doit être en https.')
