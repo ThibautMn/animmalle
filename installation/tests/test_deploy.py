@@ -136,6 +136,19 @@ class DeployTests(unittest.TestCase):
         errors, _ = deploy.check_csp(config, html, headers.replace('-Report-Only', ''))
         self.assertEqual(errors, [])
 
+    def test_served_hashes_are_added_without_duplicates(self):
+        html = '<script>window.__NUXT__={buildId:"a"}</script><script type="importmap">{"imports":{}}</script>'
+        manual = 'sha256-' + 'A' * 43 + '='
+        config = self.config()
+        config['nginx'].update({'csp_mode': 'enforce', 'csp_script_hashes': [manual]})
+        added = deploy.add_served_hashes(config, html)
+        self.assertEqual(len(added), 2)
+        self.assertEqual(config['nginx']['csp_script_hashes'], [manual] + added)
+        self.assertEqual(deploy.add_served_hashes(config, html), [])
+        nginx = deploy.render(config, node='/usr/bin/node', user='app')['animmalle.conf']
+        self.assertTrue(all(f"'{h}'" in nginx for h in added))
+        self.assertEqual(deploy.check_csp(config, html, 'x: y')[1], [])
+
     def test_local_upstream_has_no_access_filter(self):
         nginx = deploy.render(self.config(), node='/usr/bin/node', user='app')['animmalle.conf']
         self.assertNotIn('deny all', nginx)

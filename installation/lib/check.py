@@ -86,7 +86,7 @@ def advice(path):
     if backend.get('cookie_secure') is False:
         notes.append('backend.cookie_secure vaut false : à réserver à un accès HTTP local.')
     if (raw.get('nginx') or {}).get('csp_mode', 'report-only') != 'enforce':
-        notes.append('nginx.csp_mode vaut report-only : la CSP ne bloque rien ; relever les empreintes (csp_script_hashes) puis passer en enforce.')
+        notes.append('nginx.csp_mode vaut report-only : la CSP ne bloque rien ; passer en enforce (les empreintes des scripts de Nuxt sont relevées automatiquement au déploiement).')
     oidc = (raw.get('auth') or {}).get('oidc') or {}
     if oidc.get('discovery_url') and oidc.get('allow_http'):
         notes.append('auth.oidc.allow_http est actif : développement uniquement.')

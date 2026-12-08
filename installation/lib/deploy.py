@@ -248,6 +248,19 @@ def inline_script_hashes(html):
     return found
 
 
+def add_served_hashes(config, html):
+    """Ajoute à la CSP les empreintes des scripts en ligne servis par Nuxt (build du dépôt, donc de confiance).
+
+    Ils varient à chaque build (nom du fichier d'entrée dans l'importmap, identifiant de build) : une liste
+    saisie à la main serait périmée au build suivant. Retourne les empreintes ajoutées.
+    """
+    cfg = config['nginx']
+    declared = list(cfg.get('csp_script_hashes') or [])
+    added = [h for h in dict.fromkeys(inline_script_hashes(html)) if h not in declared]
+    cfg['csp_script_hashes'] = declared + added
+    return added
+
+
 def check_csp(config, html, headers):
     """Retourne (erreurs, avertissements) : en-têtes réellement servis et empreintes des scripts en ligne."""
     cfg = config['nginx']
@@ -392,6 +405,18 @@ def main():
     command('sudo', 'systemctl', 'daemon-reload')
     command('sudo', 'systemctl', 'enable', *SERVICES)
     command('sudo', 'systemctl', 'restart', *SERVICES)
+    # Nuxt répond : relever ses scripts en ligne avant de recharger Nginx, pour que la CSP corresponde au build.
+    port = config['nuxt']['port']
+    wait_for(f'Nuxt http://127.0.0.1:{port}/', lambda: 200 <= http_status(f'http://127.0.0.1:{port}/') < 400)
+    added = add_served_hashes(config, fetch(f'http://127.0.0.1:{port}/'))
+    if added:
+        print(f'Empreintes CSP des scripts en ligne de Nuxt ajoutées automatiquement : {len(added)}.', flush=True)
+        content = render(config, node=os.environ.get('ANIMMALLE_NODE'))
+        for name, value in content.items():
+            path = target / name
+            path.write_text(value)
+            path.chmod(0o600)
+        install_nginx(target)
     command('sudo', 'systemctl', 'enable', 'nginx')
     # reload échoue si Nginx est arrêté : reload-or-restart couvre les deux cas.
     command('sudo', 'systemctl', 'reload-or-restart', 'nginx')

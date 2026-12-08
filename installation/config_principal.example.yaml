@@ -231,6 +231,8 @@ nginx:
   # Politique CSP des pages du frontend : report-only (défaut, signale sans bloquer) ou enforce (bloque).
   # Nuxt injecte des scripts en ligne (configuration publique, table d’import) : en enforce, lister leurs empreintes
   # dans csp_script_hashes (la console du navigateur les affiche en mode report-only), sinon l’application ne démarre pas.
+  # install.sh deploy relève lui-même les scripts en ligne servis par Nuxt à chaque déploiement (leurs empreintes changent
+  # à chaque build) : csp_script_hashes ne sert qu'à des ajouts manuels.
   # csp_mode: report-only
   # csp_script_hashes: []   # ex. ['sha256-…=']
   # true : un proxy local en amont termine TLS et préserve Host ; false : Nginx assure lui-même le HTTPS des origines HTTPS.
