@@ -861,3 +861,20 @@ le plafond de tentatives du chantier 4 limite en outre l’exploitation.
 Vérifications exécutées : nouveau `test_local_password_hash_checked_once_whether_login_exists_or_not` ; suite
 complète `PYTHONPATH=backend .venv/bin/python -m unittest discover -s backend/tests` : 231 tests réussis,
 `ruff check` et `ruff format` sans erreur. Non mesuré : écarts de temps réels (test par appels, pas par chronométrage).
+
+## Sécurité — chantier 12 : pictogrammes (8 décembre 2026)
+
+Constat : le PNG d’un terme porte le nom de son libellé dans `backend/pictograms/`, qui contient aussi `favicon.png`
+et `user_logo.png` ; un terme « favicon » permettait de les remplacer ou de les supprimer, et un libellé avec octet
+nul provoquait une `ValueError` (500).
+
+Correctif : `files.label_error` refuse caractères de contrôle, `/`, `\`, noms commençant par `.` et noms réservés
+(`favicon`, `user_logo`, sans tenir compte de la casse). Il est appliqué par `ThesaurusSchema.label` (422 à la
+création et au renommage) et, en défense en profondeur, par `pictogram_path` (422, `ValueError` attrapée) et
+`rename_pictogram` (un terme historique nommé « favicon » ne déplace plus l’image système). Les termes existants
+au libellé désormais refusé restent lisibles mais sans pictogramme. Aucun paramètre, aucune migration, images
+système laissées en place.
+
+Vérifications exécutées : nouveau `test_thesaurus_label_cannot_hit_system_images_or_break_paths` ; test existant
+`test_pictogram_upload_replace_rename_delete` adapté (le libellé `a/b` est désormais refusé) ; suite complète :
+232 tests réussis, `ruff check` et `ruff format` sans erreur.

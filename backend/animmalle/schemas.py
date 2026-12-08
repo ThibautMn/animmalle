@@ -6,7 +6,7 @@ import nh3
 from marshmallow import EXCLUDE, Schema, ValidationError, fields, validate, validates_schema
 
 from .constants import Statut
-from .files import has_pictogram
+from .files import has_pictogram, label_error
 from .models import ROLES
 from .oidc import RE_VERIFIER
 
@@ -170,10 +170,16 @@ class OutilSchema(Schema):
     date_modif = fields.Date(dump_only=True)
 
 
+def validate_label(value):
+    message = label_error(value)
+    if message:
+        raise ValidationError(message)
+
+
 class ThesaurusSchema(Schema):
     id = identifier(dump_only=True)
     reference = text_field(200, required=True)
-    label = fields.String(required=True, validate=validate.Length(min=1, max=80))
+    label = fields.String(required=True, validate=[validate.Length(min=1, max=80), validate_label])
     code = text_field(200, load_default='')
     position = fields.Integer(dump_only=True)
     pictogramme = fields.Method('has_pictogram', dump_only=True)

@@ -97,8 +97,8 @@ class ThesaurusTests(ApiTestCase):
         self.assertEqual(self.mutate('delete', '/api/thesaurus/5/pictogram').status_code, 204)
         self.assertEqual(self.mutate('delete', '/api/thesaurus/5/pictogram').status_code, 404)
         self.assertEqual(send(png).status_code, 204)
-        self.assertEqual(self.mutate('put', '/api/thesaurus/5', {'label': 'a/b'}).status_code, 200)
-        self.assertEqual(send(png).status_code, 422)
+        self.assertEqual(self.mutate('put', '/api/thesaurus/5', {'label': 'a/b'}).status_code, 422)
+        self.assertEqual(send(png).status_code, 204)
         self.assertEqual(
             self.mutate(
                 'put',
@@ -157,3 +157,13 @@ class ThesaurusTests(ApiTestCase):
         duplicate = self.mutate('post', '/api/thesaurus', {'label': 'Autre entrée', 'reference': 'ref.thematiques'})
         self.assertEqual(duplicate.status_code, 201)
         self.assertEqual(self.mutate('put', path, {'label': 'Autre entrée'}).status_code, 409)
+
+    def test_thesaurus_label_cannot_hit_system_images_or_break_paths(self):
+        self.login('admin')
+        for label in ('favicon', 'FAVICON', 'user_logo', '.caché', 'a/b', 'a\\b', 'nul\x00', 'tab\t'):
+            response = self.mutate('post', '/api/thesaurus', {'label': label, 'reference': 'ref.thematiques'})
+            self.assertEqual(response.status_code, 422, label)
+        created = self.mutate('post', '/api/thesaurus', {'label': 'Libre', 'reference': 'ref.thematiques'})
+        self.assertEqual(created.status_code, 201)
+        renamed = self.mutate('put', f'/api/thesaurus/{created.json["id"]}', {'label': 'favicon'})
+        self.assertEqual(renamed.status_code, 422)
