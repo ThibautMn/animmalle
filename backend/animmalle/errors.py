@@ -35,7 +35,10 @@ def register_error_handlers(app):
 
     @app.errorhandler(HTTPException)
     def http_error(error):
-        return error_response(str(error.code), error.description, error.code)
+        response, status = error_response(str(error.code), error.description, error.code)
+        if getattr(error, 'retry_after', None):
+            response.headers['Retry-After'] = str(int(error.retry_after))
+        return response, status
 
     @app.errorhandler(Exception)
     def unexpected_error(error):

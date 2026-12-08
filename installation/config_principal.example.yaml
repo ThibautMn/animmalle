@@ -41,6 +41,14 @@ backend:
   sandbox: auto
   # Mémoire maximale en Mio d'un convertisseur (256 à 1048576) ; au-delà, il échoue.
   sandbox_memory_mb: 4096
+  # Limitation de débit, partagée entre les processus. Échecs de connexion tolérés par login (empreinte) et par adresse IP
+  # sur la fenêtre glissante ci-dessous, puis réponse 429 avec Retry-After. L'IP est celle de proxy.x_for : mettre
+  # proxy.x_for: 1 derrière Nginx, sinon tous les clients partagent l'IP de Nginx et le quota par IP les bloque ensemble.
+  login_attempts_per_login: 5
+  login_attempts_per_ip: 20
+  login_window_minutes: 15
+  # Requêtes coûteuses (aperçus convertis, kits ZIP) tolérées par compte et par minute (1 à 100000).
+  heavy_requests_per_minute: 30
   # Extensions autorisées pour les fichiers téléversés, sans point ; privilégier les minuscules.
   allowed_extensions: [pdf, jpg, png, jpeg, mp3, mp4, wma, avi, wmh, m4v, ppt, pptx, odt, docx, xlsx, zip]
 # Origines publiques utilisées par le navigateur et le contrôle des origines : protocole et hôte, avec port éventuel, sans chemin.

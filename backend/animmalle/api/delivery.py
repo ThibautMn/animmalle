@@ -2,13 +2,14 @@
 
 from flask import request, send_file
 
-from .. import files, kit
+from .. import files, kit, ratelimit
 from ..constants import EVENT_TELECHARGEMENT
 from .params import track
 
 
 def send_preview(item):
     """Aperçu navigable du fichier (PDF ou original) ; les conversions sont mises en cache sur le serveur seulement."""
+    ratelimit.throttle_heavy()
     source, mime = files.preview_file(item, native=request.args.get('natif') == '1')
     return send_file(source, mimetype=mime, download_name='apercu.pdf' if mime == 'application/pdf' else None)
 
@@ -30,6 +31,7 @@ def send_original(item, resource=None):
 
 def send_kit(item, fiche, name, fallback, resource=None, **options):
     """Kit ZIP de la fiche ; `resource` : type de ressource dont le téléchargement est suivi."""
+    ratelimit.throttle_heavy()
     archive = kit.export_kit(fiche, **options)
     if resource:
         track(EVENT_TELECHARGEMENT, resource, item.id)

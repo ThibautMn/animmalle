@@ -4,7 +4,7 @@ from flask import Blueprint, abort, current_app, g, request, session
 from marshmallow import ValidationError
 
 from .. import accounts as acc
-from .. import oidc
+from .. import oidc, ratelimit
 from ..auth import authenticate, load_user, login_user, lookup_user
 from ..constants import EVENT_CONNEXION
 from ..schemas import LoginSchema, OidcCallbackSchema
@@ -32,25 +32,33 @@ def auth_session():
     }
 
 
+def refuse_login(login):
+    """Compte l'échec puis répond 401, sans distinguer un login inconnu d'un mot de passe erroné."""
+    ratelimit.record_failure(login)
+    abort(401, description='Identifiants invalides.')
+
+
 @bp.post('/auth/login')
 def login():
     data = payload(LoginSchema())
     login = data['login'].strip()
+    ratelimit.check_login(login)
     # Les comptes extérieurs (identifiés par leur adresse) ne passent jamais par l'annuaire ni par OpenID.
     account = acc.external_by_email(login)
     if account is not None:
         if not acc.check_external(account, data['password']):
-            abort(401, description='Identifiants invalides.')
+            refuse_login(login)
         login_user(account)
     else:
         if oidc.only_oidc():
             if '@' in login:
-                abort(401, description='Identifiants invalides.')
+                refuse_login(login)
             abort(403, description='Connexion par mot de passe désactivée.')
         user = authenticate(login, data['password'])
         if not user:
-            abort(401, description='Identifiants invalides.')
+            refuse_login(login)
         login_user(acc.sync_directory(login, user), user['groups'])
+    ratelimit.clear_login(login)
     track(EVENT_CONNEXION)
     return auth_session()
 
@@ -82,16 +90,19 @@ def oidc_callback():
         data = None
     if not oidc.is_enabled() or data is None:
         abort(400, description='Connexion OpenID indisponible.')
+    ratelimit.check_login()
     code, verifier = data['code'], data['code_verifier']
     try:
         login = oidc.login_from_claims(oidc.exchange_code(code, verifier))
     except oidc.InvalidOidcAuth:
+        ratelimit.record_failure()
         abort(401, description='Connexion OpenID refusée.')
     except (OSError, ValueError, KeyError):
         abort(503, description='Fournisseur OpenID indisponible.')
     user = lookup_user(login) if login else None
     if not user:
         current_app.logger.warning('Connexion OpenID refusée : aucun compte pour le login reçu.')
+        ratelimit.record_failure()
         abort(403, description='Votre compte n’a pas été trouvé.')
     login_user(acc.sync_directory(login, user), user['groups'])
     track(EVENT_CONNEXION)

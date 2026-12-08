@@ -16,6 +16,12 @@ NGINX_SITE = Path('/etc/nginx/conf.d/animmalle.conf')
 SERVICES = ('animmalle-backend', 'animmalle-frontend')
 
 
+# Zone de limitation de débit des routes d'authentification (contexte http : conf.d est inclus dans http).
+# $binary_remote_addr est l'adresse du pair direct : derrière un proxy amont, c'est celle du proxy ; le seuil est donc
+# volontairement large, la limitation fine par login et par IP cliente étant faite par le backend.
+RATE_LIMIT_ZONE = 'limit_req_zone $binary_remote_addr zone=animmalle_auth:10m rate=60r/m;\n\n'
+
+
 def origins(config):
     front = urlsplit(config['public']['frontend_url'])
     api = urlsplit(config['public']['api_url'])
@@ -98,8 +104,7 @@ def render(config, root=ROOT, node=None, user=None):
             if target is None:  # nom API distinct : seul /api/ est servi
                 parts.append(f'    location {location} {{ return 404; }}')
                 continue
-            parts.append(f'''    location {location} {{
-        proxy_pass http://{target};
+            proxy = f'''        proxy_pass http://{target};
         proxy_http_version 1.1;
         proxy_set_header Host {url.hostname};
         proxy_set_header X-Forwarded-Host {url.hostname};
@@ -107,8 +112,11 @@ def render(config, root=ROOT, node=None, user=None):
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Port {443 if url.scheme == 'https' else 80};
         proxy_set_header Connection "";
-        proxy_read_timeout 90s;
-    }}''')
+        proxy_read_timeout 90s;'''
+            if location == '/api/':
+                # Première barrière contre la force brute, en amont du limiteur applicatif (par login et par IP).
+                parts.append(f'    location /api/auth/ {{\n        limit_req zone=animmalle_auth burst=10 nodelay;\n        limit_req_status 429;\n{proxy}\n    }}')
+            parts.append(f'    location {location} {{\n{proxy}\n    }}')
         header = f'''server {{
     listen {listen_line};
     server_name {url.hostname};{tls}{access}
@@ -136,7 +144,7 @@ PrivateTmp=true
 WantedBy=multi-user.target
 '''
     return {
-        'animmalle.conf': '\n\n'.join(blocks) + '\n',
+        'animmalle.conf': RATE_LIMIT_ZONE + '\n\n'.join(blocks) + '\n',
         'animmalle-backend.service': unit('AnimMalle API', '', f'{root}/.venv/bin/gunicorn -c {root}/backend/gunicorn.conf.py'),
         'animmalle-frontend.service': unit('AnimMalle Nuxt', 'frontend', f'{node} {root}/frontend/.output/server/index.mjs', f'Environment=NITRO_HOST=127.0.0.1\nEnvironment=NITRO_PORT={port}\n'),
     }

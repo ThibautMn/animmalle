@@ -23,6 +23,8 @@ class DeployTests(unittest.TestCase):
         self.assertIn('proxy_set_header X-Forwarded-Proto https;', nginx)
         self.assertIn('proxy_set_header X-Forwarded-For $remote_addr;', nginx)
         self.assertIn('127.0.0.1:3000', nginx)
+        self.assertIn('limit_req_zone $binary_remote_addr zone=animmalle_auth', nginx)
+        self.assertIn('location /api/auth/ {\n        limit_req zone=animmalle_auth', nginx)
         self.assertNotIn('SECRET', str(output))
         self.assertIn('NITRO_HOST=127.0.0.1', output['animmalle-frontend.service'])
 

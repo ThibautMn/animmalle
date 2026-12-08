@@ -630,3 +630,46 @@ fichier source est en lecture seule, le réseau de l’hôte est inaccessible, f
 en divulguer le contenu). Vérification manuelle réelle sous `bwrap` avec les limites : ffmpeg (vignette), ffprobe,
 LibreOffice (conversion en PDF) et pdftoppm fonctionnent. 171 tests backend réussis, `ruff check` et `ruff format`
 sans erreur. Les tests existants envoient désormais des contenus valides (`tests/base.py:sample`).
+
+## Sécurité — chantier 4 : limitation des tentatives de connexion (8 décembre 2026)
+
+Constat : `POST /api/auth/login` n'avait aucun plafond (force brute des mots de passe locaux ; verrouillage de comptes
+AD par un tiers en mode LDAP), et rien ne bornait les requêtes coûteuses d'un même compte.
+
+Changements :
+- **Limiteur applicatif** (`animmalle/ratelimit.py`), partagé entre les workers Gunicorn via la nouvelle table
+  `tentative_connexion` (migration `0016_tentative_connexion`, ajoutée à `APPLICATION_TABLES`). Fenêtre glissante :
+  chaque échec est enregistré pour l'**IP cliente** et pour le **login normalisé** (espaces, casse ; seule une
+  empreinte SHA-256 tronquée est stockée). Au-delà du seuil : **429** avec `Retry-After`, avant toute vérification du
+  mot de passe (le bon mot de passe est donc aussi refusé pendant le blocage) ; message identique que le login existe
+  ou non, et réponse 401 identique pour login inconnu / mot de passe faux. Une connexion réussie remet à zéro le
+  compteur du login (pas celui de l'IP). Les lignes périmées sont purgées à chaque échec.
+- **Journal** : `Échec de connexion (ip …, login <8 car. de l'empreinte>)` ; ni login ni mot de passe.
+- **OIDC** : `/api/auth/oidc/callback` vérifie le quota de l'IP et compte les refus (jeton invalide, aucun compte).
+- **Routes coûteuses** (aperçus convertis `…/preview`, kits ZIP `…/download`) : `throttle_heavy()`, quota par compte et
+  par minute. Les vignettes (en cache, ouvertes en rafale par les galeries) et les téléchargements simples ne sont
+  pas limités.
+- **Nginx** (`installation/lib/deploy.py`, généré, non déployé) : zone `limit_req_zone … animmalle_auth` (60 r/min par
+  adresse du pair direct) et `location /api/auth/` avec `limit_req burst=10 nodelay` renvoyant 429.
+
+Nouveaux paramètres YAML (`backend`, exemple mis à jour) : `login_attempts_per_login` (5), `login_attempts_per_ip`
+(20), `login_window_minutes` (15), `heavy_requests_per_minute` (30).
+
+**Actions d'exploitation** :
+- appliquer la migration (`0016`) avant de redémarrer le backend ;
+- **mettre `proxy.x_for: 1` derrière Nginx** : sinon l'IP vue par Flask est celle de Nginx, et les 20 échecs par IP
+  bloquent tous les utilisateurs ensemble ; avec un proxy amont supplémentaire, compter ses relais ;
+- derrière un proxy institutionnel unique, Nginx voit une seule adresse : la zone `animmalle_auth` est volontairement
+  large, la limitation fine reste celle du backend ; relever `login_attempts_per_ip` si un réseau partagé (NAT) pose problème ;
+- régénérer puis recharger la configuration Nginx pour activer la zone.
+
+Limites connues : le compteur par login permet à un tiers de bloquer temporairement la connexion d'un agent en
+échouant 5 fois (compromis assumé, durée bornée par la fenêtre) ; les routes `password/forgot` et `password/reset`
+ne sont pas comptées (jetons de 256 bits, envoi de mail déjà espacé).
+
+Validation : `tests/test_ratelimit.py` (15 tests : blocage après 5 échecs avec `Retry-After`, compteurs indépendants
+par login, normalisation du login, quota par IP, reprise après expiration de la fenêtre, remise à zéro après succès,
+réponses indiscernables login inconnu / mot de passe faux, journal sans secret, clés sans login en clair, purge,
+comptes extérieurs, callback OIDC, routes coûteuses par compte, validation et valeurs par défaut des paramètres) ;
+`installation/tests/test_deploy.py` contrôle la zone Nginx. 186 tests backend et 27 tests installation réussis,
+`ruff check` et `ruff format` sans erreur. Non exercé : PostgreSQL réel (migration `0016` non appliquée) et Nginx réel.

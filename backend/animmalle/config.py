@@ -264,6 +264,11 @@ def _validate_limits(backend, gunicorn):
         'max_transcodes': (2, 1, 16),
         'max_export_mb': (512, 1, 65536),
         'cache_max_mb': (2048, 1, 1048576),
+        # Limitation de débit : échecs de connexion par login et par IP sur la fenêtre, requêtes coûteuses par minute.
+        'login_attempts_per_login': (5, 1, 1000),
+        'login_attempts_per_ip': (20, 1, 100000),
+        'login_window_minutes': (15, 1, 1440),
+        'heavy_requests_per_minute': (30, 1, 100000),
     }
     for key, (default, low, high) in ranges.items():
         if not _is_int(backend.setdefault(key, default), low, high):

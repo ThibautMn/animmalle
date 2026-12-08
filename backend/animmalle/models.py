@@ -227,7 +227,9 @@ class RelMediaThematique(Base):
 
 
 # Tables propres à la nouvelle application : absentes du dump historique, donc ignorées par la restauration.
-APPLICATION_TABLES = frozenset({'evenement_usage', 'rel_outil_sequence', 'utilisateur', 'proprietaire'})
+APPLICATION_TABLES = frozenset(
+    {'evenement_usage', 'rel_outil_sequence', 'utilisateur', 'proprietaire', 'tentative_connexion'}
+)
 
 ROLES = ('administrateur', 'animateur', 'visiteur')
 
@@ -300,3 +302,17 @@ class Proprietaire(Base):
     )
     ressource = mapped_column(String(20), nullable=False)  # media | outil
     ressource_id = mapped_column(Integer, nullable=False)
+
+
+class TentativeConnexion(Base):
+    """Échec de connexion ou requête coûteuse récente, pour limiter le débit (voir `ratelimit.py`).
+
+    `cle` ne contient jamais de login ni de mot de passe en clair : préfixe de portée + IP ou empreinte.
+    """
+
+    __tablename__ = 'tentative_connexion'
+    __table_args__ = (Index('ix_tentative_connexion_cle_date', 'cle', 'date'),)
+
+    id = mapped_column(Integer, primary_key=True)
+    cle = mapped_column(String(80), nullable=False)
+    date = mapped_column(DateTime, nullable=False)
