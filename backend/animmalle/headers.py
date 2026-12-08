@@ -6,7 +6,10 @@ from flask import request
 CSP_API = "default-src 'none'; frame-ancestors 'none'"
 # Fichiers servis inline (aperçus, vignettes, bannières, pictogrammes) : le frontend, d'une autre origine, les
 # affiche dans <img>, <audio>, <video> ou <iframe> ; seule son origine peut les encadrer, aucun script n'y est exécuté.
-CSP_FILE = "default-src 'none'; img-src 'self'; media-src 'self'; object-src 'self'; style-src 'unsafe-inline'; frame-ancestors {origin}"
+CSP_FILE = (
+    "default-src 'none'; img-src 'self'; media-src 'self'; object-src 'self'; "
+    "style-src 'unsafe-inline'; frame-ancestors {origin}"
+)
 
 
 def register_response_headers(app, settings):

@@ -59,7 +59,8 @@ def remove_tag(key):
 
 @bp.get('/thesaurus/<int:key>/pictogram')
 def pictogram(key):
-    return send_file(files.pictogram_path(svc.get(Thesaurus, key)), mimetype='image/png', download_name='pictogramme.png', max_age=0)
+    path = files.pictogram_path(svc.get(Thesaurus, key))
+    return send_file(path, mimetype='image/png', download_name='pictogramme.png', max_age=0)
 
 
 @bp.put('/thesaurus/<int:key>/pictogram')
