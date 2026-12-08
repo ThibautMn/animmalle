@@ -167,6 +167,21 @@ async function pick(media) {
                   referrerpolicy="no-referrer"
                 />
               </span>
+              <span
+                v-else-if="kind(media) === 'video'"
+                class="video-thumbnail thumbnail-video"
+              >
+                <!-- Première image de la vidéo distante (TaxHub ne fournit pas de vignette). -->
+                <video
+                  :src="`${media.url}#t=0.1`"
+                  :aria-label="media.titre"
+                  preload="metadata"
+                  muted
+                  playsinline
+                  tabindex="-1"
+                />
+                <span class="play-badge" aria-hidden="true" />
+              </span>
               <span v-else :class="['file-tile', `file-tile--${kind(media)}`]">
                 <FileTypeIcon :kind="kind(media)" />
                 <span class="file-ext">{{

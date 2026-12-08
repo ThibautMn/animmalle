@@ -158,7 +158,8 @@
   overflow: hidden;
   border-radius: 4px;
 }
-.pnc-library .video-thumbnail img {
+.pnc-library .video-thumbnail img,
+.pnc-library .video-thumbnail video {
   display: block;
   width: 100%;
   height: 100%;
