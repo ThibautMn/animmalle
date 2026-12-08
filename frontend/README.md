@@ -455,3 +455,23 @@ modifier la cascade.
   « disposition mobile », antérieur et connu) dont `oidc.spec.js` (URL `javascript:` ou d’une autre origine ⇒ pas de
   navigation ; `state` différent ⇒ aucun appel `/auth/oidc/callback`, `code` absent de l’URL) ; backend : 236 tests
   réussis, `ruff check` sans remarque.
+
+## Sécurité : contrôles d’accès de l’interface (sécurité frontend, chantier 7)
+
+- Les droits affichés (`is_admin`, `can_edit_thesaurus`, rôle) viennent uniquement de la session renvoyée par
+  `/auth/session`, jamais d’une adresse, d’un paramètre ou du `sessionStorage`. Ils ne servent qu’à l’ergonomie :
+  l’API reste seule juge.
+- `lib/access.mjs` (`canAdminister`, comparaison stricte à `true`) ; middleware nommé `app/middleware/admin.js`
+  appliqué à `pages/administration.vue` : un utilisateur sans droit est renvoyé vers `/` (navigation interne). Au
+  premier affichage, la page n’étant montée qu’après le chargement de la session, elle applique la même garde ;
+  `/thesaurus` redirige vers `/administration` et subit donc la même garde.
+- Écritures du frontend (méthode + chemin) et garde côté backend : comptes (`POST/PUT/DELETE /accounts…`,
+  `PUT /accounts/<id>/role`, `POST /accounts/<id>/password-reset`), bannières, pages éditoriales : administrateur ;
+  thésaurus et pictogrammes : groupe thésaurus ; animations, médias, outils, commentaires : rôle d’écriture et
+  propriété (tests existants `test_animations`, `test_media_outils`, `test_auth_api`).
+  `backend/tests/test_controle_acces.py` couvre systématiquement les routes d’administration et du thésaurus :
+  403 pour un animateur et pour un visiteur, 401/403 sans session, droits non lus dans la requête.
+- Vérifications exécutées : `npm test` (86 réussis), `npm run build`, `npm run test:browser` (19 réussis, 1 échec :
+  « disposition mobile », antérieur et connu) dont `acces.spec.js` (utilisateur simple ⇒ redirection vers `/` sans
+  appel `GET /accounts` ni `/banners` ; éditeur du thésaurus ⇒ onglet unique) ; backend : `test_controle_acces.py`
+  4 réussis.

@@ -1,5 +1,7 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
+import { canAdminister } from '~~/lib/access.mjs'
+definePageMeta({ middleware: 'admin' })
 const session = useSessionStore()
 const route = useRoute()
 // Le thésaurus relève du groupe thésaurus ; utilisateurs et bannières, des administrateurs.
@@ -14,6 +16,9 @@ const tabs = computed(() =>
     { id: 'banniere', label: 'Bannière', allowed: session.is_admin }
   ].filter((tab) => tab.allowed)
 )
+// La page n'est montée qu'une fois la session connue : sans droit, retour à l'accueil.
+if (session.ready && !canAdminister(session))
+  await navigateTo('/', { replace: true })
 const current = computed(
   () => tabs.value.find((tab) => tab.id === route.query.onglet) || tabs.value[0]
 )
