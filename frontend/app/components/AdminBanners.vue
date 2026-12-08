@@ -1,4 +1,5 @@
 <script setup>
+import { apiPath } from '~~/lib/paths.mjs'
 import { useSessionStore } from '~/stores/session'
 import { bannerImagePath } from '~~/lib/paths.mjs'
 import { firstName } from '~~/lib/user.mjs'
@@ -24,7 +25,7 @@ function moved(item) {
   timers[item.name] = setTimeout(async () => {
     error.value = ''
     try {
-      await api(`/banners/${encodeURIComponent(item.name)}`, {
+      await api(apiPath('banners', item.name), {
         method: 'PUT',
         body: { position: Number(item.position) }
       })
@@ -49,7 +50,7 @@ async function remove(item) {
   if (!(await askConfirm(`Supprimer la bannière « ${item.name} » ?`))) return
   error.value = ''
   try {
-    await api(`/banners/${encodeURIComponent(item.name)}`, { method: 'DELETE' })
+    await api(apiPath('banners', item.name), { method: 'DELETE' })
     await load()
   } catch (e) {
     error.value = e.message

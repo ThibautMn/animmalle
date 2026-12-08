@@ -92,13 +92,13 @@ async function fixture(page, admin = true) {
           contentType: 'image/png',
           headers: CORS
         })
-      if (path === '/animations/demo/neighbors')
+      if (path === '/animations/7/neighbors')
         return response({
           found: true,
           previous: null,
           next: { id: 'suite', titre: 'La suite' }
         })
-      if (path === '/animations/demo/comments/1' && method === 'DELETE') {
+      if (path === '/animations/7/comments/1' && method === 'DELETE') {
         comments = []
         return response({})
       }
@@ -107,7 +107,7 @@ async function fixture(page, admin = true) {
       if (path === '/animations' && method === 'POST') {
         animation = {
           ...request.postDataJSON(),
-          id: 'demo',
+          id: 7,
           auteurs: 'Alice',
           date_modif: '2026-11-05'
         }
@@ -118,17 +118,17 @@ async function fixture(page, admin = true) {
           items: animation ? [animation] : [],
           total: animation ? 1 : 0
         })
-      if (path === '/animations/demo/comments' && method === 'POST') {
+      if (path === '/animations/7/comments' && method === 'POST') {
         comments.push({ ...request.postDataJSON(), id: 1, auteur: 'Alice' })
         return response(comments.at(-1))
       }
-      if (path === '/animations/demo/comments')
+      if (path === '/animations/7/comments')
         return response({ items: comments })
-      if (path === '/animations/demo' && method === 'PUT') {
+      if (path === '/animations/7' && method === 'PUT') {
         animation = { ...animation, ...request.postDataJSON() }
         return response(animation)
       }
-      if (path === '/animations/demo') return response(animation)
+      if (path === '/animations/7') return response(animation)
       if (path === '/media' && method === 'POST') {
         material = {
           id: 1,
@@ -250,7 +250,7 @@ test('Connexion, création ordonnée, modification et commentaire avec rotation 
     page.getByText('À tester au printemps', { exact: true })
   ).toHaveCount(0)
   expect(deletions().map((call) => call.path)).toEqual([
-    '/animations/demo/comments/1'
+    '/animations/7/comments/1'
   ])
 
   // Retrait d'une séquence en édition.

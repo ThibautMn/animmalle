@@ -1,4 +1,5 @@
 import { useSessionStore } from '~/stores/session'
+import { apiPath } from '~~/lib/paths.mjs'
 
 // Cycle de vie commun aux pages d'un média et d'un outil : chargement, enregistrement,
 // pièce jointe et suppression. `kind` vaut 'media' ou 'outil'.
@@ -17,7 +18,7 @@ export function useResourcePage({
   const session = useSessionStore()
   const catalog = useCatalog()
   const creating = route.params.id === 'nouveau'
-  const path = `${base}/${route.params.id}`
+  const path = apiPath(base.slice(1), route.params.id)
   const item = ref(newItem())
   const file = ref(null)
   const {

@@ -1,4 +1,5 @@
 <script setup>
+import { apiPath } from '~~/lib/paths.mjs'
 import { useSessionStore } from '~/stores/session'
 import {
   CATALOG_KINDS,
@@ -95,7 +96,7 @@ async function remove(item) {
   if (!(await askConfirm('Supprimer cet outil et détacher ses associations ?')))
     return
   try {
-    await api(`${config.endpoint}/${item.id}`, { method: 'DELETE' })
+    await api(apiPath(config.endpoint.slice(1), item.id), { method: 'DELETE' })
     if (items.value.length === 1 && page.value > 1) page.value--
     await search()
   } catch (e) {

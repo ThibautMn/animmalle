@@ -1,4 +1,5 @@
 <script setup>
+import { apiPath } from '~~/lib/paths.mjs'
 const api = useApi()
 const catalog = useCatalog()
 const addingGroupId = ref(null)
@@ -14,7 +15,7 @@ function edit(item) {
 }
 async function save() {
   await run(async () => {
-    await api(`/thesaurus/${editingId.value}`, {
+    await api(apiPath('thesaurus', editingId.value), {
       method: 'PUT',
       body: { label: editedLabel.value }
     })
@@ -53,13 +54,13 @@ async function remove(item) {
   )
     return
   await run(async () => {
-    await api(`/thesaurus/${item.id}`, { method: 'DELETE' })
+    await api(apiPath('thesaurus', item.id), { method: 'DELETE' })
     await load()
   })
 }
 async function move(item, direction) {
   await run(async () => {
-    await api(`/thesaurus/${item.id}/move`, {
+    await api(apiPath('thesaurus', item.id, 'move'), {
       method: 'PUT',
       body: { direction }
     })

@@ -2,7 +2,7 @@
 // Page d'un outil facilitateur : consultation (`OutilSheet`) et modification.
 import { toPlainText } from '~~/lib/richtext.mjs'
 import { newOutil, outilFields, outilPayload } from '~~/lib/forms.mjs'
-import { resourcePath } from '~~/lib/paths.mjs'
+import { apiPath, resourcePath } from '~~/lib/paths.mjs'
 const route = useRoute()
 const {
   creating,
@@ -32,7 +32,7 @@ const {
   afterLoad: () => loadNeighbors()
 })
 const { neighbors, loadNeighbors } = useNeighbors(
-  `/outils/${route.params.id}`,
+  apiPath('outils', route.params.id),
   'outil_search'
 )
 // Le matériel est saisi à part, dans la colonne latérale.

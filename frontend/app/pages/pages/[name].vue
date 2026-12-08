@@ -1,5 +1,6 @@
 <script setup>
-import { resourcePath } from '~~/lib/paths.mjs'
+import { apiPath, isPageName, resourcePath } from '~~/lib/paths.mjs'
+definePageMeta({ validate: (route) => isPageName(route.params.name) })
 import { useSessionStore } from '~/stores/session'
 const route = useRoute()
 const api = useApi()
@@ -20,7 +21,7 @@ async function load() {
   await run(async () => {
     try {
       await catalog.load()
-      page.value = await api(`/pages/${route.params.name}`)
+      page.value = await api(apiPath('pages', route.params.name))
       resetDraft()
     } catch (e) {
       if (e.status !== 404 || !session.is_admin) throw e
@@ -33,7 +34,7 @@ async function load() {
 async function save() {
   notice.value = ''
   await run(async () => {
-    const result = await api(`/pages/${route.params.name}`, {
+    const result = await api(apiPath('pages', route.params.name), {
       method: 'PUT',
       body: { contenu: content.value }
     })

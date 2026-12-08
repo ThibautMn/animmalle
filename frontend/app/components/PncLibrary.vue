@@ -1,4 +1,5 @@
 <script setup>
+import { apiPath } from '~~/lib/paths.mjs'
 import { fileExtension, fileKind, typeIdForKind } from '~~/lib/files.mjs'
 import { createLatest } from '~~/lib/paged-search.mjs'
 
@@ -61,8 +62,8 @@ async function choose(item) {
   loaded.value = false
   await run(async () => {
     const [detail, list] = await Promise.all([
-      api(`/taxhub/taxa/${item.cd_ref}`),
-      api(`/taxhub/taxa/${item.cd_ref}/media`)
+      api(apiPath('taxhub', 'taxa', item.cd_ref)),
+      api(apiPath('taxhub', 'taxa', item.cd_ref, 'media'))
     ])
     taxon.value = detail
     medias.value = list.items

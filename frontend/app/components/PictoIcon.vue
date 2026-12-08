@@ -1,4 +1,5 @@
 <script setup>
+import { apiPath } from '~~/lib/paths.mjs'
 const emit = defineEmits(['missing'])
 const props = defineProps({ id: Number, size: { type: Number, default: 28 } })
 const apiUrl = useApiUrl()
@@ -14,7 +15,7 @@ const visible = computed(() => !missing.value && item.value?.pictogramme)
   <img
     v-if="visible"
     class="picto"
-    :src="apiUrl(`/thesaurus/${id}/pictogram?v=${version}`)"
+    :src="apiUrl(`${apiPath('thesaurus', id, 'pictogram')}?v=${version}`)"
     :alt="item.label"
     :title="item.label"
     :width="size"

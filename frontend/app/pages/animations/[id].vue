@@ -9,6 +9,8 @@ import {
   ANIMATION_TAG_GROUPS
 } from '~~/lib/forms.mjs'
 import { ensureResources } from '~~/lib/resources.mjs'
+import { apiPath, isResourceId } from '~~/lib/paths.mjs'
+definePageMeta({ validate: (route) => isResourceId(route.params.id) })
 const route = useRoute()
 const api = useApi()
 const session = useSessionStore()
@@ -48,13 +50,13 @@ const canEdit = computed(
       session.is_admin ||
       (item.value.auteurs === session.user?.name && item.value.statut !== 1))
 )
-const path = `/animations/${route.params.id}`
+const path = apiPath('animations', route.params.id)
 const { neighbors, loadNeighbors } = useNeighbors(path, 'animation_search')
 const loadOutils = (ids) =>
   ensureResources(
     ids,
     outilItems.value,
-    (id) => api(`/outils/${id}`),
+    (id) => api(apiPath('outils', id)),
     'Outil indisponible'
   )
 const loadMedia = (ids) =>

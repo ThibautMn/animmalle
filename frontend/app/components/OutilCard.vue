@@ -1,4 +1,5 @@
 <script setup>
+import { apiPath } from '~~/lib/paths.mjs'
 import { useSessionStore } from '~/stores/session'
 import { resourcePath } from '~~/lib/paths.mjs'
 import { toPlainText } from '~~/lib/richtext.mjs'
@@ -72,7 +73,7 @@ const NuxtLink = resolveComponent('NuxtLink')
       <div v-else class="actions resource-actions">
         <DownloadButton
           data-tooltip="Exporte l'outil et ses fichiers dans une archive ZIP"
-          :path="`/outils/${item.id}/download`"
+          :path="apiPath('outils', item.id, 'download')"
           :filename="`${item.nom}.zip`"
           label="Exporter en ZIP"
           icon="pi-box"

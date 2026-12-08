@@ -368,6 +368,20 @@ Validation : `npm test` (62 tests) et `npm run build` réussis ; formatage dans 
   `<img onerror>` et un lien `javascript:` ne s’exécutent pas.
 - Reste à faire (chantiers suivants) : CSP, validation des paramètres de route, etc.
 
+## Sécurité : traversée de chemin côté client (sécurité frontend, chantier 2)
+
+- `lib/paths.mjs` : `apiPath('animations', id, 'file')` encode chaque segment variable et refuse (erreur, sans appel
+  réseau) une chaîne vide, `.`, `..`, ou contenant `/`, `\` ou un caractère de contrôle, même après un à trois
+  décodages (`%2e%2e`, `%252e`…) ; les nombres doivent être des entiers positifs. Tous les chemins d’API composés
+  à partir de la route ou des réponses de l’API l’utilisent (pages, `useResourcePage`, `OutilPage`, `MediaPreview`,
+  `PictoIcon`, `PictoDialog`, `CatalogList`, `OutilCard`, `AdminThesaurus`, `AdminUsers`, `AdminBanners`, `PncLibrary`).
+- `definePageMeta({ validate })` : `animations/[id]` et `materials/[id]` n’acceptent qu’un entier ou `nouveau`
+  (`isResourceId`) ; `pages/[name]` le motif du backend `[a-zA-Z0-9_-]{1,80}` (`isPageName`). Sinon : page 404, aucun appel d’API.
+- Reste au chantier 4 : garde générale dans `useApi` (URL absolue, jeton CSRF réservé aux méthodes non sûres).
+- Vérifications : `npm test` (73 réussis), `npm run build`, `npm run test:browser` (13 réussis ; seul échec : « disposition
+  mobile », antérieur). `traversee.spec.js` : `/animations/..%2Fusers%2F1`, `/materials/..%2F…`, `/pages/..%2Fusers` ⇒ 404,
+  aucune requête d’API. Les mocks de `workflows.spec.js` utilisent désormais l’identifiant `7` au lieu de `demo`.
+
 ## Feuilles de style
 
 `app/assets/main.css` ne contient que des `@import` vers les partiels de `app/assets/css/` (base, accueil,

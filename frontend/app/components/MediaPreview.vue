@@ -1,4 +1,5 @@
 <script setup>
+import { apiPath } from '~~/lib/paths.mjs'
 import { useSessionStore } from '~/stores/session'
 import { mediaFields, mediaPayload } from '~~/lib/forms.mjs'
 const props = defineProps({
@@ -25,7 +26,7 @@ async function loadDetails() {
   if (!props.details) return
   try {
     await catalog.load()
-    draft.value = structuredClone(toRaw(await api(`/media/${current.value}`)))
+    draft.value = structuredClone(toRaw(await api(apiPath('media', current.value))))
   } catch (e) {
     formError.value = e.message
   }
@@ -35,7 +36,7 @@ async function save() {
   await runSave(async () => {
     draft.value = structuredClone(
       toRaw(
-        await api(`/media/${current.value}`, {
+        await api(apiPath('media', current.value), {
           method: 'PUT',
           body: mediaPayload(draft.value)
         })
@@ -50,7 +51,7 @@ async function remove() {
   if (!(await askConfirm('Supprimer ce média et détacher ses associations ?')))
     return
   try {
-    await api(`/media/${current.value}`, { method: 'DELETE' })
+    await api(apiPath('media', current.value), { method: 'DELETE' })
     dialog.value.close()
     emit('deleted', current.value)
   } catch (e) {
@@ -69,7 +70,7 @@ async function loadNeighbors() {
   if (!props.query) return
   const asked = current.value
   try {
-    const result = await api(`/media/${asked}/neighbors`, {
+    const result = await api(apiPath('media', asked, 'neighbors'), {
       query: props.query,
       retry: 0
     })

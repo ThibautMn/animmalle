@@ -1,4 +1,5 @@
 <script setup>
+import { apiPath } from '~~/lib/paths.mjs'
 import { ROLES, roleLabel, mailNotice } from '~~/lib/accounts.mjs'
 const api = useApi()
 const route = useRoute()
@@ -77,7 +78,7 @@ function closeEdit() {
 async function save() {
   if (!draftValid.value) return
   await runDialog(async () => {
-    await api(`/accounts/${edited.value.id}`, {
+    await api(apiPath('accounts', edited.value.id), {
       method: 'PUT',
       body: draft.value
     })
@@ -88,7 +89,7 @@ async function save() {
 async function resetPassword() {
   dialogNotice.value = null
   await runDialog(async () => {
-    const result = await api(`/accounts/${edited.value.id}/password-reset`, {
+    const result = await api(apiPath('accounts', edited.value.id, 'password-reset'), {
       method: 'POST'
     })
     // Envoi à l'adresse enregistrée, pas à une saisie non validée.
@@ -98,11 +99,11 @@ async function resetPassword() {
 const { askConfirm } = useConfirm()
 async function remove(item) {
   if (!(await askConfirm(`Supprimer le compte de ${item.nom} ?`))) return
-  await write(() => api(`/accounts/${item.id}`, { method: 'DELETE' }))
+  await write(() => api(apiPath('accounts', item.id), { method: 'DELETE' }))
 }
 const changeRole = (item, role) =>
   write(() =>
-    api(`/accounts/${item.id}/role`, { method: 'PUT', body: { role } })
+    api(apiPath('accounts', item.id, 'role'), { method: 'PUT', body: { role } })
   )
 onMounted(load)
 </script>

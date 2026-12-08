@@ -1,4 +1,5 @@
 <script setup>
+import { apiPath } from '~~/lib/paths.mjs'
 const props = defineProps({ item: Object })
 const catalogStore = useCatalogStore()
 const api = useApi()
@@ -36,7 +37,7 @@ async function save() {
   await run(async () => {
     const body = new FormData()
     body.append('file', file.value)
-    await api(`/thesaurus/${props.item.id}/pictogram`, { method: 'PUT', body })
+    await api(apiPath('thesaurus', props.item.id, 'pictogram'), { method: 'PUT', body })
     await catalog.load({ force: true })
     catalogStore.bumpPictoVersion()
     dialog.value.close()
@@ -49,7 +50,7 @@ async function remove() {
     return
   await run(async () => {
     try {
-      await api(`/thesaurus/${props.item.id}/pictogram`, { method: 'DELETE' })
+      await api(apiPath('thesaurus', props.item.id, 'pictogram'), { method: 'DELETE' })
     } catch (e) {
       if (e.status === 404) throw new Error('Ce terme n’a pas de pictogramme.')
       throw e
