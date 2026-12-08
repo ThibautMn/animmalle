@@ -475,3 +475,30 @@ modifier la cascade.
   « disposition mobile », antérieur et connu) dont `acces.spec.js` (utilisateur simple ⇒ redirection vers `/` sans
   appel `GET /accounts` ni `/banners` ; éditeur du thésaurus ⇒ onglet unique) ; backend : `test_controle_acces.py`
   4 réussis.
+
+## Sécurité : chaîne d’approvisionnement (sécurité frontend, chantier 8)
+
+- Audit du 2026-12-08 (`npm audit` et `npm audit --omit=dev` donnent le même résultat : toutes les dépendances de
+  premier niveau sont nécessaires à la production ou au build). Départ : 14 vulnérabilités (1 critique, 2 hautes).
+  Après `npm audit fix` (cross-spawn, ws, terser, node-forge, glob), mise à jour de Nuxt 4.6.4 → **4.7.1** (exact) et
+  surcharge `overrides.tar = 8.1.5` (`tar` n’est tiré que par `@mapbox/node-pre-gyp`, outil de build Nitro ; aucune API
+  utilisée n’a cassé) : **0 critique, 0 haute, 9 modérées**.
+- Restant non corrigeable : `minimatch` 7–11.0.x (deux avis, aucune version corrigée publiée) via `readdir-glob` →
+  `archiver` → `nitropack`, donc `nuxt`. Outil de build uniquement (compression des fichiers publics), jamais exécuté
+  avec des motifs fournis par un utilisateur ; `npm audit fix --force` proposerait à tort de rétrograder Nuxt. À
+  réévaluer à chaque mise à jour de Nuxt.
+- PrimeVue reste en 4.5.5. Les autres versions sont inchangées (voir `package.json`, toutes exactes et verrouillées).
+- `installation/install.sh` : `npm ci --ignore-scripts` (jamais `npm install`), puis tests, build et
+  `npm run test:postbuild`. Le build et les tests passent sans scripts d’installation (seul `esbuild` en avait un,
+  inutile : binaire fourni par ses paquets de plateforme) ; aucune exception à autoriser.
+- `npm run test:postbuild` (`tests/postbuild.mjs`, après `npm run build`) échoue si `.output/public` contient une
+  sourcemap, un YAML, un `.env`, `config_principal*`, un fichier de test, ou une valeur secrète (clés `*secret*`,
+  `*password*`, `*token*`, `*private*`, `*api_key*`) de `config_principal.example.yaml` ou du YAML réel s’il existe.
+- Procédure de mise à jour périodique (mensuelle, ou dès un avis critique) :
+  1. `npm outdated` ; `npm audit` ; lire les notes de version de Nuxt, Vue, Tiptap, DOMPurify, ofetch, Pinia.
+  2. Monter les versions exactes dans `package.json` (`npm install --save-exact paquet@x.y.z`), jamais PrimeVue.
+  3. Retirer une surcharge `overrides` dès que la dépendance amont la rend inutile.
+  4. `npm test`, `npm run build`, `npm run test:postbuild`, `npm run test:browser` ; consigner résultats ici.
+- Vérifications exécutées : `npm test` (86 réussis), `npm run build`, `npm run test:browser` (19 réussis, 1 échec antérieur « disposition mobile »), `npm run test:postbuild` (48 fichiers, 6 valeurs
+  recherchées ; échec confirmé avec une fausse sourcemap), `npm ci --ignore-scripts` + build + tests sur une copie
+  propre (réussis), `bash -n installation/install.sh`.

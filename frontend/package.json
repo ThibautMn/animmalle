@@ -11,6 +11,7 @@
     "start": "node .output/server/index.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "playwright test",
+    "test:postbuild": "node tests/postbuild.mjs",
     "format": "prettier --write app lib server tests *.mjs"
   },
   "dependencies": {
@@ -22,7 +23,7 @@
     "@tiptap/starter-kit": "3.31.4",
     "@tiptap/vue-3": "3.31.4",
     "dompurify": "3.5.1",
-    "nuxt": "4.6.4",
+    "nuxt": "4.7.1",
     "ofetch": "1.5.1",
     "pinia": "4.1.0",
     "primeicons": "7.0.0",
@@ -35,5 +36,8 @@
     "jsdom": "31.0.1",
     "prettier": "3.9.10",
     "vite": "8.3.6"
+  },
+  "overrides": {
+    "tar": "8.1.5"
   }
 }

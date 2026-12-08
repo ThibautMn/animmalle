@@ -300,9 +300,11 @@ phase_frontend() {
   ensure_node
   [[ -f "$PROJECT_DIR/frontend/package-lock.json" ]] || fail 'frontend/package-lock.json absent.'
   cd "$PROJECT_DIR/frontend"
-  npm ci --no-audit --no-fund
+  # npm ci respecte le verrou ; --ignore-scripts évite l'exécution des scripts postinstall de paquets tiers.
+  npm ci --ignore-scripts --no-audit --no-fund
   npm run test
   npm run build
+  npm run test:postbuild
   [[ -f .output/server/index.mjs ]] || fail 'Build Nuxt terminé sans .output/server/index.mjs.'
   say 'Frontend construit.'
 }
