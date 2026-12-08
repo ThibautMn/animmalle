@@ -1,11 +1,15 @@
 <script setup>
 import { apiPath } from '~~/lib/paths.mjs'
-import { fileExtension, fileKind, typeIdForKind } from '~~/lib/files.mjs'
+import { typeIdForKind } from '~~/lib/files.mjs'
+import { mediaExtension, mediaKind, isPreviewType } from '~~/lib/taxhub.mjs'
 import { createLatest } from '~~/lib/paged-search.mjs'
 
 // Médiathèque du PNC : recherche d'un taxon Taxref (autocomplétion), puis médias TaxHub de ce taxon.
 const emit = defineEmits(['add'])
 const api = useApi()
+const apiUrl = useApiUrl()
+const thumbs = useObjectUrls()
+const previewUrl = useObjectUrl()
 const catalog = useCatalog()
 const query = ref('')
 const suggestions = ref([])
@@ -20,11 +24,44 @@ const previewDialog = ref(null)
 const debounce = useDebounce(300)
 const latest = createLatest()
 const MIN_CHARS = 3
-function extension(media) {
-  return fileExtension(new URL(media.url).pathname)
+const extension = mediaExtension
+const kind = mediaKind
+// Les médias sont relayés par l'API : le navigateur ne contacte jamais TaxHub.
+function mediaPath(media, ...end) {
+  return apiPath(
+    'taxhub',
+    'taxa',
+    taxon.value.cd_ref,
+    'media',
+    media.id_media,
+    ...end
+  )
 }
-function kind(media) {
-  return fileKind(extension(media))
+async function fetchMedia(media) {
+  const response = await fetch(apiUrl(mediaPath(media, 'preview')), {
+    credentials: 'include'
+  })
+  if (!response.ok) throw new Error('Aperçu indisponible.')
+  const type = (response.headers.get('content-type') || '').split(';')[0]
+  if (!isPreviewType(type)) throw new Error('Aperçu indisponible.')
+  return { blob: await response.blob(), type }
+}
+// Vignettes des images, chargées par petits groupes.
+let generation = 0
+async function loadThumbnails(list, mine) {
+  const images = list.filter((media) => kind(media) === 'image')
+  for (let i = 0; i < images.length; i += 4) {
+    await Promise.all(
+      images.slice(i, i + 4).map(async (media) => {
+        try {
+          const { blob, type } = await fetchMedia(media)
+          if (generation === mine && type.startsWith('image/'))
+            thumbs.set(media.id_media, blob)
+        } catch {}
+      })
+    )
+    if (generation !== mine) return
+  }
 }
 function taxonLabel(item) {
   return item.nom_vern
@@ -58,6 +95,8 @@ async function choose(item) {
   suggestions.value = []
   query.value = taxonLabel(item)
   taxon.value = null
+  generation++
+  thumbs.clear()
   medias.value = []
   loaded.value = false
   await run(async () => {
@@ -68,11 +107,33 @@ async function choose(item) {
     taxon.value = detail
     medias.value = list.items
     loaded.value = true
+    loadThumbnails(list.items, generation)
   })
 }
-function preview(media) {
+const previewSource = ref('')
+const previewType = ref('')
+const previewError = ref('')
+async function preview(media) {
   previewed.value = media
+  previewSource.value = ''
+  previewType.value = ''
+  previewError.value = ''
+  previewUrl.clear()
   previewDialog.value.showModal()
+  try {
+    const { blob, type } = await fetchMedia(media)
+    if (previewed.value !== media) return
+    previewType.value = type
+    previewSource.value = previewUrl.set(blob)
+  } catch (e) {
+    if (previewed.value === media)
+      previewError.value = 'Aperçu indisponible pour ce média.'
+  }
+}
+function closePreview() {
+  previewed.value = null
+  previewSource.value = ''
+  previewUrl.clear()
 }
 async function pick(media) {
   if (importing.value) return
@@ -162,25 +223,16 @@ async function pick(media) {
                 class="video-thumbnail thumbnail-image"
               >
                 <img
-                  :src="media.url"
+                  v-if="thumbs.urls[media.id_media]"
+                  :src="thumbs.urls[media.id_media]"
                   :alt="media.titre"
-                  loading="lazy"
-                  referrerpolicy="no-referrer"
                 />
+                <FileTypeIcon v-else kind="image" />
               </span>
               <span
                 v-else-if="kind(media) === 'video'"
                 class="video-thumbnail thumbnail-video"
               >
-                <!-- Première image de la vidéo distante (TaxHub ne fournit pas de vignette). -->
-                <video
-                  :src="`${media.url}#t=0.1`"
-                  :aria-label="media.titre"
-                  preload="metadata"
-                  muted
-                  playsinline
-                  tabindex="-1"
-                />
                 <span class="play-badge" aria-hidden="true" />
               </span>
               <span v-else :class="['file-tile', `file-tile--${kind(media)}`]">
@@ -211,7 +263,7 @@ async function pick(media) {
       ref="previewDialog"
       class="preview-dialog"
       aria-label="Aperçu du média"
-      @close="previewed = null"
+      @close="closePreview"
       @click="$event.target === previewDialog && previewDialog.close()"
     >
       <div class="toolbar">
@@ -219,28 +271,26 @@ async function pick(media) {
         <PButton type="button" label="Fermer" @click="previewDialog.close()" />
       </div>
       <div v-if="previewed" class="media-preview">
+        <p v-if="previewError" role="alert" class="error">
+          {{ previewError }}
+        </p>
+        <p v-else-if="!previewSource" role="status">Préparation de l’aperçu…</p>
         <img
-          v-if="kind(previewed) === 'image'"
-          :src="previewed.url"
+          v-else-if="previewType.startsWith('image/')"
+          :src="previewSource"
           :alt="previewed.titre"
-          referrerpolicy="no-referrer"
         />
         <video
-          v-else-if="kind(previewed) === 'video'"
-          :src="previewed.url"
+          v-else-if="previewType.startsWith('video/')"
+          :src="previewSource"
           controls
         />
         <audio
-          v-else-if="kind(previewed) === 'audio'"
-          :src="previewed.url"
+          v-else-if="previewType.startsWith('audio/')"
+          :src="previewSource"
           controls
         />
-        <iframe
-          v-else-if="kind(previewed) === 'pdf'"
-          :src="previewed.url"
-          title="Aperçu du document PDF"
-        />
-        <p v-else>Aperçu indisponible pour ce format.</p>
+        <iframe v-else :src="previewSource" title="Aperçu du document PDF" />
         <p
           v-if="previewed.auteur || previewed.source || previewed.licence"
           class="pnc-credit"

@@ -115,7 +115,7 @@ class MediaOutilsTests(ApiTestCase):
             self.assertEqual(url, 'https://taxhub.test/static/medias/92%20Salamandre.jpg')
             buffer = io.BytesIO()
             Image.new('RGB', (4, 4)).save(buffer, 'JPEG')
-            return buffer.getvalue()
+            return buffer.getvalue(), 'image/jpeg'
 
         with patch.object(taxhub, '_get', fake), patch.object(taxhub, '_fetch_media', fake_media):
             self.assertEqual(
@@ -296,9 +296,11 @@ class TaxhubSecurityTest(ApiTestCase):
         self.cfg['allow_private_network'] = True
         with (
             patch.object(self.taxhub, '_addresses', lambda host: {'10.0.0.5'}),
-            patch.object(self.taxhub, '_read', lambda url, limit, media=False: b'ok'),
+            patch.object(self.taxhub, '_read', lambda url, limit, media=False: (b'ok', 'image/jpeg')),
         ):
-            self.assertEqual(self.run_in_app(lambda: self.taxhub._fetch_media('https://medias.test/a.jpg', 10)), b'ok')
+            self.assertEqual(self.run_in_app(lambda: self.taxhub._fetch_media('https://medias.test/a.jpg', 10)),
+                (b'ok', 'image/jpeg'),
+            )
 
     def test_redirects_are_never_followed(self):
         handler = next(h for h in self.taxhub._opener.handlers if isinstance(h, self.taxhub._NoRedirect))
@@ -314,11 +316,28 @@ class TaxhubSecurityTest(ApiTestCase):
             with patch.object(self.taxhub._opener, 'open', return_value=response):
                 if status is None:
                     read = self.run_in_app(lambda: self.taxhub._read('https://medias.test/a', 10, True))
-                    self.assertEqual(read, b'x')
+                    self.assertEqual(read, (b'x', content_type))
                 else:
                     with self.assertRaises(Exception) as caught:
                         self.run_in_app(lambda: self.taxhub._read('https://medias.test/a', 10, True))
                     self.assertEqual(caught.exception.code, status)
+
+    def test_preview_is_relayed_with_safe_types(self):
+        rows = self.rows('https://medias.test/a.bin')
+        for kind, status in (('image/jpeg', 200), ('application/pdf', 200), ('image/svg+xml', 422), ('audio/ogg', 200)):
+            with (
+                patch.object(self.taxhub, '_get', lambda *_: json.dumps(rows).encode()),
+                patch.object(self.taxhub, '_fetch_media', lambda url, limit, k=kind: (b'data', k)),
+            ):
+                response = self.client.get('/api/taxhub/taxa/92/media/5/preview')
+            self.assertEqual(response.status_code, status, kind)
+            if status == 200:
+                self.assertEqual(response.headers['Content-Type'], kind)
+                self.assertEqual(response.headers['X-Content-Type-Options'], 'nosniff')
+                self.assertEqual(response.data, b'data')
+        with patch.object(self.taxhub, '_get', lambda *_: json.dumps(rows).encode()):
+            self.assertEqual(self.client.get('/api/taxhub/taxa/92/media/6/preview').status_code, 404)
+            self.assertEqual(self.client.get('/api/taxhub/taxa/92/media/x/preview').status_code, 404)
 
     def test_search_is_cached_and_throttled(self):
         calls = []

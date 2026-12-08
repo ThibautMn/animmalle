@@ -46,12 +46,6 @@ def nginx_listen(config):
 PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=()'
 
 
-def host_origin(scheme, host):
-    if not re.fullmatch(r'[a-zA-Z0-9.:-]+', host or ''):
-        raise ValueError('Hôte TaxHub non pris en charge dans la politique CSP.')
-    return f'{scheme}://{host}'
-
-
 def content_security_policy(config, front, api, same_host):
     """Politique CSP des pages du frontend ; les origines viennent exclusivement de la configuration validée."""
     cfg = config['nginx']
@@ -59,23 +53,15 @@ def content_security_policy(config, front, api, same_host):
     if not isinstance(hashes, list) or not all(isinstance(h, str) and re.fullmatch(r'sha256-[A-Za-z0-9+/]{43}=', h) for h in hashes):
         raise ValueError('nginx.csp_script_hashes doit être une liste d’empreintes sha256-… (44 caractères base64).')
     api_origin = f'{api.scheme}://{api.hostname}'
-    # Médias TaxHub affichés directement par la médiathèque PNC (jusqu'au passage par l'API, chantier 5).
-    taxhub = config.get('taxhub') or {}
-    media = []
-    if taxhub.get('api_url'):
-        base = urlsplit(taxhub['api_url'])
-        media = [host_origin(base.scheme, base.netloc)]
-        media += [host_origin(base.scheme, host) for host in taxhub.get('media_hosts') or []]
-    media = sorted(set(media))
     scripts = ' '.join(["'self'"] + [f"'{h}'" for h in hashes])
     sources = lambda *extra: ' '.join(dict.fromkeys(extra))
     policy = [
         "default-src 'self'",
         f'script-src {scripts}',
         "style-src 'self' 'unsafe-inline'",
-        'img-src ' + sources("'self'", 'blob:', 'data:', api_origin, *media),
-        'media-src ' + sources("'self'", 'blob:', api_origin, *media),
-        'frame-src ' + sources("'self'", 'blob:', api_origin, *media),
+        'img-src ' + sources("'self'", 'blob:', 'data:', api_origin),
+        'media-src ' + sources("'self'", 'blob:', api_origin),
+        'frame-src ' + sources("'self'", 'blob:', api_origin),
         'connect-src ' + sources("'self'", api_origin),
         "font-src 'self'",
         "object-src 'none'",

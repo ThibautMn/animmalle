@@ -3,6 +3,7 @@
 import io
 import ipaddress
 import json
+import re
 import socket
 import time
 import unicodedata
@@ -57,7 +58,7 @@ def _read(url, limit, media=False):
         abort(422, description='Fichier trop volumineux.')
     if media and not kind.startswith(MEDIA_TYPES):
         abort(422, description='Le fichier TaxHub n’est pas un média accepté.')
-    return content
+    return (content, kind) if media else content
 
 
 def _get(url, limit):
@@ -85,7 +86,9 @@ def _media_url_allowed(url):
 
 
 def _fetch_media(url, limit):
-    """Télécharge un média : hôte de la liste blanche, adresses publiques (sauf `allow_private_network`)."""
+    """Télécharge un média : hôte de la liste blanche, adresses publiques (sauf `allow_private_network`).
+
+    Renvoie `(contenu, type MIME annoncé)`."""
     if not _media_url_allowed(url):
         abort(422, description='Adresse de média non autorisée.')
     if not current_app.extensions['settings']['taxhub']['allow_private_network']:
@@ -213,9 +216,9 @@ class Download:
         self.stream = io.BytesIO(content)
 
 
-def download_media(cd_ref, id_media, limit):
-    """Télécharge un média déjà publié par TaxHub pour ce taxon ; aucune URL libre n'est acceptée
-    (hôte de la liste blanche, pas de redirection, type de contenu vérifié)."""
+def _fetch_listed(cd_ref, id_media, limit):
+    """Média publié par TaxHub pour ce taxon : `(fiche, nom de fichier, contenu, type MIME)`. Aucune URL libre
+    n'est acceptée (hôte de la liste blanche, pas de redirection, type de contenu vérifié)."""
     media = next((item for item in media_list(cd_ref) if item['id_media'] == id_media), None)
     if media is None:
         abort(404, description='Média TaxHub introuvable.')
@@ -224,4 +227,23 @@ def download_media(cd_ref, id_media, limit):
     name = PurePosixPath(unquote(parts.path)).name
     # Espaces ou accents du chemin source : réencodage avant la requête.
     url = parts._replace(path=quote(unquote(parts.path))).geturl()
-    return media, Download(name, _fetch_media(url, limit))
+    content, kind = _fetch_media(url, limit)
+    return media, name, content, kind
+
+
+def download_media(cd_ref, id_media, limit):
+    """Télécharge un média TaxHub pour l'importer."""
+    media, name, content, _ = _fetch_listed(cd_ref, id_media, limit)
+    return media, Download(name, content)
+
+
+# Types d'aperçu servis au navigateur : pas de SVG ni de HTML (script dans l'origine de l'API).
+PREVIEW_TYPES = re.compile(r'image/(png|jpeg|gif|webp)|audio/[\w.+-]+|video/[\w.+-]+|application/pdf')
+
+
+def preview_media(cd_ref, id_media, limit):
+    """Contenu d'aperçu d'un média TaxHub, relayé par l'API : `(contenu, type MIME)`."""
+    _, _, content, kind = _fetch_listed(cd_ref, id_media, limit)
+    if not PREVIEW_TYPES.fullmatch(kind):
+        abort(422, description='Aperçu indisponible pour ce format.')
+    return content, kind

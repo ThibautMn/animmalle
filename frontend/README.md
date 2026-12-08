@@ -421,3 +421,22 @@ modifier la cascade.
 - Message d’erreur de l’API borné à 300 caractères et débarrassé de toute balise : `errorMessage`.
 - Vérifications : `npm test`, `npm run build`, `npm run test:browser` (13 réussis ; seul échec : « disposition
   mobile », défaut antérieur connu). Tests unitaires : `tests/api-guard.test.mjs`.
+
+## Sécurité : médias TaxHub relayés par l’API (sécurité frontend, chantier 5)
+
+- Le navigateur ne contacte plus TaxHub : `PncLibrary.vue` charge vignettes et aperçus par la route authentifiée
+  `GET /api/taxhub/taxa/<cd_ref>/media/<id_media>/preview` (`backend/animmalle/taxhub.py`, `preview_media`). Le
+  backend réutilise la liste blanche d’hôtes, le contrôle des adresses, l’absence de redirection et la limite de
+  taille de l’import ; il n’accepte que `image/png|jpeg|gif|webp`, `audio/*`, `video/*` et `application/pdf`
+  (ni SVG ni HTML, sinon 422) et répond en `nosniff`, `Cache-Control: private, max-age=3600`.
+  La route porte `cd_ref` parce que TaxHub n’est interrogé que par taxon (le média doit appartenir à la liste du taxon).
+- Le frontend récupère l’aperçu par `fetch` (cookies), revérifie le type (`lib/taxhub.mjs`, `isPreviewType`) et
+  l’affiche en `blob:` (image, PDF) ; les vignettes sont chargées par groupes de 4. Les vidéos n’ont plus de vignette
+  distante (icône de lecture). L’`iframe` ne charge plus qu’un `blob:` déjà filtré par type.
+- `mediaExtension`/`mediaKind` ne lèvent plus d’exception : URL invalide ou non http(s) ⇒ `'file'`.
+- CSP (`installation/lib/deploy.py`) : les origines TaxHub (`taxhub.api_url`, `taxhub.media_hosts`) disparaissent
+  de `img-src`, `media-src` et `frame-src` ; seule l’origine de l’API y figure.
+- Vérifications : `npm test` (81 réussis, dont `tests/taxhub.test.mjs`), `npm run build`, `npx playwright test`
+  (14 réussis ; seul échec : « disposition mobile », défaut antérieur connu) avec le nouveau
+  `tests/browser/taxhub.spec.js` (URL invalide tolérée, aucune requête hors API, aperçu en `blob:`) ;
+  tests backend `test_media_outils.py` (route d’aperçu, types refusés, 404) et `installation/tests/test_deploy.py`.

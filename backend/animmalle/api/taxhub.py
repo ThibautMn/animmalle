@@ -1,6 +1,6 @@
 """Import de médias depuis TaxHub."""
 
-from flask import Blueprint, current_app, g, request
+from flask import Blueprint, current_app, g, make_response, request
 
 from .. import services as svc
 from .. import taxhub
@@ -23,6 +23,16 @@ def taxhub_taxon(cd_ref):
 @bp.get('/taxhub/taxa/<int:cd_ref>/media')
 def taxhub_media(cd_ref):
     return {'items': taxhub.media_list(cd_ref)}
+
+
+@bp.get('/taxhub/taxa/<int:cd_ref>/media/<int:id_media>/preview')
+def taxhub_preview(cd_ref, id_media):
+    """Aperçu d'un média TaxHub relayé par l'API : le navigateur ne contacte jamais TaxHub."""
+    content, kind = taxhub.preview_media(cd_ref, id_media, current_app.config['MAX_CONTENT_LENGTH'])
+    response = make_response(content)
+    response.headers['Content-Type'] = kind
+    response.headers['Cache-Control'] = 'private, max-age=3600'
+    return response
 
 
 @bp.post('/taxhub/import')

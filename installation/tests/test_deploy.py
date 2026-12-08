@@ -111,7 +111,10 @@ class DeployTests(unittest.TestCase):
         self.assertIn('add_header Content-Security-Policy "default-src', nginx)
         self.assertNotIn('Report-Only', nginx)
         self.assertIn(f"script-src 'self' '{digest}';", nginx)
-        self.assertIn('img-src \'self\' blob: data: https://api.example.org https://media.example.org https://taxhub.example.org;', nginx)
+        # Les médias TaxHub passent par l'API : aucune origine TaxHub dans la politique.
+        self.assertIn("img-src 'self' blob: data: https://api.example.org;", nginx)
+        self.assertNotIn('taxhub.example.org', nginx)
+        self.assertNotIn('media.example.org', nginx)
         for bad in ({'csp_mode': 'off'}, {'csp_script_hashes': ["'unsafe-inline'"]}, {'csp_script_hashes': 'x'}):
             broken = self.config()
             broken['nginx'].update(bad)
