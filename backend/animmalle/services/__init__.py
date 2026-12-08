@@ -16,7 +16,17 @@ from .catalogue import (
 )
 from .commentaires import add_comment, remove_comment
 from .common import apply_fields, get, reference, replace_links, touch
-from .droits import can_edit_resource, claim, edit_animation, read_animation, release, require_owner, visible_animations
+from .droits import (
+    authored_by_me,
+    can_edit_resource,
+    claim,
+    edit_animation,
+    is_author,
+    read_animation,
+    release,
+    require_owner,
+    visible_animations,
+)
 from .serialization import animation_dict, file_info, media_dict, outil_dict, sequence_dict
 from .thesaurus import create_tag, delete_tag, label_shared, move_tag, rename_tag, tool_type_code
 
@@ -25,6 +35,7 @@ __all__ = [
     'animation_dict',
     'apply_fields',
     'attach_file',
+    'authored_by_me',
     'can_edit_resource',
     'change_author',
     'claim',
@@ -38,6 +49,7 @@ __all__ = [
     'edit_animation',
     'file_info',
     'get',
+    'is_author',
     'label_shared',
     'media_dict',
     'move_tag',

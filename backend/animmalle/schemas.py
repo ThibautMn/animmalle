@@ -194,7 +194,15 @@ class PageSchema(Schema):
 
 
 class AuthorSchema(Schema):
-    auteurs = fields.String(required=True, validate=validate.Length(min=1, max=200))
+    """Nouvel auteur : un compte existant, désigné par son identifiant ou, à défaut, par son nom exact."""
+
+    utilisateur_id = fields.Integer(validate=validate.Range(min=1))
+    auteurs = fields.String(validate=validate.Length(min=1, max=200))
+
+    @validates_schema
+    def one_of(self, data, **kwargs):
+        if ('utilisateur_id' in data) == ('auteurs' in data):
+            raise ValidationError('Indiquer soit utilisateur_id, soit auteurs.', 'utilisateur_id')
 
 
 class RoleSchema(Schema):

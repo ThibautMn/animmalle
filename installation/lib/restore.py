@@ -24,7 +24,7 @@ HISTORICAL = {name: table for name, table in Base.metadata.tables.items() if nam
 # Colonnes de l'ancien dump remplacées depuis : table -> (colonne historique, colonne actuelle).
 RENAMED = {'sequence': ('fk_duree_id', 'duree_minutes')}
 # Colonnes absentes de l'ancien dump, calculées à l'import : table -> colonnes.
-ADDED = {'thesaurus': {'position'}}
+ADDED = {'thesaurus': {'position'}, 'animation': {'fk_auteur_id'}, 'commentaire': {'fk_auteur_id'}}
 # Tables du dump absentes des modèles actuels : `mat_peda` est séparée en `media` et `outil_facilitateur`.
 SOURCE_ONLY = {
     'mat_peda': ['id', 'fk_type_mat_id', 'nom', 'description', 'url', 'localisation', 'variante',

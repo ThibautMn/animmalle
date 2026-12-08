@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import MetaData, Table, create_engine, select
+from sqlalchemy import Column, ForeignKeyConstraint, Integer, MetaData, Table, create_engine, select
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session, configure_mappers
 from sqlalchemy.schema import CreateTable, conv
@@ -53,8 +53,9 @@ class SchemaTests(unittest.TestCase):
         self.apply_position_migration(metadata)
         self.apply_media_migration(metadata, indexes)
         self.apply_search_migration(metadata, indexes)
+        self.apply_author_migration(metadata, indexes)
         dialect = postgresql.dialect()
-        self.assertEqual(set(metadata.tables), set(Base.metadata.tables) - APPLICATION_TABLES)
+        self.assertEqual(set(metadata.tables) - {'utilisateur'}, set(Base.metadata.tables) - APPLICATION_TABLES)
         for name, table in Base.metadata.tables.items():
             if name in APPLICATION_TABLES:
                 continue
@@ -161,6 +162,28 @@ class SchemaTests(unittest.TestCase):
         ):
             migration.upgrade()
         self.assertEqual((migration.ACCENTED, migration.PLAIN), (search._ACCENTED, search._PLAIN))
+
+    def apply_author_migration(self, metadata, indexes):
+        """Rejoue la migration 0017 (compte auteur) ; `utilisateur` (table applicative) n'est qu'une référence."""
+        spec = importlib.util.spec_from_file_location('auteur', BACKEND / 'migrations/versions/0017_auteur_compte.py')
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        Table('utilisateur', metadata, Column('id', Integer, primary_key=True))
+
+        def create_foreign_key(name, table, referent, local, remote, **kwargs):
+            metadata.tables[table].append_constraint(
+                ForeignKeyConstraint(local, [f'{referent}.{column}' for column in remote], name=name, **kwargs)
+            )
+
+        with (
+            patch.object(migration.op, 'f', side_effect=conv),
+            patch.object(
+                migration.op, 'add_column', side_effect=lambda t, column: metadata.tables[t].append_column(column)
+            ),
+            patch.object(migration.op, 'create_foreign_key', side_effect=create_foreign_key),
+            patch.object(migration.op, 'create_index', side_effect=lambda *a, **k: indexes.append(a)),
+        ):
+            migration.upgrade()
 
     def test_search_columns_fold_like_python(self):
         """Sur SQLite (fonction `fold` Python), la colonne générée contient le texte replié des champs."""

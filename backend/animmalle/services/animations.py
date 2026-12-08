@@ -98,7 +98,7 @@ def save_animation(data, item=None):
     sequences = data.pop('sequences')
     tags = data.pop('tags')
     if item is None:
-        item = Animation(id=uuid4().hex, auteurs=g.user['name'])
+        item = Animation(id=uuid4().hex, auteurs=g.user['name'], fk_auteur_id=g.account.id)
         g.db.add(item)
     for key, value in data.items():
         setattr(item, key, value)
@@ -132,6 +132,8 @@ def validate_animation(item):
     touch(item)
 
 
-def change_author(item, author):
-    item.auteurs = author
+def change_author(item, account):
+    """Attribue l'animation à un compte existant (rattachement et nom affiché)."""
+    item.fk_auteur_id = account.id
+    item.auteurs = account.nom
     touch(item)

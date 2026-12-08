@@ -71,6 +71,9 @@ class Animation(Base):
     statut = mapped_column(Integer, nullable=False)
     description = mapped_column(Text, nullable=False)
     auteurs = mapped_column(Text, nullable=False)
+    # Compte auteur (droits) ; `auteurs` n'est que le nom affiché. Absent pour les lignes historiques :
+    # le nom fait alors foi.
+    fk_auteur_id = mapped_column(Integer, ForeignKey('utilisateur.id', ondelete='SET NULL'), index=True, nullable=True)
     pre_anim = mapped_column(Text, nullable=False)
     post_anim = mapped_column(Text, nullable=False)
     objectifs = mapped_column(Text, nullable=False)
@@ -178,6 +181,7 @@ class Commentaire(Base):
     fk_id_anim_id = mapped_column(String(40), ForeignKey('animation.id'), index=True, nullable=False)
     date = mapped_column(Date, nullable=False)
     auteur = mapped_column(String(100), nullable=False)
+    fk_auteur_id = mapped_column(Integer, ForeignKey('utilisateur.id', ondelete='SET NULL'), index=True, nullable=True)
     commentaire = mapped_column(Text, nullable=False)
     fk_id_anim = relationship('Animation', foreign_keys=[fk_id_anim_id], back_populates='commentaires')
 

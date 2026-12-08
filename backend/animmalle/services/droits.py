@@ -1,10 +1,10 @@
 """Droits d'accès : propriété des médias et outils, visibilité et modification des animations."""
 
 from flask import abort, g
-from sqlalchemy import delete, or_, select
+from sqlalchemy import and_, delete, or_, select
 
 from ..constants import Statut
-from ..models import Animation, Proprietaire
+from ..models import Animation, Commentaire, Proprietaire
 from .common import get
 
 
@@ -42,19 +42,36 @@ def require_owner(resource, key):
         abort(403, description='Vous ne pouvez modifier que vos propres créations.')
 
 
+def is_author(item):
+    """Le compte connecté est-il l'auteur de cette animation ou de ce commentaire ?
+
+    Le compte rattaché (`fk_auteur_id`) fait foi ; le nom affiché ne sert que pour les lignes historiques
+    non encore rattachées (`python -m animmalle.auteurs`), jamais lorsqu'un compte est enregistré.
+    """
+    if item.fk_auteur_id is not None:
+        return item.fk_auteur_id == g.account.id
+    return (item.auteur if isinstance(item, Commentaire) else item.auteurs) == g.user['name']
+
+
+def authored_by_me(model):
+    """Condition SQL équivalente à `is_author` pour `Animation` ou `Commentaire`."""
+    name = model.auteur if model is Commentaire else model.auteurs
+    return or_(model.fk_auteur_id == g.account.id, and_(model.fk_auteur_id.is_(None), name == g.user['name']))
+
+
 def visible_animations():
     if g.is_admin:
         return True
-    return or_(Animation.statut == Statut.VALIDEE, Animation.auteurs == g.user['name'])
+    return or_(Animation.statut == Statut.VALIDEE, authored_by_me(Animation))
 
 
 def read_animation(key):
     item = get(Animation, key)
-    if not g.is_admin and item.statut != Statut.VALIDEE and item.auteurs != g.user['name']:
+    if not g.is_admin and item.statut != Statut.VALIDEE and not is_author(item):
         abort(403, description='Animation privée.')
     return item
 
 
 def edit_animation(item):
-    if not g.is_admin and (item.auteurs != g.user['name'] or item.statut == Statut.VALIDEE):
+    if not g.is_admin and (not is_author(item) or item.statut == Statut.VALIDEE):
         abort(403, description='Modification interdite.')

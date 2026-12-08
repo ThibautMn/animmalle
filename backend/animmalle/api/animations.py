@@ -261,7 +261,7 @@ def home():
     else:
         mine = (
             select(Animation.id, Animation.titre, Animation.statut)
-            .where(Animation.auteurs == g.user['name'])
+            .where(svc.authored_by_me(Animation))
             .order_by(*recent)
         )
         result['mine'] = [dict(row) for row in g.db.execute(mine).mappings()]
@@ -402,7 +402,7 @@ def change_author(key):
     require_admin()
     data = payload(AuthorSchema())
     item = svc.get(Animation, key)
-    svc.change_author(item, data['auteurs'])
+    svc.change_author(item, acc.author_account(data))
     g.db.commit()
     return svc.animation_dict(item)
 
@@ -426,9 +426,9 @@ def add_comment(key):
     g.db.commit()
     result = CommentSchema().dump(item)
     # Le créateur n'est pas prévenu de ses propres commentaires.
-    if animation.auteurs != item.auteur:
+    if not svc.is_author(animation):
         notifications.animation_commented(
-            acc.emails_by_name(animation.auteurs), animation.id, animation.titre, item.auteur, item.commentaire
+            acc.author_emails(animation), animation.id, animation.titre, item.auteur, item.commentaire
         )
     return result, 201
 

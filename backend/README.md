@@ -673,3 +673,51 @@ réponses indiscernables login inconnu / mot de passe faux, journal sans secret,
 comptes extérieurs, callback OIDC, routes coûteuses par compte, validation et valeurs par défaut des paramètres) ;
 `installation/tests/test_deploy.py` contrôle la zone Nginx. 186 tests backend et 27 tests installation réussis,
 `ruff check` et `ruff format` sans erreur. Non exercé : PostgreSQL réel (migration `0016` non appliquée) et Nginx réel.
+
+## Sécurité — chantier 5 : droits fondés sur le compte et non sur le nom (8 décembre 2026)
+
+Constat : la propriété d'une animation et d'un commentaire reposait sur `auteurs == g.user['name']` ; le nom
+(`cn` LDAP) n'est pas unique et peut changer, d'où des droits partagés entre homonymes ou perdus après un renommage.
+
+Adaptation au code actuel : la session porte déjà l'identifiant du compte (`utilisateur.id`, table de la migration
+`0014`) ; c'est donc cette clé étrangère qui sert d'identifiant stable, plutôt qu'un `auteur_login` texte.
+
+Changements :
+- **Migration `0017_auteur_compte`** : colonne `fk_auteur_id` (nullable, FK `utilisateur.id` `ON DELETE SET NULL`,
+  indexée) sur `animation` et `commentaire`. Les lignes existantes restent à `NULL` ; rien n'est modifié par la migration.
+  `installation/lib/restore.py` (`ADDED`) sait que le dump historique n'a pas cette colonne.
+- **Contrôles d'accès** (`services/droits.py`) : `is_author` / `authored_by_me` utilisent `fk_auteur_id` quand il est
+  renseigné ; sinon (lignes historiques) ils retombent sur le nom. Appliqué à la visibilité des brouillons, à la
+  modification, à la suppression des commentaires, à « mes animations » (`/home`) et à la notification
+  de commentaire (`accounts.author_emails` : adresse du compte auteur).
+- **Création** : animations et commentaires enregistrent le compte connecté.
+- **Renommage** (compte extérieur modifié, ou nom changé dans l'annuaire à la connexion) : le nom affiché des lignes
+  rattachées suit toujours ; les lignes historiques ne suivent que si aucun autre compte ne porte l'ancien nom.
+  Un changement de nom dans l'annuaire ne fait donc plus perdre l'accès.
+- **Homonymes en LDAP/OIDC** : `sync_directory` refuse la connexion (403 « Votre nom est porté par plusieurs comptes »,
+  alerte dans le journal) si un autre compte porte le même nom **et** que des lignes historiques non rattachées portent
+  encore ce nom. Sans ligne historique concernée, les homonymes se connectent normalement et sont distingués par le compte.
+- **`PUT /api/animations/<id>/author`** : n'accepte plus une chaîne libre. Corps : `{"utilisateur_id": n}` (recommandé)
+  ou `{"auteurs": "nom exact"}` résolu vers **un seul** compte existant ; 422 si le nom est inconnu (la personne ne s'est
+  jamais connectée) ou ambigu, ou si les deux champs/aucun sont fournis.
+
+**Rattachement des lignes historiques** (non exécuté automatiquement) :
+`PYTHONPATH=backend .venv/bin/python -m animmalle.auteurs` (simulation) puis `--apply`, **après sauvegarde de la base**.
+Chaque ligne sans compte est rattachée au compte qui porte exactement son nom, uniquement s'il est unique ; les noms
+sans compte (personnes jamais connectées : à relancer plus tard) et les noms portés par plusieurs comptes sont listés
+et laissés intacts. Tant qu'une ligne n'est pas rattachée, le repli sur le nom s'applique.
+
+**Actions d'exploitation** : appliquer la migration `0017` ; lancer la simulation du rattachement après les premières
+connexions des agents, puis `--apply`. Le frontend (`AuthorCombobox`, `ReassignDialog`) envoie encore `auteurs` (nom) :
+cela fonctionne tant que le nom désigne un compte unique ; à terme, lui faire envoyer `utilisateur_id` (liste des comptes).
+`DELETE /api/accounts/<id>` remet à `NULL` les rattachements du compte supprimé (retour au nom pour ses lignes).
+
+Limites connues : `/api/authors` et `/api/users` renvoient toujours des noms (chantier 10) ; un compte supprimé dont
+le nom est repris par une autre personne hérite de ses lignes tant qu'elles ne sont pas réattribuées.
+
+Validation : `tests/test_auteurs.py` (7 tests : compte enregistré à la création, homonyme sans lecture/modification/
+suppression, repli sur le nom des lignes historiques et refus de connexion de l'homonyme, commande de rattachement
+en simulation/application sans attribution au hasard, renommage annuaire sans perte d'accès, changement d'auteur par
+identifiant ou nom, notification vers le bon compte) ; `test_schema` rejoue la migration `0017` contre les modèles.
+193 tests backend et 27 tests installation réussis, `ruff check` et `ruff format --check` sans erreur.
+Non exercé : PostgreSQL réel (migration `0017` et `ALTER` non appliqués) et frontend.

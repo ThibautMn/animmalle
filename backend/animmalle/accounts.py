@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from flask import abort, current_app, g
 from marshmallow import ValidationError
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, exists, or_, select, update
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import notifications, search
@@ -46,6 +46,35 @@ def admin_emails():
             .order_by(Utilisateur.email)
         )
     )
+
+
+def author_emails(animation):
+    """Adresses de l'auteur d'une animation : son compte, sinon (ligne historique) les comptes de ce nom."""
+    if animation.fk_auteur_id is not None:
+        account = g.db.get(Utilisateur, animation.fk_auteur_id)
+        return [account.email] if account is not None and account.email else []
+    return emails_by_name(animation.auteurs)
+
+
+def author_account(data):
+    """Compte désigné par `AuthorSchema` ; refuse un nom inconnu ou porté par plusieurs comptes."""
+    if 'utilisateur_id' in data:
+        account = g.db.get(Utilisateur, data['utilisateur_id'])
+        if account is None:
+            raise ValidationError({'utilisateur_id': ['Compte inconnu.']})
+        return account
+    accounts = list(g.db.scalars(select(Utilisateur).where(Utilisateur.nom == data['auteurs'])))
+    if len(accounts) != 1:
+        raise ValidationError(
+            {
+                'auteurs': [
+                    'Aucun compte connu ne porte ce nom : la personne doit s’être déjà connectée.'
+                    if not accounts
+                    else 'Plusieurs comptes portent ce nom : désigner le compte par son identifiant.'
+                ]
+            }
+        )
+    return accounts[0]
 
 
 def emails_by_name(nom):
@@ -100,10 +129,12 @@ def sync_directory(login, info):
             g.db.delete(holder)
             g.db.flush()
         holder = account
+    refuse_homonym(identifiant, info['name'])
     if account is None:
-        account = Utilisateur(origine='annuaire', identifiant=identifiant, role=ANIMATOR)
+        account = Utilisateur(origine='annuaire', identifiant=identifiant, nom=info['name'], role=ANIMATOR)
         g.db.add(account)
-    account.nom = info['name']
+    else:
+        rename(account, info['name'])
     # Une adresse partagée par deux personnes de l'annuaire reste attachée au premier compte.
     if holder is None or holder is account:
         account.email = email
@@ -172,14 +203,45 @@ def check_identity(data, account=None):
 
 
 def rename(account, nom):
-    """Renomme un compte extérieur et lui conserve ses animations et commentaires."""
+    """Renomme un compte et met à jour le nom affiché de ses animations et commentaires.
+
+    Les lignes rattachées suivent toujours ; les lignes historiques (sans compte) ne suivent que si aucun
+    autre compte ne porte l'ancien nom.
+    """
     old = account.nom
     account.nom = nom
-    if old != nom and not g.db.scalar(
-        select(Utilisateur.id).where(Utilisateur.nom == old, Utilisateur.id != account.id)
-    ):
-        g.db.execute(update(Animation).where(Animation.auteurs == old).values(auteurs=nom))
-        g.db.execute(update(Commentaire).where(Commentaire.auteur == old).values(auteur=nom))
+    if old == nom:
+        return
+    legacy = not g.db.scalar(select(Utilisateur.id).where(Utilisateur.nom == old, Utilisateur.id != account.id))
+    for model, column in ((Animation, 'auteurs'), (Commentaire, 'auteur')):
+        mine = model.fk_auteur_id == account.id
+        if legacy:
+            mine = or_(mine, and_(model.fk_auteur_id.is_(None), getattr(model, column) == old))
+        g.db.execute(update(model).where(mine).values({column: nom}))
+
+
+def has_legacy_rows(nom):
+    """Des animations ou commentaires non rattachés à un compte portent-ils ce nom ?"""
+    return bool(
+        g.db.scalar(select(exists().where(Animation.fk_auteur_id.is_(None), Animation.auteurs == nom)))
+        or g.db.scalar(select(exists().where(Commentaire.fk_auteur_id.is_(None), Commentaire.auteur == nom)))
+    )
+
+
+def refuse_homonym(identifiant, nom):
+    """Refuse la connexion d'un compte de l'annuaire dont le nom, qui désigne encore des lignes historiques,
+    est porté par un autre compte : les droits sur ces lignes iraient au premier connecté."""
+    other = g.db.scalar(
+        select(Utilisateur.id).where(
+            Utilisateur.nom == nom,
+            ~and_(Utilisateur.origine == 'annuaire', Utilisateur.identifiant == identifiant),
+        )
+    )
+    if other is not None and has_legacy_rows(nom):
+        current_app.logger.warning(
+            'Connexion refusée : le nom d’un compte de l’annuaire est porté par plusieurs comptes.'
+        )
+        abort(403, description='Votre nom est porté par plusieurs comptes : contactez un administrateur.')
 
 
 def send_password_link(account, invitation=False, background=False):
