@@ -86,7 +86,7 @@ onMounted(load)
         label="Modifier cette page"
         @click="editing = true"
       />
-      <div class="card page-html" v-html="page.html" />
+      <RichText class="card page-html" :html="page.html" />
       <h2>Documents associés</h2>
       <article v-for="item in page.documents" :key="item.id" class="card">
         <NuxtLink :to="resourcePath('outil', item.id)">{{ item.nom }}</NuxtLink>

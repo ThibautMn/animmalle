@@ -60,7 +60,9 @@ fixées dans `package.json` et verrouillées transitivement dans `package-lock.j
 | [ofetch](https://registry.npmjs.org/ofetch/latest) | 1.5.1 |
 | [yaml](https://registry.npmjs.org/yaml/latest) | 2.9.1 |
 | [PrimeVue](https://registry.npmjs.org/primevue/4.5.5) | **4.5.5**, version imposée |
+| [DOMPurify](https://registry.npmjs.org/dompurify/latest) | 3.5.1 |
 | Playwright (tests) | 1.64.1 |
+| jsdom (tests, DOM simulé pour DOMPurify) | 31.0.1 |
 | Prettier (formatage) | 3.9.10 |
 
 Nuxt exige Node `^22.22.3 || ^24.15.0 || >=26.0.0` ; validation effectuée avec
@@ -352,6 +354,19 @@ terminée ; affichage réel non vérifié.
 - ESLint n’est pas installé : proposé, non imposé.
 
 Validation : `npm test` (62 tests) et `npm run build` réussis ; formatage dans un commit séparé.
+
+## Sécurité : contenus riches (sécurité frontend, chantier 1)
+
+- `v-html` n’est utilisé que dans `components/RichText.vue` (un test `node --test` échoue s’il apparaît ailleurs).
+- `lib/richtext.mjs` : `sanitizeRichHtml` passe tout HTML par DOMPurify. Profil `rich` (champs de l’éditeur) : mêmes
+  balises et attributs que nh3 côté backend, `class` limitée à `pi pi-…`, `style` réduit à `color`, `text-align`,
+  `font-size`, `width`, `min-width`, `rel="noopener noreferrer"` forcé, protocoles `http`, `https`, `mailto`.
+  Profil `page` (pages Markdown) : images, code, titres, sans `style`, `class` ni `id`.
+- `toRichHtml` nettoie désormais le HTML au lieu de le renvoyer tel quel ; le texte brut échappe aussi `"` et `'`.
+- Vérifications : `npm test` (70 tests), `npm run build`, `npm run test:browser` (12 réussis ; échec existant
+  de `workflows.spec.js` « disposition mobile », antérieur à ce chantier). Le scénario `xss.spec.js` vérifie qu’un
+  `<img onerror>` et un lien `javascript:` ne s’exécutent pas.
+- Reste à faire (chantiers suivants) : CSP, validation des paramètres de route, etc.
 
 ## Feuilles de style
 
