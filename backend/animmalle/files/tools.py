@@ -3,20 +3,25 @@
 import subprocess
 
 from .limits import conversion_slot, tool_timeout
+from .sandbox import limits, wrap
 
 
-def run_tool(args, timeout):
-    """Lance un outil sans entrée ni sortie, avec délai.
+def run_tool(args, timeout, read=(), write=(), capture=False):
+    """Lance un outil sans entrée, avec délai, isolé (voir `sandbox`) et sous limites de ressources.
 
     Le délai est plafonné par `backend.conversion_timeout` et par le budget de la requête, et l'outil occupe un
-    créneau de conversion (503 si tous sont pris). Lève `subprocess.SubprocessError` ou `OSError` en cas d'échec.
-    """
+    créneau de conversion (503 si tous sont pris). `read` et `write` listent les chemins que l'outil doit voir.
+    Lève `subprocess.SubprocessError` ou `OSError` en cas d'échec."""
     with conversion_slot():
+        delay = tool_timeout(timeout)
+        output = subprocess.PIPE if capture else subprocess.DEVNULL
         return subprocess.run(
-            args,
+            wrap(args, read, write),
             check=True,
-            timeout=tool_timeout(timeout),
+            timeout=delay,
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
+            stdout=output,
             stderr=subprocess.DEVNULL,
+            text=capture,
+            preexec_fn=limits(int(delay) + 1),
         )

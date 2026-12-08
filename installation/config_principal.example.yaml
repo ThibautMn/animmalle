@@ -36,6 +36,11 @@ backend:
   max_export_mb: 512
   # Taille maximale en Mio des caches d’aperçus, vignettes et lectures converties ; les plus anciens sont purgés.
   cache_max_mb: 2048
+  # Isolation des convertisseurs (ffmpeg, LibreOffice, pdftoppm) : auto = bubblewrap s'il est installé (sans réseau,
+  # sans accès au YAML ni aux autres fichiers), bwrap = obligatoire (sinon les conversions échouent), none = aucune.
+  sandbox: auto
+  # Mémoire maximale en Mio d'un convertisseur (256 à 1048576) ; au-delà, il échoue.
+  sandbox_memory_mb: 4096
   # Extensions autorisées pour les fichiers téléversés, sans point ; privilégier les minuscules.
   allowed_extensions: [pdf, jpg, png, jpeg, mp3, mp4, wma, avi, wmh, m4v, ppt, pptx, odt, docx, xlsx, zip]
 # Origines publiques utilisées par le navigateur et le contrôle des origines : protocole et hôte, avec port éventuel, sans chemin.

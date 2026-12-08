@@ -42,6 +42,8 @@ def office_convert(source, root, extension, timeout):
                 str(source),
             ],
             timeout,
+            read=[source],
+            write=[root],
         )
     except (subprocess.SubprocessError, OSError):
         abort(422, description='La conversion du document a échoué. Utilisez le téléchargement.')

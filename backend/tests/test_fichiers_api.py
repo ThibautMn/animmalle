@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from base import ApiTestCase
+from base import ApiTestCase, sample
 
 
 class FichiersApiTests(ApiTestCase):
@@ -50,7 +50,7 @@ class FichiersApiTests(ApiTestCase):
         response.close()
         self.assertEqual(self.client.get('/api/media/999999/thumbnail').status_code, 404)
         self.login('admin')
-        self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'zip'), 'archive.zip')})
+        self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(sample('zip')), 'archive.zip')})
         self.assertEqual(self.client.get(f'/api/media/{key}/thumbnail').status_code, 415)
         self.assertEqual(self.client.get(f'/api/media/{key}').json['extension'], 'zip')
         page = io.BytesIO()
@@ -62,10 +62,10 @@ class FichiersApiTests(ApiTestCase):
             with Image.open(io.BytesIO(response.data)) as thumbnail:
                 self.assertEqual(thumbnail.width, 480)
             response.close()
-        self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'%PDF casse'), 'casse.pdf')})
+        self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'%PDF- casse'), 'casse.pdf')})
         with patch('shutil.which', return_value=None):
             self.assertEqual(self.client.get(f'/api/media/{key}/thumbnail').status_code, 503)
-        self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'x'), 'film.mp4')})
+        self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(sample('mp4')), 'film.mp4')})
         with patch('shutil.which', return_value=None):
             self.assertEqual(self.client.get(f'/api/media/{key}/thumbnail').status_code, 503)
         with patch('shutil.which', return_value='/usr/bin/ffmpeg'):
@@ -79,7 +79,7 @@ class FichiersApiTests(ApiTestCase):
             'post',
             '/api/media',
             content_type='multipart/form-data',
-            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(b'pptx'), 'cours.pptx')},
+            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(sample('pptx')), 'cours.pptx')},
         )
         key = result.json['id']
         self.assertEqual(self.client.get(f'/api/media/{key}').json['extension'], 'pptx')
@@ -108,7 +108,7 @@ class FichiersApiTests(ApiTestCase):
             'post',
             '/api/media',
             content_type='multipart/form-data',
-            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(b'wma'), 'son.wma')},
+            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(sample('wma')), 'son.wma')},
         )
         key = result.json['id']
         with patch('shutil.which', return_value='/usr/bin/ffmpeg'):
@@ -131,7 +131,7 @@ class FichiersApiTests(ApiTestCase):
             'post',
             '/api/media',
             content_type='multipart/form-data',
-            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(b'avi'), 'film.avi')},
+            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(sample('avi')), 'film.avi')},
         )
         key = result.json['id']
         with patch('shutil.which', return_value=None):
@@ -153,7 +153,7 @@ class FichiersApiTests(ApiTestCase):
                 self.client.get(f'/api/media/{key}/preview').close()
                 self.assertEqual(popen.call_count, 1)  # servi depuis le cache
         self.login('admin')
-        self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'avi2'), 'autre.avi')})
+        self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(sample('avi', b'2')), 'autre.avi')})
         with patch('shutil.which', return_value='/usr/bin/ffmpeg'):
             with patch('subprocess.Popen') as popen:
                 popen.return_value = MagicMock(wait=MagicMock(side_effect=subprocess.TimeoutExpired('ffmpeg', 40)))
@@ -164,17 +164,17 @@ class FichiersApiTests(ApiTestCase):
             'post',
             '/api/media',
             content_type='multipart/form-data',
-            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(b'%PDF test'), 'test.pdf')},
+            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(sample('pdf', b'test')), 'test.pdf')},
         )
         key = result.json['id']
         response = self.client.get(f'/api/media/{key}/preview')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.mimetype, 'application/pdf')
-        self.assertEqual(response.data, b'%PDF test')
+        self.assertEqual(response.data, sample('pdf', b'test'))
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
         response.close()
         self.login('admin')
-        self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'office'), 'test.odt')})
+        self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(sample('odt')), 'test.odt')})
         with patch('shutil.which', return_value=None):
             self.assertEqual(self.client.get(f'/api/media/{key}/preview').status_code, 503)
         with patch('shutil.which', return_value='/usr/bin/libreoffice'):
@@ -188,7 +188,7 @@ class FichiersApiTests(ApiTestCase):
                 response = self.client.get(f'/api/media/{key}/preview')
                 self.assertEqual(response.data, b'%PDF converted')
                 response.close()
-            self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(b'office 2'), 'autre.odt')})
+            self.mutate('post', f'/api/media/{key}/file', data={'file': (io.BytesIO(sample('odt', b'2')), 'autre.odt')})
             with patch('subprocess.run'):
                 self.assertEqual(self.client.get(f'/api/media/{key}/preview').status_code, 422)
         self.assertEqual(self.client.get('/api/media/999999/preview').status_code, 404)
@@ -226,7 +226,7 @@ class FichiersApiTests(ApiTestCase):
             content_type='multipart/form-data',
             data={
                 'data': json.dumps({'nom': 'Un outil', 'fk_type_outil_id': 7, 'difficulte_id': 8}),
-                'file': (io.BytesIO(b'%PDF test'), 'outil.pdf'),
+                'file': (io.BytesIO(sample('pdf', b'test')), 'outil.pdf'),
             },
         )
         self.assertEqual((media.status_code, tool.status_code), (201, 201), (media.json, tool.json))

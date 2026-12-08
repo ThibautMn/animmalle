@@ -268,6 +268,10 @@ def _validate_limits(backend, gunicorn):
     for key, (default, low, high) in ranges.items():
         if not _is_int(backend.setdefault(key, default), low, high):
             raise ValueError(f'backend.{key} invalide.')
+    if backend.setdefault('sandbox', 'auto') not in ('auto', 'bwrap', 'none'):
+        raise ValueError('backend.sandbox doit valoir auto, bwrap ou none.')
+    if not _is_int(backend.setdefault('sandbox_memory_mb', 4096), 256, 1048576):
+        raise ValueError('backend.sandbox_memory_mb invalide.')
     # Chaque outil doit finir avant que Gunicorn ne remplace le processus.
     timeout = backend.setdefault('conversion_timeout', max(1, min(45, gunicorn['timeout'] - 5)))
     if not _is_int(timeout, 1) or timeout >= gunicorn['timeout']:

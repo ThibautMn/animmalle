@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 from zipfile import ZipFile
 
 import yaml
-from base import ApiTestCase
+from base import ApiTestCase, sample
 
 from animmalle import files
 from animmalle.config import load_settings
@@ -79,7 +79,7 @@ class ToolLimitsTests(ApiTestCase):
             self.assertLessEqual(run.call_args.kwargs['timeout'], self.settings['gunicorn']['timeout'] * 0.8)
 
     def test_office_conversion_uses_capped_timeout_and_is_cached(self):
-        key = upload(self, 'doc.odt', b'office')
+        key = upload(self, 'doc.odt', sample('odt'))
         with patch('shutil.which', return_value='/usr/bin/libreoffice'):
             with patch('subprocess.run', side_effect=fake_office) as run:
                 first = self.fetch(f'/api/media/{key}/preview')
@@ -89,7 +89,7 @@ class ToolLimitsTests(ApiTestCase):
         self.assertLess(run.call_args.kwargs['timeout'], self.settings['gunicorn']['timeout'])
 
     def test_saturated_slots_answer_503_without_running_the_tool(self):
-        key = upload(self, 'doc.odt', b'office')
+        key = upload(self, 'doc.odt', sample('odt'))
         with self.app.app_context():
             lock_dir = files.storage.thumbnail_directory() / 'verrous'
         lock_dir.mkdir(parents=True)
@@ -117,7 +117,7 @@ class ToolLimitsTests(ApiTestCase):
             self.assertEqual(self.fetch(f'/api/media/{key}/preview').status_code, 200)
 
     def test_transcodes_in_progress_are_limited(self):
-        key = upload(self, 'film.avi', b'avi')
+        key = upload(self, 'film.avi', sample('avi'))
         with self.app.app_context():
             directory = files.storage.thumbnail_directory() / 'lecture'
         directory.mkdir(parents=True)
@@ -162,7 +162,7 @@ class ExportTests(ApiTestCase):
         return self.mutate('post', '/api/animations', data).json
 
     def test_export_is_streamed_from_a_temporary_file_with_all_media(self):
-        item = self.animation_with_media(b'%PDF un', b'%PDF deux')
+        item = self.animation_with_media(sample('pdf', b'un'), sample('pdf', b'deux'))
         with patch('shutil.which', return_value=None):
             response = self.fetch(f'/api/animations/{item["id"]}/download')
         self.assertEqual(response.status_code, 200)
@@ -170,14 +170,14 @@ class ExportTests(ApiTestCase):
             self.assertEqual(len([name for name in archive.namelist() if name.startswith('medias/')]), 2)
 
     def test_identical_media_are_added_once(self):
-        item = self.animation_with_media(b'%PDF meme', b'%PDF meme')
+        item = self.animation_with_media(sample('pdf', b'meme'), sample('pdf', b'meme'))
         with patch('shutil.which', return_value=None):
             response = self.fetch(f'/api/animations/{item["id"]}/download')
         with ZipFile(io.BytesIO(response.data)) as archive:
             self.assertEqual(len([name for name in archive.namelist() if name.startswith('medias/')]), 1)
 
     def test_export_over_the_limit_is_refused_with_a_clear_message(self):
-        item = self.animation_with_media(*(b'%PDF ' + bytes([97 + i]) * 450_000 for i in range(3)))
+        item = self.animation_with_media(*(sample('pdf') + bytes([97 + i]) * 450_000 for i in range(3)))
         self.app.extensions['settings']['backend']['max_export_mb'] = 1
         response = self.client.get(f'/api/animations/{item["id"]}/download')
         self.assertEqual(response.status_code, 422)
@@ -187,7 +187,7 @@ class ExportTests(ApiTestCase):
             self.assertEqual(self.fetch(f'/api/animations/{item["id"]}/download').status_code, 200)
 
     def test_pdf_conversion_runs_under_gunicorn_timeout(self):
-        item = self.animation_with_media(b'%PDF un')
+        item = self.animation_with_media(sample('pdf', b'un'))
         timeouts = []
 
         def run(command, **kwargs):

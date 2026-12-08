@@ -6,7 +6,8 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from base import ApiTestCase
+from base import ApiTestCase, sample
+from PIL import Image
 
 from animmalle.models import Thesaurus
 
@@ -17,13 +18,16 @@ class MediaOutilsTests(ApiTestCase):
             'post',
             '/api/media',
             content_type='multipart/form-data',
-            data={'data': json.dumps(self.material_data()), 'file': (io.BytesIO(b'%PDF test'), '../../test.pdf')},
+            data={
+                'data': json.dumps(self.material_data()),
+                'file': (io.BytesIO(sample('pdf', b'test')), '../../test.pdf'),
+            },
         )
         self.assertEqual(response.status_code, 201, response.json)
         key = response.json['id']
         self.assertNotIn('url', response.json)
         response = self.client.get(f'/api/media/{key}/file')
-        self.assertEqual(response.data, b'%PDF test')
+        self.assertEqual(response.data, sample('pdf', b'test'))
         response.close()
         self.assertEqual(self.client.get('/api/media?tag=5').json['total'], 1)
         nom = self.material_data()['nom']
@@ -98,7 +102,9 @@ class MediaOutilsTests(ApiTestCase):
             if 'bycdref/92' in url:
                 return json.dumps(medias).encode()
             self.assertEqual(url, 'https://taxhub.test/static/medias/92%20Salamandre.jpg')
-            return b'\xff\xd8 image'
+            buffer = io.BytesIO()
+            Image.new('RGB', (4, 4)).save(buffer, 'JPEG')
+            return buffer.getvalue()
 
         with patch.object(taxhub, '_get', fake):
             self.assertEqual(

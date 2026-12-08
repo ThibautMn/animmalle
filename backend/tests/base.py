@@ -2,10 +2,12 @@
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
@@ -20,6 +22,30 @@ from animmalle.config import load_database_url
 from animmalle.models import APPLICATION_TABLES, Base, Thesaurus, Utilisateur
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def sample(extension, tag=b''):
+    """Contenu minimal valide pour `extension` (le contrôle de contenu à l'upload refuse les fichiers factices)."""
+    if extension in {'odt', 'ods', 'odp', 'zip'}:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as archive:
+            archive.writestr('mimetype', b'application/vnd.oasis.opendocument.text')
+            archive.writestr('tag', tag)
+        return buffer.getvalue()
+    if extension in {'docx', 'xlsx', 'pptx'}:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as archive:
+            archive.writestr('[Content_Types].xml', b'<Types/>')
+            archive.writestr({'docx': 'word', 'xlsx': 'xl', 'pptx': 'ppt'}[extension] + '/document.xml', tag)
+        return buffer.getvalue()
+    heads = {
+        'pdf': b'%PDF-1.4 ',
+        'mp4': b'\x00\x00\x00\x18ftypmp42',
+        'avi': b'RIFF\x00\x00\x00\x00AVI LIST',
+        'wma': bytes.fromhex('3026b2758e66cf11'),
+        'mp3': b'ID3\x03',
+    }
+    return heads[extension] + tag
 
 
 class ApiTestCase(unittest.TestCase):
@@ -64,7 +90,7 @@ class ApiTestCase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
         settings = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())
-        settings['backend'].update(secret_key='x' * 64, cookie_secure=False)
+        settings['backend'].update(secret_key='x' * 64, cookie_secure=False, sandbox='none')
         settings['public'] = {'frontend_url': 'http://front.test', 'api_url': 'http://api.test'}
         settings['auth'] = {
             'mode': 'local',

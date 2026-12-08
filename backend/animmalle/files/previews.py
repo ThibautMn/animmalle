@@ -13,14 +13,13 @@ from PIL import Image, ImageOps, ImageStat
 
 from .limits import (
     TRANSCODE_STALE_SECONDS,
-    conversion_slot,
     ensure_transcode_capacity,
     purge_cache,
     remaining_budget,
-    tool_timeout,
     touch,
 )
 from .office import office_to_pdf
+from .sandbox import limits, wrap
 from .storage import media_path, thumbnail_directory
 from .tools import run_tool
 
@@ -34,14 +33,45 @@ FOREIGN_AUDIO_EXTENSIONS = {'.wma', '.ra', '.amr'}
 PROBED_VIDEO_EXTENSIONS = {'.mp4', '.m4v', '.mov'}
 MAX_NATIVE_BIT_RATE = 40_000_000
 TRANSCODE_WAIT_SECONDS = 40
+# Démultiplexeurs autorisés selon l'extension : ffmpeg reconnaît le format par le contenu, ce qui permettrait de
+# faire passer une playlist (hls, concat…) pour une vidéo. Seuls les conteneurs attendus sont acceptés.
+DEMUXERS = {
+    '.mp4': 'mov,mp4,m4a,3gp,3g2,mj2',
+    '.m4v': 'mov,mp4,m4a,3gp,3g2,mj2',
+    '.mov': 'mov,mp4,m4a,3gp,3g2,mj2',
+    '.3gp': 'mov,mp4,m4a,3gp,3g2,mj2',
+    '.avi': 'avi',
+    '.wmv': 'asf',
+    '.wma': 'asf',
+    '.wmh': 'asf',
+    '.mpg': 'mpeg,mpegts',
+    '.mpeg': 'mpeg,mpegts',
+    '.mkv': 'matroska,webm',
+    '.flv': 'flv',
+    '.mp3': 'mp3',
+    '.ra': 'rm',
+    '.amr': 'amr',
+}
+DEFAULT_DEMUXERS = 'mov,mp4,avi,asf,matroska,webm,mpeg,mpegts,flv,mp3,amr,rm'
+INPUT_SAFETY = ('-protocol_whitelist', 'file', '-format_whitelist')
+
+
+def ffmpeg_input(source):
+    """Options d'entrée de ffmpeg/ffprobe : protocole `file` seul et démultiplexeur déduit de l'extension."""
+    formats = DEMUXERS.get(source.suffix.lower(), DEFAULT_DEMUXERS)
+    return [*INPUT_SAFETY, formats, '-i', str(source)]
+
+
 TRANSCODE_SCRIPT = (
-    'ffmpeg -v error -nostdin -y -i "$1" -c:v libx264 -preset veryfast -crf 26 '
-    '-vf "scale=min(1280\\,iw):-2" -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart -f mp4 "$2" '
-    '&& mv "$2" "$3" || rm -f "$2"'
+    'ffmpeg -v error -nostdin -y -protocol_whitelist file -format_whitelist "$1" -i "$2" '
+    '-c:v libx264 -preset veryfast -crf 26 '
+    '-vf "scale=min(1280\\,iw):-2" -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart -f mp4 "$3" '
+    '&& mv "$3" "$4" || rm -f "$3"'
 )
 AUDIO_TRANSCODE_SCRIPT = (
-    'ffmpeg -v error -nostdin -y -i "$1" -vn -c:a aac -b:a 128k -movflags +faststart -f mp4 "$2" '
-    '&& mv "$2" "$3" || rm -f "$2"'
+    'ffmpeg -v error -nostdin -y -protocol_whitelist file -format_whitelist "$1" -i "$2" '
+    '-vn -c:a aac -b:a 128k -movflags +faststart -f mp4 "$3" '
+    '&& mv "$3" "$4" || rm -f "$3"'
 )
 
 
@@ -51,8 +81,23 @@ def _video_frame(source, raw):
     # Plusieurs instants : l'ouverture d'une vidéo est souvent noire (fondu d'entrée).
     for moment in ('0.1', '1', '3', '10'):
         run_tool(
-            ['ffmpeg', '-v', 'error', '-y', '-ss', moment, '-i', str(source), '-frames:v', '1', '-vf', scale, str(raw)],
+            [
+                'ffmpeg',
+                '-v',
+                'error',
+                '-y',
+                '-ss',
+                moment,
+                *ffmpeg_input(source),
+                '-frames:v',
+                '1',
+                '-vf',
+                scale,
+                str(raw),
+            ],
             30,
+            read=[source],
+            write=[raw.parent],
         )
         if not raw.is_file():  # instant au-delà de la fin de la vidéo
             break
@@ -60,7 +105,12 @@ def _video_frame(source, raw):
             if ImageStat.Stat(candidate.convert('L')).mean[0] > 12:
                 break
     if not raw.is_file():
-        run_tool(['ffmpeg', '-v', 'error', '-i', str(source), '-frames:v', '1', '-vf', scale, str(raw)], 30)
+        run_tool(
+            ['ffmpeg', '-v', 'error', *ffmpeg_input(source), '-frames:v', '1', '-vf', scale, str(raw)],
+            30,
+            read=[source],
+            write=[raw.parent],
+        )
     return Image.open(raw)
 
 
@@ -84,6 +134,8 @@ def _pdf_first_page(source, work, is_office):
             str(work / 'page'),
         ],
         30,
+        read=[pdf_source],
+        write=[work],
     )
     return Image.open(work / 'page.jpg')
 
@@ -150,26 +202,23 @@ def needs_video_conversion(source):
     if suffix not in PROBED_VIDEO_EXTENSIONS or not shutil.which('ffprobe'):
         return False
     try:
-        with conversion_slot():
-            result = subprocess.run(
-                [
-                    'ffprobe',
-                    '-v',
-                    'error',
-                    '-select_streams',
-                    'v:0',
-                    '-show_entries',
-                    'stream=codec_name,bit_rate',
-                    '-of',
-                    'csv=p=0',
-                    str(source),
-                ],
-                check=True,
-                timeout=tool_timeout(15),
-                capture_output=True,
-                text=True,
-                stdin=subprocess.DEVNULL,
-            )
+        result = run_tool(
+            [
+                'ffprobe',
+                '-v',
+                'error',
+                '-select_streams',
+                'v:0',
+                '-show_entries',
+                'stream=codec_name,bit_rate',
+                '-of',
+                'csv=p=0',
+                *ffmpeg_input(source),
+            ],
+            15,
+            read=[source],
+            capture=True,
+        )
     except (subprocess.SubprocessError, OSError):
         return False
     codec, _, bit_rate = result.stdout.strip().partition(',')
@@ -202,15 +251,21 @@ def playable_video(source, audio=False):
     ensure_transcode_capacity(directory)
     try:
         process = subprocess.Popen(
-            [
-                'sh',
-                '-c',
-                AUDIO_TRANSCODE_SCRIPT if audio else TRANSCODE_SCRIPT,
-                'sh',
-                str(source),
-                str(part),
-                str(target),
-            ],
+            wrap(
+                [
+                    'sh',
+                    '-c',
+                    AUDIO_TRANSCODE_SCRIPT if audio else TRANSCODE_SCRIPT,
+                    'sh',
+                    DEMUXERS.get(source.suffix.lower(), DEFAULT_DEMUXERS),
+                    str(source),
+                    str(part),
+                    str(target),
+                ],
+                read=[source],
+                write=[directory],
+            ),
+            preexec_fn=limits(TRANSCODE_STALE_SECONDS),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

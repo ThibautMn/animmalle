@@ -578,3 +578,55 @@ requête, aperçu servi du cache au 2ᵉ appel sans relancer LibreOffice, créne
 transcodages limités, purge LRU, export en fichier temporaire, dédoublonnage, plafond d’export, PDF sous le délai
 Gunicorn). 152 tests backend réussis avec `-W error::ResourceWarning`, 25 tests installation réussis,
 `ruff check` et `ruff format` sans erreur. Outils externes simulés ; LibreOffice et ffmpeg réels non exercés.
+
+## Sécurité — chantier 3 : traitement de fichiers non fiables (8 décembre 2026)
+
+Constat : les fichiers téléversés par tout utilisateur authentifié étaient passés à ffmpeg, ffprobe, LibreOffice et
+pdftoppm avec les droits du backend (qui lit le YAML : mots de passe, `secret_key`), et seule l’extension était
+contrôlée. ffmpeg détecte le format par le contenu : une playlist HLS/concat nommée `.mp4` pouvait lire des fichiers
+locaux ou ouvrir des connexions réseau.
+
+Changements :
+- **Contrôle du contenu à l’upload** (`files/storage.py:content_matches`, appelé par `store_upload`, donc aussi pour
+  les médias importés de TaxHub) : PDF (`%PDF-`), images (Pillow décode et le format correspond à l’extension),
+  OOXML/ODF/ZIP (structure d’archive), OLE (`doc`/`xls`/`ppt`), RTF, MP4/M4V/MOV (boîte `ftyp`…), AVI (`RIFF…AVI `),
+  WMA/WMV (en-tête ASF), MP3. Incohérence → 422 « Le contenu du fichier ne correspond pas à son extension. »
+  Une extension sans règle (ajoutée au YAML) n’est pas contrôlée. Le fichier temporaire est supprimé.
+- **ffmpeg/ffprobe** (`files/previews.py:ffmpeg_input`) : `-protocol_whitelist file` et
+  `-format_whitelist <démultiplexeurs de l’extension>` (ex. `avi`, `asf`, `mov,mp4,m4a,3gp,3g2,mj2`) ; liste par
+  défaut sans `hls` ni `concat`. Mêmes options dans les scripts de transcodage. Options vérifiées avec
+  ffmpeg 5.1.9 (Debian 12), où elles existent bien (`ffmpeg -h full`).
+- **Bac à sable** (`files/sandbox.py`, appliqué par `run_tool` et par le transcodage en arrière-plan) : si `bwrap`
+  (bubblewrap) est installé, chaque outil s’exécute sans réseau (`--unshare-all`), avec un environnement vide, un
+  système de fichiers réduit à `/usr`, aux liens `/bin`/`/lib*` et à quelques fichiers de `/etc` (polices,
+  `ld.so.cache`, `passwd`…), le fichier source en lecture seule et **un seul dossier de travail en écriture**.
+  Le YAML, les uploads et le reste du disque ne sont pas visibles. En plus, avec ou sans `bwrap` : `RLIMIT_CPU`
+  (délai de l’outil), `RLIMIT_AS` (`backend.sandbox_memory_mb`), `RLIMIT_FSIZE` (2 Gio) et pas de fichier `core`.
+- Aucun utilisateur système dédié n’est exigé : le bac à sable le remplace pour l’accès au YAML.
+
+Nouveaux paramètres YAML (exemple mis à jour) : `backend.sandbox` (`auto` par défaut : `bwrap` s’il est présent,
+sinon avertissement unique dans le journal et exécution sans isolation ; `bwrap` : obligatoire, les conversions
+échouent sinon ; `none`), `backend.sandbox_memory_mb` (4096).
+
+**Actions d’exploitation** :
+- installer `bubblewrap` sur le serveur de production (`apt install bubblewrap`) et mettre `sandbox: bwrap` pour
+  refuser tout traitement non isolé ; vérifier que les espaces de noms utilisateur non privilégiés sont autorisés
+  (`sysctl kernel.unprivileged_userns_clone`, AppArmor sur Ubuntu ≥ 23.10) ;
+- `installation/config_principal.yaml` en 600, propriétaire du seul compte du backend ; les outils ne tournent
+  jamais sous un autre compte, mais ne voient pas ce fichier dans le bac à sable ;
+- LibreOffice a besoin d’un profil inscriptible : il est créé dans le dossier de travail temporaire de chaque
+  conversion, jamais dans le `HOME` du compte.
+
+Limites connues : sans `bwrap` (mode `none` ou absent), seule la liste blanche ffmpeg et les limites de ressources
+protègent ; les liens externes d’un document bureautique ne sont bloqués que par l’absence de réseau du bac à sable.
+`RLIMIT_AS` est un plafond par processus, pas par groupe ; `preexec_fn` est utilisé (Gunicorn en workers synchrones,
+sans fil d’exécution concurrent dans le worker).
+
+Validation : `tests/test_isolation.py` (19 tests : playlist `#EXTM3U` déguisée en `.mp4`/`.avi`/`.wma`/`.mp3`
+refusée, incohérences extension/contenu refusées, fichiers valides acceptés, options de liste blanche présentes dans
+ffprobe et les scripts de transcodage, commande `bwrap` sans réseau ni YAML, repli `auto` et échec `bwrap`
+obligatoire, limites de ressources, paramètres invalides ; et, exécutés réellement : `bwrap` masque le YAML, le
+fichier source est en lecture seule, le réseau de l’hôte est inaccessible, ffprobe refuse une playlist locale sans
+en divulguer le contenu). Vérification manuelle réelle sous `bwrap` avec les limites : ffmpeg (vignette), ffprobe,
+LibreOffice (conversion en PDF) et pdftoppm fonctionnent. 171 tests backend réussis, `ruff check` et `ruff format`
+sans erreur. Les tests existants envoient désormais des contenus valides (`tests/base.py:sample`).
