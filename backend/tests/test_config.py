@@ -44,6 +44,25 @@ class ValidateursTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'absente ou illisible'):
                 config._read_yaml(Path(tmp) / 'absent.yaml')
 
+    def test_secrets_faibles_ou_d_exemple(self):
+        for value in ('court', 'REMPLACER', 'remplacer-moi-vite', 'changeme-1234', 'Exemple-de-mdp', None, 12345678):
+            with self.assertRaisesRegex(ValueError, 'postgresql.password'):
+                config._check_secret(value, 'postgresql.password')
+        config._check_secret('Zq7-vrai-secret', 'postgresql.password')
+
+    def test_mot_de_passe_postgresql(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'c.yaml'
+            base = 'postgresql:\n  host: h\n  port: 5432\n  database: d\n  username: u\n  password: '
+            path.write_text(base + 'REMPLACER\n')
+            with self.assertRaisesRegex(ValueError, 'postgresql.password'):
+                config.load_database_url(path)
+            path.write_text(base + 'abc\n')
+            with self.assertRaisesRegex(ValueError, 'postgresql.password'):
+                config.load_database_url(path)
+            path.write_text(base + 'un-vrai-secret\n')
+            self.assertEqual(config.load_database_url(path).password, 'un-vrai-secret')
+
 
 if __name__ == '__main__':
     unittest.main()

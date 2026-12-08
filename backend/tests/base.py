@@ -250,7 +250,7 @@ class ApiTestCase(unittest.TestCase):
             'provider_name': 'Échange',
             'discovery_url': 'https://idp.test/.well-known/openid-configuration',
             'client_id': 'cid',
-            'client_secret': 'secret',
+            'client_secret': 'secret-oidc-test',
             'only_oidc_connexion': only,
         }
         self.config_path.write_text(yaml.safe_dump(self.settings))

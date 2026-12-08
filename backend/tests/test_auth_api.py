@@ -215,7 +215,7 @@ class AuthApiTests(ApiTestCase):
             self.app.extensions['settings']['auth'] = config
             with self.assertRaises(ServiceUnavailable):
                 directory_has('email', 'a@b.fr')
-            config['ldap'].update(service_bind_dn='reader', service_password='test')
+            config['ldap'].update(service_bind_dn='reader', service_password='test-service-pw')
             connection = factory.return_value
             connection.bind.return_value = True
             connection.search.return_value = True
@@ -331,7 +331,14 @@ class AuthApiTests(ApiTestCase):
         from animmalle.auth import authenticate, directory_users
 
         config = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())['auth']
-        config['ldap'].update(ssl=False, start_tls=False, port=389, service_bind_dn='reader', service_password='test')
+        config['ldap'].update(
+            ssl=False,
+            start_tls=False,
+            allow_plaintext=True,
+            port=389,
+            service_bind_dn='reader',
+            service_password='test-service-pw',
+        )
         self.app.extensions['settings']['auth'] = config
         entry = MagicMock()
         entry.entry_attributes_as_dict = {'cn': ['Alice'], 'memberOf': []}
@@ -377,7 +384,7 @@ class AuthApiTests(ApiTestCase):
         from animmalle.auth import authenticate, directory_users
 
         config = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())['auth']
-        config['ldap'].update(ssl=False, service_bind_dn='reader', service_password='test')
+        config['ldap'].update(ssl=False, service_bind_dn='reader', service_password='test-service-pw')
         self.app.extensions['settings']['auth'] = config
         with self.app.app_context(), patch('ldap3.Connection') as factory:
             connection = factory.return_value
@@ -396,3 +403,25 @@ class AuthApiTests(ApiTestCase):
         with patch('ldap3.Tls') as tls:
             directory_tls({'ca_certs_file': '/test/authority.pem'})
             tls.assert_called_once_with(validate=ssl.CERT_REQUIRED, ca_certs_file='/test/authority.pem')
+
+    def test_ldap_plaintext_and_weak_secrets_refused(self):
+        example = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())['auth']
+
+        def check(message, **ldap):
+            settings = copy.deepcopy(self.settings)
+            settings['auth'] = copy.deepcopy(example)
+            settings['auth']['ldap'].update(ldap)
+            self.config_path.write_text(yaml.safe_dump(settings))
+            if message is None:
+                return load_settings(self.config_path)
+            with self.assertRaisesRegex(ValueError, message):
+                load_settings(self.config_path)
+
+        check('en clair', ssl=False, start_tls=False)
+        check('allow_plaintext', allow_plaintext='oui')
+        with self.assertLogs('animmalle.config', 'WARNING'):
+            check(None, ssl=False, start_tls=False, allow_plaintext=True)
+        check(None, ssl=False, start_tls=True)
+        check('service_password', service_bind_dn='reader', service_password='court')
+        check('service_password', service_bind_dn='reader', service_password='REMPLACER-par-un-vrai')
+        check(None, service_bind_dn='reader', service_password='un-vrai-mot-de-passe')

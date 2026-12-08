@@ -218,11 +218,11 @@ class SchemaTests(unittest.TestCase):
             path = Path(directory) / 'config.yaml'
             path.write_text(
                 'postgresql:\n  host: localhost\n  port: 5432\n  database: test\n'
-                '  username: test\n  password: "a@b%/"\n'
+                '  username: test\n  password: "a@b%/-secret"\n'
             )
             url = load_database_url(path)
-            self.assertEqual(url.password, 'a@b%/')
-            self.assertNotIn('a@b%/', str(url))
+            self.assertEqual(url.password, 'a@b%/-secret')
+            self.assertNotIn('a@b%/-secret', str(url))
             path.write_text('postgresql:\n  port: true\n')
             with self.assertRaises(ValueError):
                 load_database_url(path)

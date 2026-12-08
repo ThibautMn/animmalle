@@ -105,6 +105,9 @@ auth:
     # Utilisé seulement si ssl: false. false autorise LDAP sans chiffrement.
     # Absent : true, pour conserver le comportement des configurations existantes.
     start_tls: true
+    # Développement uniquement : true autorise ssl: false avec start_tls: false (mots de passe en clair sur le
+    # réseau) ; sinon cette combinaison est refusée au démarrage. Absent : false.
+    allow_plaintext: false
     # Facultatif : chaîne des autorités de confiance en PEM (jamais une clé privée).
     # Chemin absolu ou relatif à la racine du dépôt ; vide utilise la confiance système.
     ca_certs_file: ''

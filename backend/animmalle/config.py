@@ -1,5 +1,6 @@
 """Lecture de la connexion depuis l'unique configuration YAML centrale."""
 
+import logging
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -9,6 +10,11 @@ from sqlalchemy.engine import URL
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / 'installation' / 'config_principal.yaml'
 
+
+logger = logging.getLogger(__name__)
+
+SECRET_MIN_LENGTH = 8
+PLACEHOLDER_PREFIXES = ('REMPLACER', 'CHANGEME', 'CHANGE_ME', 'CHANGE-ME', 'EXAMPLE', 'EXEMPLE', 'PASSWORD')
 
 ROOT = CONFIG_PATH.parents[1]
 DEFAULT_BANNERS = 'backend/bannières'
@@ -65,6 +71,16 @@ def _single_line(value):
     return isinstance(value, str) and '\n' not in value and '\r' not in value
 
 
+def _check_secret(value, name):
+    """Refuse un secret trop court ou resté à une valeur d'exemple (« REMPLACER… », « changeme »…)."""
+    if (
+        not isinstance(value, str)
+        or len(value) < SECRET_MIN_LENGTH
+        or value.strip().upper().replace(' ', '').startswith(PLACEHOLDER_PREFIXES)
+    ):
+        raise ValueError(f'{name} : secret de {SECRET_MIN_LENGTH} caractères minimum, sans valeur d’exemple, requis.')
+
+
 def _section(data, name):
     value = data.get(name, {})
     if not isinstance(value, dict):
@@ -85,6 +101,7 @@ def load_database_url(path=CONFIG_PATH):
             raise ValueError(f'Champ postgresql.{key} requis et non vide.')
     if not _is_port(pg.get('port')):
         raise ValueError('Port PostgreSQL invalide.')
+    _check_secret(pg['password'], 'postgresql.password')
     return URL.create(
         'postgresql+psycopg',
         username=pg['username'],
@@ -165,6 +182,17 @@ def _validate_ldap_auth(auth):
         raise ValueError('Configuration LDAP invalide.')
     if not _is_bool(ldap.get('start_tls', True)):
         raise ValueError('auth.ldap.start_tls doit être un booléen.')
+    if not _is_bool(ldap.setdefault('allow_plaintext', False)):
+        raise ValueError('auth.ldap.allow_plaintext doit être un booléen.')
+    if not ldap['ssl'] and not ldap.get('start_tls', True):
+        if not ldap['allow_plaintext']:
+            raise ValueError(
+                'auth.ldap : ssl et start_tls désactivés transmettraient les mots de passe en clair ; '
+                'activer l’un des deux (allow_plaintext: true réservé au développement).'
+            )
+        logger.warning('LDAP sans chiffrement (auth.ldap.allow_plaintext) : mots de passe transmis en clair.')
+    if ldap.get('service_password') not in (None, ''):
+        _check_secret(ldap['service_password'], 'auth.ldap.service_password')
 
 
 def _validate_auth(auth):
@@ -216,6 +244,7 @@ def validate_oidc(auth, public):
             raise ValueError('auth.oidc.endpoint_origins doit être en https.')
         if not cfg['client_secret']:
             raise ValueError('auth.oidc.client_secret requis.')
+        _check_secret(cfg['client_secret'], 'auth.oidc.client_secret')
         if auth['mode'] == 'ldap' and not (
             auth.get('ldap', {}).get('service_bind_dn') and auth['ldap'].get('service_password')
         ):

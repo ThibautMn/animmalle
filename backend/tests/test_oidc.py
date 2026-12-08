@@ -44,7 +44,7 @@ class ConfigTests(ApiTestCase):
     def validate(self, **oidc_cfg):
         auth = {
             'mode': 'local',
-            'oidc': {'discovery_url': DISCOVERY, 'client_id': 'c', 'client_secret': 's', **oidc_cfg},
+            'oidc': {'discovery_url': DISCOVERY, 'client_id': 'c', 'client_secret': 'secret-oidc-test', **oidc_cfg},
         }
         config.validate_oidc(auth, {'frontend_url': 'https://front.test'})
         return auth['oidc']

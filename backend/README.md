@@ -878,3 +878,26 @@ système laissées en place.
 Vérifications exécutées : nouveau `test_thesaurus_label_cannot_hit_system_images_or_break_paths` ; test existant
 `test_pictogram_upload_replace_rename_delete` adapté (le libellé `a/b` est désormais refusé) ; suite complète :
 232 tests réussis, `ruff check` et `ruff format` sans erreur.
+
+## Sécurité — chantier 13 : configuration LDAP et dépendances (8 décembre 2026)
+
+Constat : `ssl: false` avec `start_tls: false` envoyait les mots de passe des agents en clair ; des secrets vides,
+très courts ou laissés à l’exemple (`REMPLACER`) étaient acceptés.
+
+Correctif (`config.py`) :
+- cette combinaison LDAP est refusée au démarrage, sauf `auth.ldap.allow_plaintext: true` (nouveau booléen,
+  développement uniquement, `false` par défaut) qui journalise un avertissement ;
+- `postgresql.password`, `auth.ldap.service_password` (si renseigné) et `auth.oidc.client_secret` : 8 caractères
+  minimum et pas de valeur d’exemple (préfixes `REMPLACER`, `CHANGEME`, `CHANGE_ME`, `CHANGE-ME`, `EXAMPLE`,
+  `EXEMPLE`, `PASSWORD`, sans tenir compte de la casse).
+
+Action d’exploitation : une configuration LDAP sans chiffrement existante doit activer `ssl` ou `start_tls`
+(recommandé), ou ajouter `allow_plaintext: true` ; vérifier aussi la longueur des trois secrets ci-dessus.
+
+Audit des dépendances : `pip-audit` (outil de développement, dans `requirements-dev.txt`, absent de la production) :
+`.venv/bin/pip-audit -r backend/requirements.txt`. Résultat du 2026-12-08 : *No known vulnerabilities found*,
+aucune version modifiée.
+
+Vérifications exécutées : nouveaux tests `test_ldap_plaintext_and_weak_secrets_refused`,
+`test_secrets_faibles_ou_d_exemple`, `test_mot_de_passe_postgresql` ; valeurs de test trop courtes allongées ;
+suite complète : 235 tests réussis, `ruff check` et `ruff format` sans erreur.
