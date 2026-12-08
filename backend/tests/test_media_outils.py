@@ -2,8 +2,9 @@
 
 import io
 import json
+import urllib.request
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from zipfile import ZipFile
 
 from base import ApiTestCase, sample
@@ -79,6 +80,13 @@ class MediaOutilsTests(ApiTestCase):
         self.assertEqual(self.mutate('delete', f'/api/outils/{key}').status_code, 204)
         self.assertEqual(self.client.get(f'/api/outils/{key}').status_code, 404)
 
+    def setUp(self):
+        super().setUp()
+        from animmalle import taxhub
+
+        taxhub._search_cache.clear()
+        self.client.application.extensions['settings']['taxhub']['media_hosts'] = ['taxhub.test']
+
     def test_taxhub_search_media_and_import(self):
         from animmalle import taxhub
 
@@ -101,12 +109,15 @@ class MediaOutilsTests(ApiTestCase):
                 return json.dumps(taxa).encode()
             if 'bycdref/92' in url:
                 return json.dumps(medias).encode()
+            raise AssertionError(url)
+
+        def fake_media(url, limit):
             self.assertEqual(url, 'https://taxhub.test/static/medias/92%20Salamandre.jpg')
             buffer = io.BytesIO()
             Image.new('RGB', (4, 4)).save(buffer, 'JPEG')
             return buffer.getvalue()
 
-        with patch.object(taxhub, '_get', fake):
+        with patch.object(taxhub, '_get', fake), patch.object(taxhub, '_fetch_media', fake_media):
             self.assertEqual(
                 [item['cd_ref'] for item in self.client.get('/api/taxhub/taxa?q=sala').json['items']], [92]
             )
@@ -231,3 +242,108 @@ class MediaOutilsTests(ApiTestCase):
         )
         self.client.application.extensions['settings']['taxhub'] = {'api_url': 'https://t.test'}
         self.assertTrue(self.client.get('/api/files/config').json['taxhub_enabled'])
+
+
+class TaxhubSecurityTest(ApiTestCase):
+    """Chantier 8 : liste blanche d'hôtes, adresses publiques, pas de redirection, type de contenu, débit."""
+
+    def setUp(self):
+        super().setUp()
+        from animmalle import taxhub
+
+        taxhub._search_cache.clear()
+        self.taxhub = taxhub
+        self.cfg = self.client.application.extensions['settings']['taxhub']
+        self.cfg.update(api_url='https://api.taxhub.test/api', media_hosts=['medias.test'], allow_private_network=False)
+        self.login('admin')
+
+    def run_in_app(self, function):
+        with self.client.application.test_request_context():
+            return function()
+
+    def rows(self, url):
+        return [{'id_media': 5, 'titre': 'T', 'id_type': 2, 'media_url': url}]
+
+    def media_ids(self, url):
+        with patch.object(self.taxhub, '_get', lambda *_: json.dumps(self.rows(url)).encode()):
+            return [m['id_media'] for m in self.client.get('/api/taxhub/taxa/92/media').json['items']]
+
+    def test_media_host_whitelist(self):
+        self.assertEqual(self.media_ids('https://medias.test/a.jpg'), [5])
+        self.assertEqual(self.media_ids('https://api.taxhub.test/a.jpg'), [5])
+        self.assertEqual(self.media_ids('http://127.0.0.1/a.jpg'), [])
+        self.assertEqual(self.media_ids('https://autre.test/a.jpg'), [])
+        self.assertEqual(self.media_ids('https://medias.test@evil.test/a.jpg'), [])
+        self.assertEqual(self.media_ids('ftp://medias.test/a.jpg'), [])
+
+    def test_import_from_other_host_is_refused(self):
+        with patch.object(self.taxhub, '_get', lambda *_: json.dumps(self.rows('https://autre.test/a.jpg')).encode()):
+            response = self.mutate('post', '/api/taxhub/import', {'cd_ref': 92, 'id_media': 5, 'fk_type_mat_id': 6})
+        self.assertEqual(response.status_code, 404)
+
+    def test_private_addresses_are_refused_after_resolution(self):
+        for address in ('127.0.0.1', '10.0.0.5', '169.254.169.254', '::1', 'fe80::1'):
+            with patch.object(self.taxhub, '_addresses', lambda host, a=address: {a}):
+                with self.assertRaises(Exception) as caught:
+                    self.run_in_app(lambda: self.taxhub._fetch_media('https://medias.test/a.jpg', 1000))
+                self.assertEqual(caught.exception.code, 422)
+        with patch.object(self.taxhub, '_addresses', lambda host: {'93.184.216.34', '10.0.0.5'}):
+            with self.assertRaises(Exception) as caught:  # noqa: B017 (HTTPException de Werkzeug)
+                self.run_in_app(lambda: self.taxhub._fetch_media('https://medias.test/a.jpg', 1000))
+            self.assertEqual(caught.exception.code, 422)
+
+    def test_private_network_can_be_allowed(self):
+        self.cfg['allow_private_network'] = True
+        with (
+            patch.object(self.taxhub, '_addresses', lambda host: {'10.0.0.5'}),
+            patch.object(self.taxhub, '_read', lambda url, limit, media=False: b'ok'),
+        ):
+            self.assertEqual(self.run_in_app(lambda: self.taxhub._fetch_media('https://medias.test/a.jpg', 10)), b'ok')
+
+    def test_redirects_are_never_followed(self):
+        handler = next(h for h in self.taxhub._opener.handlers if isinstance(h, self.taxhub._NoRedirect))
+        self.assertIsNone(handler.redirect_request(None, None, 302, 'Found', {}, 'http://127.0.0.1/'))
+        self.assertFalse(any(type(h) is urllib.request.HTTPRedirectHandler for h in self.taxhub._opener.handlers))
+
+    def test_content_type_is_checked(self):
+        for content_type, status in (('image/jpeg', None), ('application/pdf', None), ('text/html', 422)):
+            response = MagicMock()
+            response.headers.get_content_type.return_value = content_type
+            response.read.return_value = b'x'
+            response.__enter__.return_value = response
+            with patch.object(self.taxhub._opener, 'open', return_value=response):
+                if status is None:
+                    read = self.run_in_app(lambda: self.taxhub._read('https://medias.test/a', 10, True))
+                    self.assertEqual(read, b'x')
+                else:
+                    with self.assertRaises(Exception) as caught:
+                        self.run_in_app(lambda: self.taxhub._read('https://medias.test/a', 10, True))
+                    self.assertEqual(caught.exception.code, status)
+
+    def test_search_is_cached_and_throttled(self):
+        calls = []
+
+        def fake(url, limit):
+            calls.append(url)
+            return b'[]'
+
+        self.client.application.extensions['settings']['backend']['heavy_requests_per_minute'] = 3
+        with patch.object(self.taxhub, '_get', fake):
+            for _ in range(5):
+                self.assertEqual(self.client.get('/api/taxhub/taxa?q=sala').status_code, 200)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(self.client.get('/api/taxhub/taxa?q=loup').status_code, 200)
+            self.assertEqual(self.client.get('/api/taxhub/taxa?q=lynx').status_code, 200)
+            response = self.client.get('/api/taxhub/taxa?q=blaireau')
+        self.assertEqual(response.status_code, 429)
+        self.assertIn('Retry-After', response.headers)
+
+    def test_config_validation(self):
+        from animmalle import config
+
+        for bad in ({'media_hosts': 'x'}, {'media_hosts': ['a/b']}, {'allow_private_network': 'oui'}):
+            with self.assertRaises(ValueError):
+                config._validate_taxhub({'taxhub': {'api_url': 'https://t.test', **bad}})
+        data = {'taxhub': {'api_url': 'https://t.test', 'media_hosts': ['Medias.Test']}}
+        config._validate_taxhub(data)
+        self.assertEqual(data['taxhub']['media_hosts'], ['medias.test'])

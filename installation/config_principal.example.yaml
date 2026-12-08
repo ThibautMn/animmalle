@@ -185,6 +185,12 @@ paths:
 taxhub:
   # Adresse de base de l'API TaxHub (HTTP ou HTTPS), la barre finale est ignorée.
   api_url: https://appli.cevennes-parcnational.net/geonature/api/taxhub/api
+  # Hôtes supplémentaires dont les médias peuvent être importés (l'hôte de api_url l'est toujours) ; vide par défaut.
+  # Aucune redirection n'est suivie : l'adresse du média doit être directement sur l'un de ces hôtes.
+  # media_hosts: []
+  # false (défaut) : refuse les médias dont l'hôte se résout vers une adresse privée, locale ou link-local.
+  # Mettre true seulement si TaxHub est volontairement sur le réseau interne.
+  # allow_private_network: false
 # Envois SMTP : mots de passe des comptes extérieurs (indispensable pour eux), animations à valider
 # (envoyées à tous les comptes administrateurs), nouveaux commentaires (au créateur de
 # l’animation) et notifications de pages.

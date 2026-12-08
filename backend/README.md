@@ -777,3 +777,30 @@ si les points d'accès sont sur un autre domaine.
 Validation : `tests/test_oidc.py` (15 tests : http refusée, localhost avec drapeau, endpoint hors origine, issuer différent, cache expiré,
 503 sur document invalide, id_token valide/refusé, claim configurée sans repli). 217 tests backend et installation réussis,
 `ruff check` sans erreur. Non exercé : fournisseur OpenID réel.
+
+## Sécurité — chantier 8 : SSRF et amplification via TaxHub (8 décembre 2026)
+
+Constat : l'URL de média renvoyée par TaxHub était téléchargée quel que soit son hôte, avec suivi des redirections,
+sans contrôle du type reçu ; chaque recherche interrogeait TaxHub sans cache ni limite de débit.
+
+Changements (`animmalle/taxhub.py`, `config._validate_taxhub`) :
+- **Liste blanche d'hôtes** : seul l'hôte de `taxhub.api_url` et ceux de `taxhub.media_hosts` (facultatif, vide par défaut)
+  sont acceptés ; les autres médias ne sont plus listés et leur import répond 404. Schéma http/https uniquement, sans identifiants.
+- **Adresses publiques** : le nom d'hôte est résolu avant le téléchargement, toute adresse privée, locale ou link-local est refusée (422).
+  `taxhub.allow_private_network: true` lève ce contrôle si TaxHub est volontairement interne.
+- **Aucune redirection** suivie (API TaxHub comme médias).
+- **Type de contenu** vérifié avant `store_upload` : `image/*`, `video/*`, `audio/*` ou `application/pdf`, sinon 422
+  (le contrôle extension/contenu du chantier 3 s'applique ensuite).
+- **Débit** : le code ne lance plus de requêtes parallèles (la recherche est une requête unique depuis le 7 décembre). Les résultats sont
+  mis en cache 5 min par processus (200 entrées) ; une recherche non cachée et un import comptent dans `backend.heavy_requests_per_minute`
+  (429 avec `Retry-After`).
+
+**Limite connue** : la résolution DNS est contrôlée juste avant la connexion, pas épinglée ; un DNS malveillant changeant de réponse entre
+les deux (rebinding) n'est pas couvert. La liste blanche, limitée à des hôtes de confiance, réduit ce risque.
+
+**Actions d'exploitation** : si les médias sont servis par un autre hôte que l'API TaxHub, l'ajouter à `taxhub.media_hosts`
+(sinon plus aucun média ne s'affichera) ; si TaxHub est sur le réseau interne, `allow_private_network: true`.
+
+Validation : `tests/test_media_outils.py::TaxhubSecurityTest` (liste blanche, import hors hôte → 404, adresses privées refusées, option
+réseau privé, redirections désactivées, type de contenu, cache et 429, validation de la configuration). 225 tests backend réussis,
+`ruff check` sans erreur. Non exercé : TaxHub réel.

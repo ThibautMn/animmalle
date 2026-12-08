@@ -1,16 +1,26 @@
 """Client minimal de l'API TaxHub du PNC : recherche Taxref, médias d'un taxon, import d'un média."""
 
 import io
+import ipaddress
 import json
+import socket
+import time
 import unicodedata
+import urllib.request
 from pathlib import PurePosixPath
 from urllib.error import URLError
 from urllib.parse import quote, unquote, urlencode, urlsplit
-from urllib.request import Request, urlopen
 
 from flask import abort, current_app
 
+from . import ratelimit
+
 TIMEOUT = 15
+SEARCH_CACHE_SECONDS = 300
+SEARCH_CACHE_SIZE = 200
+# Types de contenu acceptés pour un média importé (TaxHub : images, sons, vidéos, documents PDF).
+MEDIA_TYPES = ('image/', 'video/', 'audio/', 'application/pdf')
+_search_cache = {}  # (processus) saisie normalisée -> (échéance, résultats)
 MIN_SEARCH_CHARS = 3  # longueur minimale d'une saisie pour interroger TaxHub
 
 
@@ -25,16 +35,64 @@ def api_url():
     return current_app.extensions['settings']['taxhub']['api_url']
 
 
-def _get(url, limit):
-    request = Request(url, headers={'Accept': '*/*', 'User-Agent': 'animmalle'})
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Une redirection contournerait la liste blanche d'hôtes et le contrôle des adresses : refusée."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
+
+def _read(url, limit, media=False):
+    request = urllib.request.Request(url, headers={'Accept': '*/*', 'User-Agent': 'animmalle'})
     try:
-        with urlopen(request, timeout=TIMEOUT) as response:
+        with _opener.open(request, timeout=TIMEOUT) as response:
+            kind = response.headers.get_content_type() if media else ''
             content = response.read(limit + 1)
     except (URLError, OSError, ValueError):
         abort(502, description='TaxHub est indisponible.')
     if len(content) > limit:
         abort(422, description='Fichier trop volumineux.')
+    if media and not kind.startswith(MEDIA_TYPES):
+        abort(422, description='Le fichier TaxHub n’est pas un média accepté.')
     return content
+
+
+def _get(url, limit):
+    """Réponse de l'API TaxHub (adresse de la configuration), sans suivre de redirection."""
+    return _read(url, limit)
+
+
+def _addresses(host):
+    """Adresses IP du nom d'hôte (surchargé par les tests)."""
+    try:
+        return {info[4][0] for info in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)}
+    except OSError:
+        return set()
+
+
+def _media_hosts():
+    """Hôtes autorisés pour les médias : celui de `taxhub.api_url` et `taxhub.media_hosts`."""
+    cfg = current_app.extensions['settings']['taxhub']
+    return {urlsplit(cfg['api_url']).hostname, *cfg.get('media_hosts', [])}
+
+
+def _media_url_allowed(url):
+    parts = urlsplit(url)
+    return parts.scheme in ('http', 'https') and not parts.username and parts.hostname in _media_hosts()
+
+
+def _fetch_media(url, limit):
+    """Télécharge un média : hôte de la liste blanche, adresses publiques (sauf `allow_private_network`)."""
+    if not _media_url_allowed(url):
+        abort(422, description='Adresse de média non autorisée.')
+    if not current_app.extensions['settings']['taxhub']['allow_private_network']:
+        addresses = _addresses(urlsplit(url).hostname)
+        if not addresses or not all(ipaddress.ip_address(item.split('%')[0]).is_global for item in addresses):
+            abort(422, description='Adresse de média non autorisée.')
+    return _read(url, limit, media=True)
 
 
 def _json(path, params=None):
@@ -82,6 +140,20 @@ def _sort_key(item, term=''):
 
 
 def search_taxa(term):
+    """Résultats mis en cache quelques minutes (par processus) ; les recherches distinctes sont limitées par compte."""
+    key = _plain(term.strip())
+    cached = _search_cache.get(key)
+    if cached and cached[0] > time.monotonic():
+        return cached[1]
+    ratelimit.throttle_heavy()
+    items = _search(term)
+    if len(_search_cache) >= SEARCH_CACHE_SIZE:
+        _search_cache.clear()
+    _search_cache[key] = (time.monotonic() + SEARCH_CACHE_SECONDS, items)
+    return items
+
+
+def _search(term):
     rows = _json(
         'taxref/allnamebylist',
         {'id_list': ID_LIST_PNC, 'have_media': 'true', 'search_name': term, 'limit': MAX_CANDIDATES},
@@ -129,7 +201,7 @@ def media_list(cd_ref):
         for row in rows
         if isinstance(row, dict)
         and type(row.get('id_media')) is int
-        and urlsplit(row.get('media_url') or row.get('url') or '').scheme in ('http', 'https')
+        and _media_url_allowed(row.get('media_url') or row.get('url') or '')
     ]
 
 
@@ -142,12 +214,14 @@ class Download:
 
 
 def download_media(cd_ref, id_media, limit):
-    """Télécharge un média déjà publié par TaxHub pour ce taxon ; aucune URL libre n'est acceptée."""
+    """Télécharge un média déjà publié par TaxHub pour ce taxon ; aucune URL libre n'est acceptée
+    (hôte de la liste blanche, pas de redirection, type de contenu vérifié)."""
     media = next((item for item in media_list(cd_ref) if item['id_media'] == id_media), None)
     if media is None:
         abort(404, description='Média TaxHub introuvable.')
+    ratelimit.throttle_heavy()
     parts = urlsplit(media['url'])
     name = PurePosixPath(unquote(parts.path)).name
     # Espaces ou accents du chemin source : réencodage avant la requête.
     url = parts._replace(path=quote(unquote(parts.path))).geturl()
-    return media, Download(name, _get(url, limit))
+    return media, Download(name, _fetch_media(url, limit))

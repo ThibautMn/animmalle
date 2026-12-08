@@ -316,6 +316,13 @@ def _validate_taxhub(data):
         taxhub['api_url'] = url.rstrip('/')
     else:
         raise ValueError('taxhub.api_url doit être une adresse HTTP(S).')
+    hosts = taxhub.setdefault('media_hosts', [])
+    pattern = re.compile(r'[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?')
+    if not isinstance(hosts, list) or not all(isinstance(h, str) and pattern.fullmatch(h) for h in hosts):
+        raise ValueError('taxhub.media_hosts doit être une liste de noms d’hôtes.')
+    taxhub['media_hosts'] = [host.lower() for host in hosts]
+    if not _is_bool(taxhub.setdefault('allow_private_network', False)):
+        raise ValueError('taxhub.allow_private_network doit être un booléen.')
 
 
 def _validate_mail(data):
