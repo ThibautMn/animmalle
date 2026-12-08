@@ -49,6 +49,11 @@ def rich_attribute(tag, attribute, value):
     return value
 
 
+# Même critère que `toRichHtml` (frontend/lib/richtext.mjs) : sans balise reconnue, le texte est du texte brut
+# que le frontend échappe lui-même ; avec balise, il est injecté tel quel (v-html) et doit donc être nettoyé.
+HTML_TAG = re.compile(r'<(p|br|ul|ol|li|strong|em|u|a|h[1-6]|b|i|table|hr)(\s[^>]*)?/?>', re.IGNORECASE)
+
+
 def clean_rich(value):
     """HTML réduit aux éléments et attributs que produit l'éditeur WYSIWYG."""
     return nh3.clean(
@@ -74,8 +79,21 @@ def clean_rich(value):
     )
 
 
+def sanitize_rich(value):
+    """Nettoie un champ riche déjà stocké : le HTML est réduit, le texte brut (sans balise) reste inchangé.
+
+    Idempotente sur un contenu déjà propre (pas de double échappement du texte brut).
+    """
+    if not isinstance(value, str) or not HTML_TAG.search(value):
+        return value
+    return clean_rich(value)
+
+
 class RichText(fields.String):
-    """Texte issu de l'éditeur WYSIWYG : HTML nettoyé ; le texte brut reste inchangé."""
+    """Texte issu de l'éditeur WYSIWYG : HTML nettoyé à l'entrée et à la sortie ; le texte brut reste inchangé."""
+
+    def _serialize(self, value, attr, obj, **kwargs):
+        return sanitize_rich(super()._serialize(value, attr, obj, **kwargs))
 
     def _deserialize(self, value, attr, data, **kwargs):
         return clean_rich(super()._deserialize(value, attr, data, **kwargs))

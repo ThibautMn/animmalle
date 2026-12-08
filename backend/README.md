@@ -517,3 +517,28 @@ table `taxon_media` (migration `0015_suppression_taxon_media`, réversible). Les
 ce cache sont donc périmés. À faire en production : `alembic upgrade head`.
 
 Validation : 137 tests backend réussis, `ruff check` sans erreur. Aucun appel réel à TaxHub n’a été fait.
+
+## Sécurité — chantier 1 : XSS stocké (8 décembre 2026)
+
+Constat : le HTML n’était nettoyé qu’à l’entrée ; les champs riches déjà en base (dump historique, insertion
+hors API) étaient renvoyés bruts et injectés par le frontend avec `v-html`.
+
+Changements :
+- `schemas.sanitize_rich` nettoie un champ riche stocké ; `RichText._serialize` l’applique à toute sortie
+  (animations, séquences, médias, outils). Critère identique à `toRichHtml` du frontend (`HTML_TAG`) : sans
+  balise reconnue, le texte est du texte brut que le frontend échappe lui-même, il reste donc inchangé (pas de
+  double échappement) ; avec balise, nh3 réduit le HTML. La fonction est idempotente.
+  Si le frontend change sa détection de balises, `HTML_TAG` doit suivre.
+- Commande de nettoyage des données existantes, **non lancée automatiquement** :
+  `PYTHONPATH=backend .venv/bin/python -m animmalle.cleanup` (simulation : compte les lignes concernées par
+  table), puis `… -m animmalle.cleanup --apply` après sauvegarde de la base. Avant/après : relancer la
+  simulation, elle doit afficher 0 partout. Les colonnes `recherche*` se recalculent seules.
+- `commentaire` et `lieu` restent du texte brut, affichés par interpolation `{{ }}` (vérifié) : aucun nettoyage.
+
+À signaler au frontend (non modifié) : `toRichHtml` devrait aussi nettoyer côté client (défense en profondeur).
+
+Validation : `tests/test_sanitization.py` (lignes piégées insérées en base : `<script>`, `onerror`,
+`javascript:`, `style` interdit ; `/api/animations/<id>`, `/api/sequences`, `/api/media/<id>`,
+`/api/outils/<id>` ; texte brut inchangé ; commande en simulation puis appliquée, sur base de test) ;
+le test échoue sans le correctif. 140 tests backend réussis (SQLite jetable), `ruff check` et
+`ruff format --check` sans erreur. Aucune commande de nettoyage lancée sur une base réelle.
