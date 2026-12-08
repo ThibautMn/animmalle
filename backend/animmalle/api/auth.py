@@ -76,6 +76,11 @@ def oidc_config():
     }
 
 
+def _log_oidc_failure(step, error):
+    """Cause d'une indisponibilité du fournisseur, pour l'administrateur : type et message, jamais de secret."""
+    current_app.logger.warning('OpenID %s impossible : %s: %s', step, type(error).__name__, str(error)[:300])
+
+
 @bp.get('/auth/oidc/authorize')
 def oidc_authorize():
     """URL du fournisseur ; `state` et code_verifier PKCE restent côté navigateur (seule l'empreinte est transmise)."""
@@ -85,7 +90,8 @@ def oidc_authorize():
         abort(400, description='Connexion OpenID indisponible.')
     try:
         return {'url': oidc.authorize_url(state, challenge, request.args.get('silent') == '1')}
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError) as error:
+        _log_oidc_failure('authorize', error)
         abort(503, description='Fournisseur OpenID indisponible.')
 
 
@@ -104,7 +110,8 @@ def oidc_callback():
     except oidc.InvalidOidcAuth:
         ratelimit.record_failure()
         abort(401, description='Connexion OpenID refusée.')
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError) as error:
+        _log_oidc_failure('callback', error)
         abort(503, description='Fournisseur OpenID indisponible.')
     user = lookup_user(login) if login else None
     if not user:
