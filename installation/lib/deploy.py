@@ -350,6 +350,8 @@ def seed_banners(config, root=ROOT):
     """Copie le jeu initial de bannières vers paths.banners seulement si ce dossier est absent ou vide."""
     source = root / 'installation/bannieres_initiales'
     target = config['paths']['banners']
+    if os.path.lexists(target) and not target.is_dir():
+        raise ValueError(f'{target} existe mais n\'est pas un dossier (fichier ou lien cassé) : le déplacer ou corriger paths.banners.')
     if not source.is_dir() or (target.is_dir() and any(target.iterdir())):
         return False
     shutil.copytree(source, target, dirs_exist_ok=True)
