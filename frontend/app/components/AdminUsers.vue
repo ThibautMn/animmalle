@@ -89,9 +89,12 @@ async function save() {
 async function resetPassword() {
   dialogNotice.value = null
   await runDialog(async () => {
-    const result = await api(apiPath('accounts', edited.value.id, 'password-reset'), {
-      method: 'POST'
-    })
+    const result = await api(
+      apiPath('accounts', edited.value.id, 'password-reset'),
+      {
+        method: 'POST'
+      }
+    )
     // Envoi à l'adresse enregistrée, pas à une saisie non validée.
     dialogNotice.value = mailNotice(result.mail, edited.value.email)
   })

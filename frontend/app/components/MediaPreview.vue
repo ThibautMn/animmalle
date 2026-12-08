@@ -26,7 +26,9 @@ async function loadDetails() {
   if (!props.details) return
   try {
     await catalog.load()
-    draft.value = structuredClone(toRaw(await api(apiPath('media', current.value))))
+    draft.value = structuredClone(
+      toRaw(await api(apiPath('media', current.value)))
+    )
   } catch (e) {
     formError.value = e.message
   }

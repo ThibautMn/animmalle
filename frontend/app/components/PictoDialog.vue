@@ -37,7 +37,10 @@ async function save() {
   await run(async () => {
     const body = new FormData()
     body.append('file', file.value)
-    await api(apiPath('thesaurus', props.item.id, 'pictogram'), { method: 'PUT', body })
+    await api(apiPath('thesaurus', props.item.id, 'pictogram'), {
+      method: 'PUT',
+      body
+    })
     await catalog.load({ force: true })
     catalogStore.bumpPictoVersion()
     dialog.value.close()
@@ -50,7 +53,9 @@ async function remove() {
     return
   await run(async () => {
     try {
-      await api(apiPath('thesaurus', props.item.id, 'pictogram'), { method: 'DELETE' })
+      await api(apiPath('thesaurus', props.item.id, 'pictogram'), {
+        method: 'DELETE'
+      })
     } catch (e) {
       if (e.status === 404) throw new Error('Ce terme n’a pas de pictogramme.')
       throw e
