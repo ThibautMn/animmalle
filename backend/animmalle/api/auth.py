@@ -66,7 +66,14 @@ def login():
 @bp.get('/auth/oidc/config')
 def oidc_config():
     cfg = oidc.settings()
-    return {'enabled': oidc.is_enabled(), 'provider': cfg['provider_name'], 'only': oidc.only_oidc()}
+    return {
+        'enabled': oidc.is_enabled(),
+        'provider': cfg['provider_name'],
+        'only': oidc.only_oidc(),
+        # origine attendue de l'URL d'autorisation : le frontend refuse toute autre redirection
+        'authorization_origin': oidc.authorization_origin(),
+        'allow_http': bool(cfg['allow_http']),
+    }
 
 
 @bp.get('/auth/oidc/authorize')

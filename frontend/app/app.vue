@@ -1,6 +1,7 @@
 <script setup>
 import { useSessionStore } from '~/stores/session'
 import { firstName, initials } from '~~/lib/user.mjs'
+import { checkAuthorizationUrl, safeReturnPath } from '~~/lib/oidc.mjs'
 const session = useSessionStore()
 const api = useApi()
 const route = useRoute()
@@ -31,7 +32,13 @@ async function connect() {
     remember(TRIED, null)
   })
 }
-const oidc = ref({ enabled: false, provider: '', only: false })
+const oidc = ref({
+  enabled: false,
+  provider: '',
+  only: false,
+  authorization_origin: null,
+  allow_http: false
+})
 const KEY = 'animmalle:oidc'
 const base64url = (bytes) =>
   btoa(String.fromCharCode(...bytes))
@@ -69,13 +76,15 @@ async function connectOidc(silent = false) {
       'SHA-256',
       new TextEncoder().encode(verifier)
     )
-    const { url } = await api('/auth/oidc/authorize', {
+    const { url: authorizationUrl } = await api('/auth/oidc/authorize', {
       query: {
         state,
         code_challenge: base64url(new Uint8Array(digest)),
         ...(silent ? { silent: 1 } : {})
       }
     })
+    // avant tout stockage ou navigation : schéma et origine contrôlés
+    const url = checkAuthorizationUrl(authorizationUrl, oidc.value)
     sessionStorage.setItem(
       KEY,
       JSON.stringify({ state, verifier, back: current.value.fullPath, silent })
@@ -96,33 +105,31 @@ async function finishOidc() {
   } catch {
     saved = null
   }
-  const code = route.query.code
+  // le code et l'état quittent l'adresse (historique, Referer) avant tout échange
+  const { code, state } = route.query
+  window.history.replaceState(window.history.state, '', '/oidc')
   // connexion silencieuse sans succès (pas connecté chez le fournisseur) : page de connexion, sans erreur
-  if (
-    saved?.silent &&
-    saved.state === route.query.state &&
-    typeof code !== 'string'
-  ) {
+  if (saved?.silent && saved.state === state && typeof code !== 'string') {
     return navigateTo('/', { replace: true })
   }
-  if (!saved || saved.state !== route.query.state || typeof code !== 'string') {
+  if (!saved || saved.state !== state || typeof code !== 'string') {
     error.value = 'La connexion a été refusée ou a expiré. Réessayez.'
     return navigateTo('/', { replace: true })
   }
-  if (!session.csrf_token) session.apply(await api('/auth/session'))
-  const data = await api('/auth/oidc/callback', {
-    method: 'POST',
-    body: { code, code_verifier: saved.verifier }
-  })
-  const back =
-    saved.back.startsWith('/') &&
-    !saved.back.startsWith('//') &&
-    !saved.back.startsWith('/oidc')
-      ? saved.back
-      : '/'
-  await navigateTo(back, { replace: true })
-  remember(TRIED, null) // une future perte de session pourra être rattrapée
-  session.apply(data)
+  try {
+    if (!session.csrf_token) session.apply(await api('/auth/session'))
+    const data = await api('/auth/oidc/callback', {
+      method: 'POST',
+      body: { code, code_verifier: saved.verifier }
+    })
+    await navigateTo(safeReturnPath(saved.back), { replace: true })
+    remember(TRIED, null) // une future perte de session pourra être rattrapée
+    session.apply(data)
+  } catch {
+    remember(KEY, null)
+    error.value = 'La connexion a échoué. Réessayez.'
+    await navigateTo('/', { replace: true })
+  }
 }
 async function logout() {
   error.value = ''

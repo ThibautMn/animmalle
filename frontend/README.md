@@ -440,3 +440,18 @@ modifier la cascade.
   (14 réussis ; seul échec : « disposition mobile », défaut antérieur connu) avec le nouveau
   `tests/browser/taxhub.spec.js` (URL invalide tolérée, aucune requête hors API, aperçu en `blob:`) ;
   tests backend `test_media_outils.py` (route d’aperçu, types refusés, 404) et `installation/tests/test_deploy.py`.
+
+## Sécurité : flux OIDC (sécurité frontend, chantier 6)
+
+- `lib/oidc.mjs` : `checkAuthorizationUrl` n’accepte l’URL d’autorisation que si elle est en `https:` (`http:` seulement si
+  `allow_http` est vrai côté backend), sans identifiants, et d’origine égale à `authorization_origin`. `safeReturnPath`
+  limite le retour à un chemin interne (un seul `/`, ni `\`, ni caractère de contrôle, ni `/oidc*`), sinon `/`.
+- Backend : `/auth/oidc/config` renvoie en plus `authorization_origin` (origine du point d’autorisation de la découverte
+  vérifiée, `null` si le fournisseur est injoignable : aucune redirection n’a alors lieu) et `allow_http`.
+- `app.vue` : l’URL est contrôlée avant tout stockage ou navigation ; au retour, `code` et `state` sont lus puis retirés de
+  la barre d’adresse (`history.replaceState`) avant l’échange ; toute erreur de l’échange purge `animmalle:oidc`, affiche un
+  message générique et renvoie vers `/`. `state` reste à usage unique (supprimé dès la lecture).
+- Vérifications exécutées : `npm test` (84 réussis), `npm run build`, `npm run test:browser` (17 réussis, 1 échec :
+  « disposition mobile », antérieur et connu) dont `oidc.spec.js` (URL `javascript:` ou d’une autre origine ⇒ pas de
+  navigation ; `state` différent ⇒ aucun appel `/auth/oidc/callback`, `code` absent de l’URL) ; backend : 236 tests
+  réussis, `ruff check` sans remarque.

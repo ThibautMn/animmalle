@@ -242,7 +242,8 @@ class AuthApiTests(ApiTestCase):
 
     def test_oidc_disabled_by_default(self):
         self.assertEqual(
-            self.client.get('/api/auth/oidc/config').json, {'enabled': False, 'provider': 'OpenID', 'only': False}
+            self.client.get('/api/auth/oidc/config').json,
+            {'enabled': False, 'provider': 'OpenID', 'only': False, 'authorization_origin': None, 'allow_http': False},
         )
         self.assertEqual(
             self.client.get('/api/auth/oidc/authorize?state=abcdefgh&code_challenge=' + 'a' * 43).status_code, 400
@@ -252,9 +253,15 @@ class AuthApiTests(ApiTestCase):
         from unittest import mock
 
         self.enable_oidc(only=True)
+        with mock.patch('animmalle.oidc.discovery', return_value={'authorization_endpoint': 'http://idp.test:8080/a'}):
+            config = self.client.get('/api/auth/oidc/config').json
+        self.assertEqual(config['authorization_origin'], 'http://idp.test:8080')
         self.assertEqual(
-            self.client.get('/api/auth/oidc/config').json, {'enabled': True, 'provider': 'Échange', 'only': True}
+            {key: config[key] for key in ('enabled', 'provider', 'only')},
+            {'enabled': True, 'provider': 'Échange', 'only': True},
         )
+        with mock.patch('animmalle.oidc.discovery', side_effect=OSError):
+            self.assertIsNone(self.client.get('/api/auth/oidc/config').json['authorization_origin'])
         # le formulaire est refusé, même avec de bons identifiants
         self.assertEqual(
             self.mutate('post', '/api/auth/login', {'login': 'alice', 'password': 'test-password'}).status_code, 403

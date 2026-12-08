@@ -160,6 +160,17 @@ def authorize_url(state, code_challenge, silent=False):
     return discovery()['authorization_endpoint'] + '?' + urllib.parse.urlencode(params)
 
 
+def authorization_origin():
+    """Origine (schéma://hôte) du point d'autorisation vérifié ; None si désactivé ou indisponible."""
+    if not is_enabled():
+        return None
+    try:
+        scheme, netloc = _origin(discovery()['authorization_endpoint'])
+    except (OSError, ValueError, KeyError):
+        return None
+    return f'{scheme}://{netloc}'
+
+
 def exchange_code(code, code_verifier):
     """Échange le code contre un jeton puis renvoie les claims userinfo."""
     cfg = settings()
