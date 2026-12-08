@@ -23,6 +23,12 @@ backend:
   cookie_samesite: Lax
   # Durée de validité des sessions permanentes, en heures (1 à 1024).
   session_hours: 24
+  # Durée absolue d'une session, en heures (au moins session_hours, 1 à 8760) : elle expire ainsi même si elle est
+  # utilisée en continu. Un cookie volé n'est valable qu'au plus jusque-là, et jamais après la déconnexion.
+  session_absolute_hours: 168
+  # Période, en minutes (1 à 1440), de relecture des groupes de l'utilisateur dans l'annuaire (compte de lecture
+  # requis en LDAP, sinon seule la durée absolue limite l'effet d'un changement) ; compte disparu = session fermée.
+  groups_revalidate_minutes: 15
   # Taille maximale du corps d’une requête, en Mio (1 à 1024), notamment pour les téléversements.
   max_upload_mb: 64
   # Durée maximale en secondes d’un outil de conversion (LibreOffice, ffmpeg, pdftoppm) ; doit rester inférieure à

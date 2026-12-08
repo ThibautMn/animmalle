@@ -232,7 +232,7 @@ class RelMediaThematique(Base):
 
 # Tables propres à la nouvelle application : absentes du dump historique, donc ignorées par la restauration.
 APPLICATION_TABLES = frozenset(
-    {'evenement_usage', 'rel_outil_sequence', 'utilisateur', 'proprietaire', 'tentative_connexion'}
+    {'evenement_usage', 'rel_outil_sequence', 'utilisateur', 'proprietaire', 'tentative_connexion', 'session_revoquee'}
 )
 
 ROLES = ('administrateur', 'animateur', 'visiteur')
@@ -320,3 +320,16 @@ class TentativeConnexion(Base):
     id = mapped_column(Integer, primary_key=True)
     cle = mapped_column(String(80), nullable=False)
     date = mapped_column(DateTime, nullable=False)
+
+
+class SessionRevoquee(Base):
+    """Session fermée par l'utilisateur avant son expiration : le cookie signé rejoué est alors refusé.
+
+    `sid` est l'identifiant aléatoire porté par la session ; la ligne n'est utile que jusqu'à `expire`
+    (fin de la durée absolue de la session), puis purgée.
+    """
+
+    __tablename__ = 'session_revoquee'
+
+    sid = mapped_column(String(43), primary_key=True)
+    expire = mapped_column(DateTime, nullable=False, index=True)

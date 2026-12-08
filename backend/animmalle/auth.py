@@ -2,9 +2,13 @@
 
 import secrets
 import ssl
+import time
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 
 from flask import abort, current_app, g, request, session
+from sqlalchemy import delete
+from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash
 
 
@@ -176,10 +180,52 @@ def install_auth(app):
             abort(403, description='Votre compte permet uniquement de consulter et de télécharger.')
 
 
+def _revalidate_groups(user, account):
+    """Relit les groupes dans l'annuaire toutes les `groups_revalidate_minutes` ; False si le compte a disparu.
+
+    Seuls les comptes de l'annuaire (login mémorisé dans la session) sont concernés. Une panne de l'annuaire, ou
+    un LDAP sans compte de lecture, laisse les groupes de la session : la durée absolue reste alors la limite.
+    """
+    login = user.get('login')
+    if not login or account.origine != 'annuaire':
+        return True
+    period = current_app.extensions['settings']['backend']['groups_revalidate_minutes'] * 60
+    if time.time() - user.get('checked', 0) < period:
+        return True
+    auth = current_app.extensions['settings']['auth']
+    ldap = auth.get('ldap', {})
+    if auth['mode'] != 'local' and not (ldap.get('service_bind_dn') and ldap.get('service_password')):
+        return True
+    try:
+        fresh = lookup_user(login)
+    except HTTPException:
+        current_app.logger.warning('Relecture des groupes impossible : annuaire indisponible.')
+        fresh = user
+    if fresh is None:
+        current_app.logger.warning('Session fermée : le compte n’existe plus dans l’annuaire.')
+        return False
+    session['user'] = {**user, 'groups': list(fresh['groups']), 'checked': int(time.time())}
+    return True
+
+
+def _session_alive(user):
+    """Durée absolue non dépassée et identifiant de session non révoqué (déconnexion antérieure)."""
+    from .models import SessionRevoquee
+
+    sid, started = user.get('sid'), user.get('auth_time')
+    if not sid or not isinstance(started, int):
+        return False  # session émise avant l'introduction de ces champs : nouvelle connexion
+    hours = current_app.extensions['settings']['backend']['session_absolute_hours']
+    if time.time() - started > hours * 3600:
+        return False
+    return g.db.get(SessionRevoquee, sid) is None
+
+
 def load_user():
     """Relit le compte de la session à chaque requête : un changement de droits est immédiat.
 
-    Renseigne `g` et renvoie True ; False sans session valable (compte supprimé, mot de passe changé).
+    Renseigne `g` et renvoie True ; False sans session valable (compte supprimé, mot de passe changé, session
+    révoquée ou plus ancienne que la durée absolue, compte disparu de l'annuaire).
     """
     from .accounts import ADMIN, effective_role
     from .models import Utilisateur
@@ -188,8 +234,12 @@ def load_user():
     if not user or 'id' not in user:
         return False
     account = g.db.get(Utilisateur, user['id'])
-    if account is None or account.version_session != user.get('version'):
+    if account is None or account.version_session != user.get('version') or not _session_alive(user):
         return False
+    if not _revalidate_groups(user, account):
+        session.pop('user', None)
+        return False
+    user = session['user']
     g.account = account
     g.user = {'id': account.id, 'name': account.nom, 'groups': user['groups']}
     g.role = effective_role(account)
@@ -202,16 +252,38 @@ def load_user():
     return True
 
 
-def login_user(account, groups=()):
+def login_user(account, groups=(), login=None):
+    """Ouvre une session neuve : identifiant aléatoire, date de connexion et, pour l'annuaire, le login relu."""
     session.clear()
+    now = int(time.time())
     session['user'] = {
         'id': account.id,
         'name': account.nom,
         'groups': list(groups),
         'version': account.version_session,
+        'sid': secrets.token_urlsafe(32),
+        'auth_time': now,
+        'checked': now,
+        'login': login,
     }
     session['csrf_token'] = secrets.token_urlsafe(32)
     session.permanent = True
+
+
+def revoke_session():
+    """Inscrit la session courante comme révoquée (jusqu'à la fin de sa durée absolue) puis vide le cookie."""
+    from .models import SessionRevoquee
+
+    user = session.get('user') or {}
+    if user.get('sid') and isinstance(user.get('auth_time'), int):
+        hours = current_app.extensions['settings']['backend']['session_absolute_hours']
+        expire = datetime.fromtimestamp(user['auth_time'], UTC).replace(tzinfo=None) + timedelta(hours=hours)
+        current = datetime.now(UTC).replace(tzinfo=None)
+        g.db.execute(delete(SessionRevoquee).where(SessionRevoquee.expire <= current))
+        if g.db.get(SessionRevoquee, user['sid']) is None:
+            g.db.add(SessionRevoquee(sid=user['sid'], expire=expire))
+        g.db.commit()
+    session.clear()
 
 
 def require_thesaurus_editor():

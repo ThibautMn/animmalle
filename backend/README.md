@@ -721,3 +721,33 @@ en simulation/application sans attribution au hasard, renommage annuaire sans pe
 identifiant ou nom, notification vers le bon compte) ; `test_schema` rejoue la migration `0017` contre les modèles.
 193 tests backend et 27 tests installation réussis, `ruff check` et `ruff format --check` sans erreur.
 Non exercé : PostgreSQL réel (migration `0017` et `ALTER` non appliqués) et frontend.
+
+## Sécurité — chantier 6 : sessions révocables et privilèges relus (8 décembre 2026)
+
+Constat : la session est un cookie signé côté client ; `logout` ne le rendait pas invalide (un cookie volé restait
+utilisable), la session glissait sans limite, et les groupes (droits du thésaurus) restaient figés jusqu'à la reconnexion.
+Déjà en place avant ce chantier : le rôle est relu en base à chaque requête, et `version_session` ferme toutes les
+sessions d'un compte au changement de mot de passe.
+
+Choix : cookie signé conservé, complété d'une **liste de révocation** en base (plus simple que des sessions serveur :
+une seule table, une lecture par clé primaire, aucune migration des cookies existants hors reconnexion).
+
+Changements :
+- **Session** : identifiant aléatoire `sid`, `auth_time`, `login` (annuaire) et `checked` en plus de l'utilisateur.
+- **Durée absolue** `backend.session_absolute_hours` (défaut 168, au moins `session_hours`) : au-delà, 401, même si la session est active.
+  `session_hours` reste la durée d'inactivité (cookie glissant).
+- **Révocation** : `POST /api/auth/logout` inscrit le `sid` dans la nouvelle table `session_revoquee` (migration `0018`)
+  jusqu'à la fin de sa durée absolue, puis purge les lignes périmées. Seule la session fermée est révoquée, pas celles
+  du même compte sur d'autres appareils. Le jeton CSRF est vidé avec la session ; un nouveau est créé à la requête suivante.
+- **Groupes** : toutes les `backend.groups_revalidate_minutes` (défaut 15), `lookup_user` relit le compte de l'annuaire
+  (comptes de l'annuaire/OIDC ; en LDAP, uniquement si `service_bind_dn` est configuré). Groupes modifiés : droits
+  recalculés ; compte disparu : session fermée ; annuaire en panne : groupes de la session conservés (journalisé), la
+  durée absolue reste la limite. Les comptes extérieurs n'ont pas de groupes.
+
+**Actions d'exploitation** : appliquer la migration `0018` ; ajouter les deux paramètres au YAML (valeurs par défaut sinon).
+Les sessions ouvertes avant le déploiement n'ont pas `sid` : elles sont refusées une fois, chacun se reconnecte.
+
+Validation : `tests/test_sessions.py` (9 tests : cookie rejoué après logout → 401, autres sessions du compte intactes,
+durée absolue, ancienne session sans `sid`, purge des lignes périmées, groupes retirés après revalidation, compte
+supprimé de l'annuaire, panne d'annuaire, validation de la configuration). 202 tests backend et installation réussis,
+`ruff check`/`ruff format --check` sans erreur. Non exercé : PostgreSQL réel (migration `0018`), LDAP réel.

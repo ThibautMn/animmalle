@@ -269,10 +269,15 @@ def _validate_limits(backend, gunicorn):
         'login_attempts_per_ip': (20, 1, 100000),
         'login_window_minutes': (15, 1, 1440),
         'heavy_requests_per_minute': (30, 1, 100000),
+        # Sessions : durée absolue depuis la connexion et période de revalidation des groupes auprès de l'annuaire.
+        'session_absolute_hours': (168, 1, 8760),
+        'groups_revalidate_minutes': (15, 1, 1440),
     }
     for key, (default, low, high) in ranges.items():
         if not _is_int(backend.setdefault(key, default), low, high):
             raise ValueError(f'backend.{key} invalide.')
+    if backend['session_absolute_hours'] < backend['session_hours']:
+        raise ValueError('backend.session_absolute_hours doit être au moins égal à backend.session_hours.')
     if backend.setdefault('sandbox', 'auto') not in ('auto', 'bwrap', 'none'):
         raise ValueError('backend.sandbox doit valoir auto, bwrap ou none.')
     if not _is_int(backend.setdefault('sandbox_memory_mb', 4096), 256, 1048576):

@@ -5,7 +5,7 @@ from marshmallow import ValidationError
 
 from .. import accounts as acc
 from .. import oidc, ratelimit
-from ..auth import authenticate, load_user, login_user, lookup_user
+from ..auth import authenticate, load_user, login_user, lookup_user, revoke_session
 from ..constants import EVENT_CONNEXION
 from ..schemas import LoginSchema, OidcCallbackSchema
 from .params import lenient_payload, payload, track
@@ -57,7 +57,7 @@ def login():
         user = authenticate(login, data['password'])
         if not user:
             refuse_login(login)
-        login_user(acc.sync_directory(login, user), user['groups'])
+        login_user(acc.sync_directory(login, user), user['groups'], login)
     ratelimit.clear_login(login)
     track(EVENT_CONNEXION)
     return auth_session()
@@ -104,12 +104,12 @@ def oidc_callback():
         current_app.logger.warning('Connexion OpenID refusée : aucun compte pour le login reçu.')
         ratelimit.record_failure()
         abort(403, description='Votre compte n’a pas été trouvé.')
-    login_user(acc.sync_directory(login, user), user['groups'])
+    login_user(acc.sync_directory(login, user), user['groups'], login)
     track(EVENT_CONNEXION)
     return auth_session()
 
 
 @bp.post('/auth/logout')
 def logout():
-    session.clear()
+    revoke_session()
     return '', 204
