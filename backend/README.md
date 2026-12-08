@@ -845,3 +845,19 @@ suites backend (229) et installation (28) réussies.
 
 Vérifications exécutées : `test_recherche_api` et `test_auth_api` (20 tests) réussis, dont le nouveau
 `test_authors_and_users_do_not_leak` ; suite complète ci-dessous.
+
+## Sécurité — chantier 11 : énumération de comptes par temps de réponse (8 décembre 2026)
+
+Constat : en mode local, `check_password_hash` n’était appelé que si le login existait ; la différence de durée
+révélait les logins valides.
+
+Correctif (`auth._local_user`) : tous les comptes sont toujours parcourus (comparaison `secrets.compare_digest`,
+sans sortie anticipée) et un seul hachage est vérifié par tentative, un hachage factice (`_dummy_hash`, produit
+une fois par processus avec la méthode par défaut de werkzeug) tenant lieu de référence si le login est inconnu.
+`lookup_user` (OpenID, sans mot de passe) ne calcule aucun hachage. Aucun nouveau paramètre, aucune migration.
+Les comptes extérieurs (`accounts.check_external`) et le mode LDAP (liaison à l’annuaire) ne sont pas concernés ;
+le plafond de tentatives du chantier 4 limite en outre l’exploitation.
+
+Vérifications exécutées : nouveau `test_local_password_hash_checked_once_whether_login_exists_or_not` ; suite
+complète `PYTHONPATH=backend .venv/bin/python -m unittest discover -s backend/tests` : 231 tests réussis,
+`ruff check` et `ruff format` sans erreur. Non mesuré : écarts de temps réels (test par appels, pas par chronométrage).

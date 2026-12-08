@@ -168,6 +168,17 @@ class LocalAccountsTests(DirectoryTestCase):
         self.assertIsNone(authenticate('autre', 'bon'))
         self.assertEqual(lookup_user('eva'), expected)
         self.assertIsNone(lookup_user('autre'))
+
+    def test_local_password_hash_checked_once_whether_login_exists_or_not(self):
+        from werkzeug.security import check_password_hash as real
+
+        for login in ('eva', 'autre'):
+            with patch('animmalle.auth.check_password_hash', side_effect=real) as check:
+                self.assertIsNone(authenticate(login, 'mauvais'))
+                self.assertEqual(check.call_count, 1)
+        with patch('animmalle.auth.check_password_hash', side_effect=real) as check:
+            self.assertIsNotNone(lookup_user('eva'))
+            check.assert_not_called()
         self.connection.bind.assert_not_called()
 
 

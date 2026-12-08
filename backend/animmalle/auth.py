@@ -5,11 +5,12 @@ import ssl
 import time
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from functools import cache
 
 from flask import abort, current_app, g, request, session
 from sqlalchemy import delete
 from werkzeug.exceptions import HTTPException
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 
 def directory_tls(cfg):
@@ -109,13 +110,26 @@ def local_user(user):
 
 
 def _local_user(config, login, password=None):
-    """Compte local de ce login ; si `password` est fourni, il doit aussi correspondre."""
+    """Compte local de ce login ; si `password` est fourni, il doit aussi correspondre.
+
+    Tous les comptes sont parcourus et un seul hachage est toujours vérifié (factice si le login est inconnu) :
+    le temps de réponse ne révèle pas l'existence d'un login.
+    """
+    found = None
     for user in config['users']:
-        if secrets.compare_digest(user['login'], login) and (
-            password is None or check_password_hash(user['password_hash'], password)
-        ):
-            return local_user(user)
-    return None
+        if secrets.compare_digest(user['login'], login) and found is None:
+            found = user
+    if password is None:
+        return local_user(found) if found else None
+    reference = found['password_hash'] if found else _dummy_hash()
+    valid = check_password_hash(reference, password)
+    return local_user(found) if found and valid else None
+
+
+@cache
+def _dummy_hash():
+    """Hachage factice, produit avec la méthode par défaut (même coût que les hachages des comptes)."""
+    return generate_password_hash(secrets.token_urlsafe(16))
 
 
 def authenticate(login, password):
