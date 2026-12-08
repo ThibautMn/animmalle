@@ -226,6 +226,10 @@ def convert_durations(tables):
         hours = re.fullmatch(r'\s*(\d+)\s*h\s*(\d+)?\s*', label)
         short = re.fullmatch(r'\s*(\d+)\s*min\s*', label)
         row['duree_minutes'] = (int(hours[1]) * 60 + int(hours[2] or 0)) if hours else int(short[1]) if short else 0
+    # Auteurs : rattachés plus tard à un compte (« install.sh data »), NULL à l'import.
+    for name in ('animation', 'commentaire'):
+        for row in tables[name]:
+            row['fk_auteur_id'] = None
     # Position initiale des termes : ordre alphabétique au sein de chaque référence.
     ranks = {}
     for row in sorted(tables['thesaurus'], key=lambda r: (r['reference'] or '', r['label'] or '', r['id'])):
