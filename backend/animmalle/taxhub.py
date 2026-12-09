@@ -1,5 +1,6 @@
 """Client minimal de l'API TaxHub du PNC : recherche Taxref, médias d'un taxon, import d'un média."""
 
+import html
 import io
 import ipaddress
 import json
@@ -10,8 +11,8 @@ import unicodedata
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import PurePosixPath
-from urllib.error import URLError
-from urllib.parse import quote, unquote, urlencode, urlsplit
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 
 from flask import abort, current_app
 
@@ -63,6 +64,24 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 _opener = urllib.request.build_opener(_NoRedirect)
+# Redirections suivies au plus pour un média (Wikimedia : Special:FilePath puis Special:Redirect puis upload).
+MAX_REDIRECTS = 5
+
+
+class _Redirect(Exception):
+    """Redirection d'un média : `location` est la nouvelle adresse, à revalider avant de la suivre."""
+
+    def __init__(self, location):
+        """Mémorise l'adresse cible.
+
+        Paramètres :
+            location : adresse absolue vers laquelle le serveur redirige.
+
+        Retourne :
+            rien.
+        """
+        super().__init__(location)
+        self.location = location
 
 
 def _read(url, limit, media=False):
@@ -76,15 +95,24 @@ def _read(url, limit, media=False):
     Retourne :
         le contenu (octets), ou le couple (contenu, type MIME) pour un média ; erreurs 502 ou 422 sinon.
     """
-    request = urllib.request.Request(url, headers={'Accept': '*/*', 'User-Agent': 'animmalle'})
+    agent = current_app.extensions['settings']['taxhub']['user_agent']
+    request = urllib.request.Request(url, headers={'Accept': '*/*', 'User-Agent': agent})
     try:
         with _opener.open(request, timeout=TIMEOUT) as response:
             kind = response.headers.get_content_type() if media else ''
             content = response.read(limit + 1)
+    except HTTPError as error:
+        location = error.headers.get('Location') if error.headers else None
+        if media and error.code in (301, 302, 303, 307, 308) and location:
+            raise _Redirect(urljoin(url, location)) from error
+        abort(502, description='TaxHub est indisponible.')
     except (URLError, OSError, ValueError):
         abort(502, description='TaxHub est indisponible.')
     if len(content) > limit:
         abort(422, description='Fichier trop volumineux.')
+    if media and kind == 'application/ogg':
+        # Wikimedia sert ses sons .ogg sous ce type générique ; le navigateur les lit comme de l'audio.
+        kind = 'audio/ogg'
     if media and not kind.startswith(MEDIA_TYPES):
         abort(422, description='Le fichier TaxHub n’est pas un média accepté.')
     return (content, kind) if media else content
@@ -142,22 +170,29 @@ def _media_url_allowed(url):
 
 
 def _fetch_media(url, limit):
-    """Télécharge un média : hôte de la liste blanche, adresses publiques (sauf `allow_private_network`).
+    """Télécharge un média : hôte de la liste blanche, adresses publiques (sauf `allow_private_network`). Les
+    redirections (au plus `MAX_REDIRECTS`) sont suivies à la main, chaque destination subissant les mêmes contrôles.
 
     Paramètres :
         url : adresse du média.
         limit : taille maximale acceptée, en octets.
 
     Retourne :
-        le couple (contenu, type MIME annoncé) ; erreur 422 si l'adresse n'est pas autorisée.
+        le couple (contenu, type MIME annoncé) ; erreur 422 si une adresse n'est pas autorisée ou si les redirections
+        sont trop nombreuses.
     """
-    if not _media_url_allowed(url):
-        abort(422, description='Adresse de média non autorisée.')
-    if not current_app.extensions['settings']['taxhub']['allow_private_network']:
-        addresses = _addresses(urlsplit(url).hostname)
-        if not addresses or not all(ipaddress.ip_address(item.split('%')[0]).is_global for item in addresses):
+    for _ in range(MAX_REDIRECTS + 1):
+        if not _media_url_allowed(url):
             abort(422, description='Adresse de média non autorisée.')
-    return _read(url, limit, media=True)
+        if not current_app.extensions['settings']['taxhub']['allow_private_network']:
+            addresses = _addresses(urlsplit(url).hostname)
+            if not addresses or not all(ipaddress.ip_address(item.split('%')[0]).is_global for item in addresses):
+                abort(422, description='Adresse de média non autorisée.')
+        try:
+            return _read(url, limit, media=True)
+        except _Redirect as redirect:
+            url = redirect.location
+    abort(422, description='Trop de redirections pour ce média.')
 
 
 def _json(path, params=None):
@@ -330,6 +365,18 @@ def taxon(cd_ref):
     }
 
 
+def _text(value):
+    """Texte brut d'un champ TaxHub : Wikimedia renseigne parfois l'auteur avec du HTML (lien « <a …>Nom</a> »).
+
+    Paramètres :
+        value : valeur du champ.
+
+    Retourne :
+        le texte sans balises, entités décodées et espaces normalisés (chaîne vide si absent).
+    """
+    return ' '.join(html.unescape(re.sub(r'<[^>]*>', '', str(value or ''))).split())
+
+
 def media_list(cd_ref):
     """Médias publiés par TaxHub pour un taxon, limités aux adresses autorisées.
 
@@ -345,10 +392,10 @@ def media_list(cd_ref):
     return [
         {
             'id_media': row['id_media'],
-            'titre': row.get('titre') or '',
-            'auteur': row.get('auteur') or '',
-            'source': row.get('source') or '',
-            'licence': row.get('licence') or '',
+            'titre': _text(row.get('titre')),
+            'auteur': _text(row.get('auteur')),
+            'source': _text(row.get('source')),
+            'licence': _text(row.get('licence')),
             'id_type': row.get('id_type'),
             'url': row.get('media_url') or row.get('url') or '',
         }

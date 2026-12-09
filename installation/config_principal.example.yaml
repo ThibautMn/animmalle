@@ -198,6 +198,9 @@ taxhub:
   # false (défaut) : refuse les médias dont l'hôte se résout vers une adresse privée, locale ou link-local.
   # Mettre true seulement si TaxHub est volontairement sur le réseau interne.
   # allow_private_network: false
+  # User-Agent envoyé à TaxHub et aux hôtes de médias. Wikimedia (429 « Too many requests ») exige un agent qui
+  # identifie l'application et un moyen de contact, par exemple « Animmalle/1.0 (contact: nom@exemple.org) ».
+  # user_agent: animmalle
 # Envois SMTP : mots de passe des comptes extérieurs (indispensable pour eux), animations à valider
 # (envoyées à tous les comptes administrateurs), nouveaux commentaires (au créateur de
 # l’animation) et notifications de pages.

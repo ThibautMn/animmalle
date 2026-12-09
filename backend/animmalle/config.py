@@ -605,6 +605,10 @@ def _validate_taxhub(data):
     if not isinstance(hosts, list) or not all(isinstance(h, str) and pattern.fullmatch(h) for h in hosts):
         raise ValueError('taxhub.media_hosts doit être une liste de noms d’hôtes.')
     taxhub['media_hosts'] = [host.lower() for host in hosts]
+    agent = taxhub.setdefault('user_agent', 'animmalle')
+    if not isinstance(agent, str) or not agent.strip() or len(agent) > 200 or not agent.isprintable():
+        raise ValueError('taxhub.user_agent doit être un texte court sans caractère de contrôle.')
+    taxhub['user_agent'] = agent.strip()
     if not _is_bool(taxhub.setdefault('allow_private_network', False)):
         raise ValueError('taxhub.allow_private_network doit être un booléen.')
 

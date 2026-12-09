@@ -431,6 +431,58 @@ class TaxhubSecurityTest(ApiTestCase):
         self.assertIsNone(handler.redirect_request(None, None, 302, 'Found', {}, 'http://127.0.0.1/'))
         self.assertFalse(any(type(h) is urllib.request.HTTPRedirectHandler for h in self.taxhub._opener.handlers))
 
+    def test_media_redirects_are_followed_with_checks(self):
+        """Les redirections d'un média sont suivies, chaque destination étant contrôlée."""
+        self.cfg['media_hosts'] = ['medias.test', 'cdn.test']
+        steps = {
+            'https://medias.test/a': self.taxhub._Redirect('https://cdn.test/b'),
+            'https://cdn.test/b': (b'ok', 'image/jpeg'),
+        }
+
+        def read(url, limit, media=False):
+            """Simule `_read` : redirection ou contenu selon l'adresse."""
+            step = steps[url]
+            if isinstance(step, Exception):
+                raise step
+            return step
+
+        with (
+            patch.object(self.taxhub, '_addresses', lambda host: {'93.184.216.34'}),
+            patch.object(self.taxhub, '_read', read),
+        ):
+            self.assertEqual(
+                self.run_in_app(lambda: self.taxhub._fetch_media('https://medias.test/a', 10)), (b'ok', 'image/jpeg')
+            )
+            # Destination hors liste blanche : refusée.
+            steps['https://medias.test/a'] = self.taxhub._Redirect('https://evil.test/b')
+            with self.assertRaises(Exception) as caught:  # noqa: B017 (HTTPException de Werkzeug)
+                self.run_in_app(lambda: self.taxhub._fetch_media('https://medias.test/a', 10))
+            self.assertEqual(caught.exception.code, 422)
+            # Boucle de redirections : refusée.
+            steps['https://medias.test/a'] = self.taxhub._Redirect('https://medias.test/a')
+            with self.assertRaises(Exception) as caught:  # noqa: B017
+                self.run_in_app(lambda: self.taxhub._fetch_media('https://medias.test/a', 10))
+            self.assertEqual(caught.exception.code, 422)
+
+    def test_media_credits_are_plain_text(self):
+        """Les crédits TaxHub contenant du HTML sont ramenés à du texte."""
+        text = self.taxhub._text
+        self.assertEqual(
+            text('<a rel="nofollow" class="external text" href="http://x.de">Andreas Trepte</a>'), 'Andreas Trepte'
+        )
+        self.assertEqual(text('A &amp; B <b>C</b>'), 'A & B C')
+        self.assertEqual(text(None), '')
+
+    def test_generic_ogg_type_is_read_as_audio(self):
+        """Le type générique application/ogg (Wikimedia) est traité comme de l'audio."""
+        response = MagicMock()
+        response.headers.get_content_type.return_value = 'application/ogg'
+        response.read.return_value = b'x'
+        response.__enter__.return_value = response
+        with patch.object(self.taxhub._opener, 'open', return_value=response):
+            read = self.run_in_app(lambda: self.taxhub._read('https://medias.test/a.ogg', 10, True))
+        self.assertEqual(read, (b'x', 'audio/ogg'))
+
     def test_content_type_is_checked(self):
         """Le type de contenu des médias est vérifié."""
         for content_type, status in (('image/jpeg', None), ('application/pdf', None), ('text/html', 422)):
