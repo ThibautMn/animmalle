@@ -156,3 +156,14 @@ class AuthorRightsTests(ApiTestCase):
                 self.mutate('post', f'/api/animations/{key}/comments', {'commentaire': 'Salut'}).status_code, 201
             )
         self.assertEqual(notify.call_args.args[0], ['alice@exemple.org'])
+
+    def test_legacy_rows_are_attached_at_first_login(self):
+        self.add_legacy('hist', 'carole')
+        self.add_legacy('orphan', 'inconnu')
+        with patch('animmalle.api.auth.authenticate', return_value={'name': 'carole', 'groups': []}):
+            self.login_with('carole', 'x', 200)
+        with self.db() as db:
+            carole = db.scalar(select(Utilisateur.id).where(Utilisateur.identifiant == 'carole'))
+            self.assertEqual(db.get(Animation, 'hist').fk_auteur_id, carole)
+            self.assertEqual(db.scalars(select(Commentaire.fk_auteur_id).where(Commentaire.auteur == 'carole')).one(), carole)
+            self.assertIsNone(db.get(Animation, 'orphan').fk_auteur_id)

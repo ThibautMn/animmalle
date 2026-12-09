@@ -141,8 +141,26 @@ def sync_directory(login, info):
     admin_groups = current_app.extensions['settings']['auth']['admin_groups']
     account.admin_annuaire = bool(set(info['groups']) & set(admin_groups))
     account.derniere_connexion = now()
+    g.db.flush()
+    attach_legacy_rows(account)
     g.db.commit()
     return account
+
+
+def attach_legacy_rows(account):
+    """Rattache à ce compte les animations et commentaires historiques portant exactement son nom.
+
+    Appelé à chaque connexion par l'annuaire : sans effet s'il ne reste rien à rattacher. Aucune ligne n'est
+    rattachée si un autre compte porte le même nom (homonyme), pour ne pas donner les droits au mauvais compte.
+    """
+    if g.db.scalar(select(Utilisateur.id).where(Utilisateur.nom == account.nom, Utilisateur.id != account.id)):
+        return
+    for model, column in ((Animation, 'auteurs'), (Commentaire, 'auteur')):
+        g.db.execute(
+            update(model)
+            .where(model.fk_auteur_id.is_(None), getattr(model, column) == account.nom)
+            .values(fk_auteur_id=account.id)
+        )
 
 
 def check_external(account, password):
