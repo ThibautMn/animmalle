@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/oidc.mjs : garde du flux OpenID Connect.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkAuthorizationUrl, safeReturnPath } from '../lib/oidc.mjs'

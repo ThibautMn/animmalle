@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/files.mjs : familles de fichiers et tailles.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {

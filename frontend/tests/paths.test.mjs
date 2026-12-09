@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/paths.mjs : adresses de fiches et chemins d'API.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {

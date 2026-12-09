@@ -1,4 +1,9 @@
 <script setup>
+/**
+ * Sommaire d'une animation : liste des séquences avec leur partie et leur durée.
+ *
+ * @prop {Array} sequences - Séquences de l'animation.
+ */
 import { formatMinutes } from '~~/lib/forms.mjs'
 defineProps({ sequences: { type: Array, required: true } })
 const catalog = useCatalog()

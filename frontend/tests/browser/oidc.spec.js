@@ -1,10 +1,19 @@
+// Tests de navigateur : retour du flux OpenID Connect.
 import { test, expect } from '@playwright/test'
 
+// En-têtes CORS des réponses simulées de l'API.
 const CORS = {
   'Access-Control-Allow-Origin': 'http://127.0.0.1:3107',
   'Access-Control-Allow-Credentials': 'true'
 }
 
+/**
+ * Simule l'API OpenID Connect et note les chemins appelés.
+ *
+ * @param {Page} page - Page Playwright.
+ * @param {{ authorizeUrl: string, calls: string[] }} options - Adresse d'autorisation renvoyée et liste des appels, complétée.
+ * @returns {Promise<void>} Rien.
+ */
 async function mockApi(page, { authorizeUrl, calls }) {
   await page.route('https://api.animmalle.example.org/api/**', (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api', '')

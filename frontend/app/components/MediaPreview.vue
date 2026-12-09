@@ -1,4 +1,16 @@
 <script setup>
+/**
+ * Aperçu d'un média ou d'un outil dans une fenêtre modale (image, son, vidéo, PDF), avec flèches vers les voisins de la liste et, en option, ses informations modifiables.
+ * Méthode exposée : `preview()`.
+ *
+ * @prop {number | string} id - Identifiant de la ressource.
+ * @prop {string} base - Ressource de l'API : '/media' ou '/outils'.
+ * @prop {boolean} icon - Affiche un bouton à icône.
+ * @prop {boolean} details - Affiche à droite du média ses informations, modifiables par un administrateur ou son créateur.
+ * @prop {object | null} query - Critères de la liste affichée : active les flèches précédent/suivant.
+ * @emits updated - Média modifié (objet média).
+ * @emits deleted - Média supprimé (son identifiant).
+ */
 import { apiPath } from '~~/lib/paths.mjs'
 import { useSessionStore } from '~/stores/session'
 import { mediaFields, mediaPayload } from '~~/lib/forms.mjs'
@@ -17,11 +29,20 @@ const api = useApi()
 const apiUrl = useApiUrl()
 const session = useSessionStore()
 const catalog = useCatalog()
+// Identifiant du média actuellement affiché.
 const current = ref(props.id)
+// Médias précédent et suivant de la liste, ou null.
 const neighbors = ref(null)
+// Brouillon des informations modifiables.
 const draft = ref(null)
+// Vrai après un enregistrement réussi.
 const saved = ref(false)
 const { busy: saving, error: formError, run: runSave } = useAction()
+/**
+ * Charge les informations modifiables du média affiché.
+ *
+ * @returns {Promise<void>} Rien ; les erreurs vont dans `formError`.
+ */
 async function loadDetails() {
   if (!props.details) return
   try {
@@ -33,6 +54,11 @@ async function loadDetails() {
     formError.value = e.message
   }
 }
+/**
+ * Enregistre les informations modifiées.
+ *
+ * @returns {Promise<void>} Rien ; émet `updated`.
+ */
 async function save() {
   saved.value = false
   await runSave(async () => {
@@ -49,6 +75,11 @@ async function save() {
   })
 }
 const { askConfirm } = useConfirm()
+/**
+ * Supprime le média après confirmation et ferme la fenêtre.
+ *
+ * @returns {Promise<void>} Rien ; émet `deleted`.
+ */
 async function remove() {
   if (!(await askConfirm('Supprimer ce média et détacher ses associations ?')))
     return
@@ -60,13 +91,22 @@ async function remove() {
     error.value = e.message
   }
 }
+// Élément <dialog> natif.
 const dialog = ref(null)
+// Adresse du média à afficher (URL de flux ou « blob: »).
 const source = ref('')
+// Type MIME du média affiché.
 const mime = ref('')
 const { busy, error, run } = useAction()
 // Copie locale du média affiché ; en lecture en flux, `source` est l'adresse de l'API.
 const blobUrl = useObjectUrl()
+// Vrai si une copie convertie a déjà été demandée au serveur.
 const converted = ref(false)
+/**
+ * Cherche les médias voisins dans la liste affichée.
+ *
+ * @returns {Promise<void>} Rien ; `neighbors` est mis à jour (réponse ignorée si le média a changé entre-temps).
+ */
 async function loadNeighbors() {
   neighbors.value = null
   if (!props.query) return
@@ -79,16 +119,32 @@ async function loadNeighbors() {
     if (asked === current.value) neighbors.value = result.found ? result : null
   } catch {}
 }
+/**
+ * Affiche un autre média de la liste.
+ *
+ * @param {number | undefined} id - Identifiant du média voisin.
+ * @returns {Promise<void>} Rien.
+ */
 async function show(id) {
   if (!id) return
   current.value = id
   source.value = ''
   await openCurrent()
 }
+/**
+ * Ouvre l'aperçu du média demandé par la propriété `id`.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function preview() {
   current.value = props.id
   await openCurrent()
 }
+/**
+ * Ouvre la fenêtre sur le média courant et charge ses informations, ses voisins et son contenu.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function openCurrent() {
   converted.value = false
   dialog.value.showModal()
@@ -100,14 +156,24 @@ async function openCurrent() {
   loadNeighbors()
   await load(false)
 }
+/**
+ * Gère les flèches gauche et droite du clavier pour passer au média voisin (sauf pendant une saisie).
+ *
+ * @param {KeyboardEvent} event - Événement clavier.
+ * @returns {void} Rien.
+ */
 function onKey(event) {
   if (event.target.closest?.('input, textarea, select, [contenteditable]'))
     return
   if (event.key === 'ArrowLeft') show(neighbors.value?.previous)
   else if (event.key === 'ArrowRight') show(neighbors.value?.next)
 }
-// Essaie d'abord la lecture native (aucune conversion côté serveur) ;
-// si le navigateur ne sait pas lire le média, on redemande une copie convertie.
+/**
+ * Charge le contenu à afficher. Essaie d'abord la lecture native (aucune conversion côté serveur) ; si le navigateur ne sait pas lire le média, on redemande une copie convertie.
+ *
+ * @param {boolean} convert - Vrai pour demander la copie convertie.
+ * @returns {Promise<void>} Rien ; `source` et `mime` sont mis à jour.
+ */
 async function load(convert) {
   await run(async () => {
     const url = apiUrl(
@@ -146,6 +212,12 @@ async function load(convert) {
     }
   })
 }
+/**
+ * Réagit à un échec de lecture : redemande une copie convertie, une seule fois, sinon affiche une erreur.
+ *
+ * @param {string} kind - Nature du média, pour le message (par exemple « cette vidéo »).
+ * @returns {Promise<void> | undefined} La nouvelle demande de chargement, le cas échéant.
+ */
 function playbackFailed(kind) {
   if (!converted.value) {
     converted.value = true
@@ -155,6 +227,11 @@ function playbackFailed(kind) {
   error.value = `Ce navigateur ne peut pas lire ${kind}. Utilisez le téléchargement.`
 }
 defineExpose({ preview })
+/**
+ * Libère le contenu chargé à la fermeture de la fenêtre.
+ *
+ * @returns {void} Rien.
+ */
 function close() {
   blobUrl.clear()
   source.value = ''

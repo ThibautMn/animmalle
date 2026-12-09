@@ -1,5 +1,10 @@
 <script setup>
-// Flèches vers la fiche précédente et suivante de la dernière recherche (styles dans main.css).
+/**
+ * Flèches vers la fiche précédente et suivante de la dernière recherche (styles dans main.css).
+ *
+ * @prop {string} kind - 'animation' ou 'outil'.
+ * @prop {{ previous?: object, next?: object }} neighbors - Fiches voisines, chacune facultative.
+ */
 import { resourcePath } from '~~/lib/paths.mjs'
 const props = defineProps({
   kind: {
@@ -7,9 +12,9 @@ const props = defineProps({
     required: true,
     validator: (v) => ['animation', 'outil'].includes(v)
   },
-  // { previous, next }, chacun facultatif.
   neighbors: { type: Object, required: true }
 })
+// Textes de l'interface selon le type de fiche.
 const texts = {
   animation: {
     nav: 'Animations voisines',
@@ -24,6 +29,7 @@ const texts = {
     next: ['Outil suivant', "Passe à l'outil suivant"]
   }
 }[props.kind]
+// Liens à afficher : un par voisine existante (adresse, libellé, info-bulle).
 const links = computed(() =>
   [
     ['previous', 'nav-prev', '‹'],

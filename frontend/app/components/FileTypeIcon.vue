@@ -1,4 +1,10 @@
 <script setup>
+/**
+ * Icône d'un format de fichier, pour les médias sans vignette.
+ *
+ * @prop {string} kind - Famille du fichier (audio, video, pdf, image…, 'file' par défaut).
+ * @prop {number} size - Taille en pixels (48 par défaut).
+ */
 defineProps({
   kind: { type: String, default: 'file' },
   size: { type: Number, default: 48 }

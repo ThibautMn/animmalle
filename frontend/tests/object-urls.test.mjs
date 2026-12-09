@@ -1,7 +1,13 @@
+// Tests unitaires de `lib/object-urls.mjs : registre d'URL « blob: ».
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createObjectUrls } from '../lib/object-urls.mjs'
 
+/**
+ * Crée un faux fournisseur d'URL « blob: » qui numérote les URL créées et garde la liste des URL révoquées.
+ *
+ * @returns {{ revoked: string[], createObjectURL: Function, revokeObjectURL: Function }} Le fournisseur de test.
+ */
 function fakeUrl() {
   const revoked = []
   let count = 0

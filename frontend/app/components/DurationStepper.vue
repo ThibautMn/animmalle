@@ -1,6 +1,14 @@
 <script setup>
-// Champ de durée en minutes avec boutons − / + par paliers de 5.
-// min/max : bornes de saisie ; stepFloor : plus petite valeur atteinte par les boutons.
+/**
+ * Champ de durée en minutes avec boutons − / + par paliers de 5.
+ *
+ * @prop {string} id - Identifiant du champ.
+ * @prop {number} min - Borne minimale de saisie (0).
+ * @prop {number} max - Borne maximale de saisie (1440).
+ * @prop {number} stepFloor - Plus petite valeur atteinte par les boutons.
+ * @prop {boolean} required - Champ obligatoire.
+ * @model {number | null} modelValue - Durée en minutes, null si vide.
+ */
 const props = defineProps({
   id: String,
   min: { type: Number, default: 0 },
@@ -9,13 +17,25 @@ const props = defineProps({
   required: Boolean
 })
 const model = defineModel({ default: null })
+// Valeur courante, 0 si le champ est vide.
 const current = computed(() =>
   Number.isInteger(model.value) ? model.value : 0
 )
+/**
+ * Met à jour la durée depuis la saisie.
+ *
+ * @param {number | null} value - Valeur saisie.
+ * @returns {void} Rien ; une saisie non entière devient null.
+ */
 function update(value) {
   model.value = Number.isInteger(value) ? value : null
 }
-// Palier de 5 minutes : s’aligne d’abord sur le multiple de 5 le plus proche.
+/**
+ * Change la durée d'un palier de 5 minutes, en s'alignant d'abord sur le multiple de 5 le plus proche, dans les bornes.
+ *
+ * @param {number} direction - Positif pour augmenter, négatif pour diminuer.
+ * @returns {void} Rien.
+ */
 function step(direction) {
   const next =
     direction > 0

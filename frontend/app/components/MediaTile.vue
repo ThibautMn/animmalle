@@ -1,5 +1,13 @@
 <script setup>
-// Tuile d'un média : vignette réelle si disponible, sinon icône du format.
+/**
+ * Tuile d'un média : vignette réelle si disponible, sinon icône du format.
+ *
+ * @prop {object} item - Média affiché.
+ * @prop {string} kind - Famille du fichier.
+ * @prop {string} source - Adresse de la vignette.
+ * @prop {boolean} image - Vrai si la vignette est une image réelle.
+ * @prop {string} extension - Extension du fichier.
+ */
 defineProps({
   item: { type: Object, required: true },
   kind: { type: String, required: true },

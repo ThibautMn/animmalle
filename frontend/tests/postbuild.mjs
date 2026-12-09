@@ -5,8 +5,11 @@ import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 
+// Dossier du frontend.
 const racine = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+// Dossier public du build, seul exposé par le serveur.
 const publicDir = join(racine, '.output', 'public')
+// Problèmes trouvés ; le script échoue s'il y en a.
 const problemes = []
 
 if (!existsSync(publicDir)) {
@@ -14,6 +17,12 @@ if (!existsSync(publicDir)) {
   process.exit(1)
 }
 
+/**
+ * Liste récursivement les fichiers d'un dossier.
+ *
+ * @param {string} dossier - Chemin du dossier.
+ * @returns {string[]} Chemins complets des fichiers.
+ */
 function fichiers(dossier) {
   return readdirSync(dossier).flatMap((nom) => {
     const chemin = join(dossier, nom)
@@ -21,6 +30,7 @@ function fichiers(dossier) {
   })
 }
 
+// Motifs de fichiers qui ne doivent jamais être publiés : [motif, nature].
 const interdits = [
   [/\.map$/i, 'sourcemap'],
   [/\.ya?ml$/i, 'fichier YAML'],
@@ -30,7 +40,13 @@ const interdits = [
   [/(^|\/)(tests?|node_modules|\.git)\//i, 'dossier de développement'],
 ]
 
-// Valeurs secrètes de l'exemple et, si présent, du YAML réel.
+/**
+ * Collecte les valeurs sensibles d'une configuration (clés dont le nom évoque un secret).
+ *
+ * @param {object} objet - Configuration lue.
+ * @param {Set<string>} trouves - Ensemble complété.
+ * @returns {Set<string>} Les valeurs sensibles trouvées.
+ */
 function secrets(objet, trouves = new Set()) {
   for (const [cle, valeur] of Object.entries(objet ?? {})) {
     if (valeur && typeof valeur === 'object') secrets(valeur, trouves)
@@ -40,15 +56,18 @@ function secrets(objet, trouves = new Set()) {
   }
   return trouves
 }
+// Fichiers de configuration dont les secrets sont recherchés.
 const sources = [
   join(racine, '..', 'installation', 'config_principal.example.yaml'),
   join(racine, '..', 'installation', 'config_principal.yaml'),
 ]
+// Ensemble des valeurs secrètes à ne trouver dans aucun fichier public.
 const valeursSecretes = new Set()
 for (const source of sources) {
   if (existsSync(source)) secrets(parse(readFileSync(source, 'utf8')), valeursSecretes)
 }
 
+// Contrôle chaque fichier public : nom interdit, puis valeur secrète dans le contenu.
 for (const chemin of fichiers(publicDir)) {
   const relatif = chemin.slice(publicDir.length + 1)
   for (const [motif, nature] of interdits) {

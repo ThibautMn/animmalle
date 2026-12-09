@@ -1,6 +1,10 @@
 <script setup>
-// Fiche complète d'un outil facilitateur (lecture seule), partagée par la page de l'outil
-// et par la fiche d'une animation.
+/**
+ * Fiche complète d'un outil facilitateur (lecture seule), partagée par la page de l'outil et par la fiche d'une animation.
+ *
+ * @prop {object} item - Outil affiché.
+ * @prop {boolean} embedded - Titre de niveau 3 plutôt que 1 quand la fiche est incluse dans une autre page.
+ */
 import { toPlainText } from '~~/lib/richtext.mjs'
 import { outilFields } from '~~/lib/forms.mjs'
 defineProps({
@@ -8,7 +12,9 @@ defineProps({
   // Titre de niveau 3 plutôt que 1 quand la fiche est incluse dans une autre page.
   embedded: Boolean
 })
+// Thésaurus, pour les libellés.
 const catalog = useCatalog()
+// Champs de texte riche affichés (le matériel est présenté à part).
 const fields = outilFields.filter(([key]) => key !== 'materiel')
 </script>
 <template>

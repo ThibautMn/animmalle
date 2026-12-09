@@ -1,4 +1,12 @@
 <script setup>
+/**
+ * Catalogue avec recherche, filtres, tri et pagination : pédathèque (animations), outils facilitateurs ou médiathèque selon `kind`.
+ *
+ * @prop {string} kind - 'animation' (par défaut), 'outil' ou 'media'.
+ * @prop {boolean} picker - Mode sélection (fenêtre modale d'une animation) : pas de lien vers les fiches ni d'actions d'administration.
+ * @prop {Array} selected - Identifiants déjà retenus, dont le bouton d'ajout est désactivé.
+ * @emits pick - Élément choisi en mode sélection.
+ */
 import { apiPath } from '~~/lib/paths.mjs'
 import { useSessionStore } from '~/stores/session'
 import {
@@ -22,21 +30,32 @@ const session = useSessionStore()
 const api = useApi()
 const catalog = useCatalog()
 const route = useRoute()
+// Description du catalogue affiché (voir `CATALOG_KINDS`).
 const config = CATALOG_KINDS[props.kind]
 // La pédathèque seule a l'auteur, le statut, la durée et la colonne de filtres.
 const animations = props.kind === 'animation'
 // La médiathèque s'affiche en vignettes, comme dans les fiches animations.
 const thumbnails = props.kind === 'media'
+// Filtres de recherche, présélectionnés par l'adresse.
 const filters = reactive(newCatalogFilters(route.query))
+// Auteurs connus, proposés dans le filtre « auteur ».
 const authors = ref([])
 // Encarts de filtres de la pédathèque, repliés derrière un bouton sur téléphone.
 const filtersOpen = ref(false)
 // Termes de la dernière recherche aboutie, surlignés dans les résultats.
 const markedTerms = ref([])
+/**
+ * Rassemble les libellés d'un résumé de filtres.
+ *
+ * @param {string[]} statuses - Identifiants de statut.
+ * @param {number[]} ids - Identifiants d'entrées du thésaurus.
+ * @returns {string[]} Libellés non vides.
+ */
 const summary = (statuses, ids) =>
   [...statuses.map(statusLabel), ...ids.map((id) => catalog.label(id))].filter(
     Boolean
   )
+// Libellés des critères requis.
 const summaryIncluded = computed(() =>
   summary(filters.statuses, [
     ...filters.tags,
@@ -44,6 +63,7 @@ const summaryIncluded = computed(() =>
     ...filters.difficulties
   ])
 )
+// Libellés des critères exclus.
 const summaryExcluded = computed(() =>
   summary(filters.nonStatuses, [
     ...filters.nonTags,
@@ -53,14 +73,22 @@ const summaryExcluded = computed(() =>
 )
 // Dernières recherches, réutilisées pour les flèches précédente/suivante des fiches.
 const navigation = useNavigationStore()
-// Pour les flèches de l'aperçu d'un média.
+// Critères de la dernière recherche de médias, pour les flèches de l'aperçu.
 const mediaFilters = ref(null)
+/**
+ * Mémorise les critères de la dernière recherche selon le type de catalogue.
+ *
+ * @param {object} criteria - Critères sans pagination.
+ * @returns {void} Rien.
+ */
 function remember(criteria) {
   if (animations) navigation.animation_search = criteria
   else if (thumbnails) mediaFilters.value = criteria
   else if (!props.picker) navigation.outil_search = criteria
 }
+// Bornes de durée par défaut, reprises du premier résultat.
 const durationBounds = createDurationBounds()
+// Recherche paginée : résultats, pagination et actions.
 const {
   items,
   page,
@@ -79,6 +107,7 @@ const {
     if (animations) durationBounds.apply(filters, result)
   }
 })
+// Relance la recherche (après un court délai) quand un filtre change.
 watch(
   filters,
   () => {
@@ -86,12 +115,22 @@ watch(
   },
   { deep: true }
 )
+/**
+ * Filtre les animations sur l'utilisateur connecté et relance la recherche.
+ *
+ * @returns {void} Rien.
+ */
 function searchMine() {
   filters.author = session.user.name
   search(true)
 }
 const { askConfirm } = useConfirm()
-// Suppression depuis une carte d'outil (les médias sont gérés par SequenceMedia).
+/**
+ * Supprime un outil après confirmation, puis recharge la liste.
+ *
+ * @param {{ id: number }} item - Outil à supprimer.
+ * @returns {Promise<void>} Rien.
+ */
 async function remove(item) {
   if (!(await askConfirm('Supprimer cet outil et détacher ses associations ?')))
     return
@@ -103,19 +142,38 @@ async function remove(item) {
     error.value = e.message
   }
 }
+/**
+ * Retire un média supprimé de la liste affichée, puis relance la recherche.
+ *
+ * @param {number} id - Identifiant du média supprimé.
+ * @returns {void} Rien.
+ */
 function removeMedia(id) {
   items.value = items.value.filter((entry) => entry.id !== id)
   search()
 }
+/**
+ * Reporte dans la liste les modifications d'un média.
+ *
+ * @param {object} updated - Média modifié.
+ * @returns {void} Rien.
+ */
 function updateMedia(updated) {
   items.value = items.value.map((entry) =>
     entry.id === updated.id ? { ...entry, ...updated } : entry
   )
 }
+/**
+ * Change de page et remonte en haut de la page (hors mode sélection).
+ *
+ * @param {number} target - Numéro de page.
+ * @returns {Promise<void>} Rien.
+ */
 async function go(target) {
   if ((await goToPage(target)) && !props.picker)
     window.scrollTo({ top: 0, behavior: 'smooth' })
 }
+// Première recherche, puis chargement du thésaurus et des auteurs.
 onMounted(async () => {
   await search()
   try {

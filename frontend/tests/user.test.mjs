@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/user.mjs : noms, initiales et propositions de noms.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { firstName, initials, matchNames } from '../lib/user.mjs'

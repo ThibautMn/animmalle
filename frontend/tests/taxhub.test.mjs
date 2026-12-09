@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/taxhub.mjs : médias TaxHub.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mediaExtension, mediaKind, isPreviewType } from '../lib/taxhub.mjs'

@@ -1,5 +1,7 @@
 <script setup>
-// Retour du fournisseur OIDC : app.vue traite le code ou l'erreur puis redirige.
+/**
+ * Page de retour du fournisseur OpenID Connect : `app.vue` traite le code ou l'erreur puis redirige.
+ */
 </script>
 
 <template>

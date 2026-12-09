@@ -3,6 +3,7 @@ import { ANIMATION_FILTER_GROUPS } from './forms.mjs'
 import { searchTerms } from './search.mjs'
 import { STATUSES } from './status.mjs'
 
+// Description de chaque catalogue : point d'accès API, textes de l'interface, filtres disponibles.
 export const CATALOG_KINDS = {
   animation: {
     endpoint: '/animations',
@@ -34,7 +35,12 @@ export const CATALOG_KINDS = {
   }
 }
 
-// Filtres vides ; `?auteur=` et `?statut=2` (liens de l'accueil) les présélectionnent.
+/**
+ * Crée l'état des filtres d'un catalogue, vide ou présélectionné par les liens de l'accueil (`?auteur=`, `?statut=2`).
+ *
+ * @param {object} routeQuery - Paramètres de l'adresse de la page (`auteur`, `statut`).
+ * @returns {object} Les filtres : auteur, texte, critères requis et exclus, bornes de durée, tri.
+ */
 export function newCatalogFilters(routeQuery = {}) {
   const wanted = [].concat(routeQuery.statut || [])
   return {
@@ -61,7 +67,13 @@ export function newCatalogFilters(routeQuery = {}) {
   }
 }
 
-// Paramètres d'API d'une recherche, sans la pagination.
+/**
+ * Traduit les filtres en paramètres de requête pour l'API, sans la pagination.
+ *
+ * @param {string} kind - Type de catalogue : 'animation', 'outil' ou 'media'.
+ * @param {object} filters - Filtres issus de `newCatalogFilters`.
+ * @returns {object} Paramètres de requête (tableaux et valeurs simples) ; seuls les critères renseignés y figurent.
+ */
 export function catalogQuery(kind, filters) {
   const query = { tag: filters.tags, non_tag: filters.nonTags }
   if (filters.sortMode) {
@@ -90,6 +102,13 @@ export function catalogQuery(kind, filters) {
   return query
 }
 
+/**
+ * Bascule le tri : un second clic sur le même critère inverse le sens, un autre critère le remplace.
+ *
+ * @param {object} filters - Filtres modifiés sur place (`sortMode`, `sortDesc`).
+ * @param {string} mode - Critère choisi : 'nom' ou 'date'.
+ * @returns {void} Rien ; les filtres sont modifiés directement.
+ */
 export function toggleSort(filters, mode) {
   if (filters.sortMode === mode) filters.sortDesc = !filters.sortDesc
   else {
@@ -99,14 +118,25 @@ export function toggleSort(filters, mode) {
   }
 }
 
+/**
+ * Donne la flèche indiquant le sens du tri pour un critère.
+ *
+ * @param {string | null} sortMode - Critère de tri actif.
+ * @param {boolean} sortDesc - Vrai si le tri est décroissant.
+ * @param {string} mode - Critère dont on veut la flèche.
+ * @returns {string} « ↑ » ou « ↓ », ou une chaîne vide si ce critère n'est pas actif.
+ */
 export function sortArrow(sortMode, sortDesc, mode) {
   if (sortMode !== mode) return ''
   return (mode === 'date') === sortDesc ? '↓' : '↑'
 }
 
-// Bornes de durée par défaut : la plus courte et la plus longue animation, reprises du premier
-// résultat. Elles ne changent pas la liste : la modification qu'elles causent ne doit pas relancer
-// la recherche.
+/**
+ * Crée le gestionnaire des bornes de durée par défaut : la plus courte et la plus longue animation, reprises du premier résultat.
+ * Ces bornes ne changent pas la liste : la modification qu'elles causent ne doit pas relancer la recherche.
+ *
+ * @returns {{ apply: Function, consumeFill: Function }} `apply(filters, result)` remplit les bornes une seule fois ; `consumeFill()` vaut vrai une seule fois, pour la modification due au remplissage.
+ */
 export function createDurationBounds() {
   let ready = false
   let filled = false

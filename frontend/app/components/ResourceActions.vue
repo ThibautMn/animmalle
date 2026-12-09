@@ -1,8 +1,17 @@
 <script setup>
+/**
+ * Actions d'une fiche média ou outil en consultation : téléchargement, modification, suppression.
+ *
+ * @prop {string} kind - 'media' ou 'outil' : adapte les info-bulles.
+ * @prop {string} path - Chemin d'API de la ressource.
+ * @prop {string} name - Nom de la ressource.
+ * @prop {boolean} canEdit - L'utilisateur peut modifier ou supprimer.
+ * @prop {boolean} busy - Désactive les actions pendant une requête.
+ * @emits edit - Passage en modification.
+ * @emits remove - Suppression demandée.
+ */
 import { useSessionStore } from '~/stores/session'
-// Actions d'une fiche média ou outil en consultation.
 const props = defineProps({
-  // 'media' ou 'outil' : adapte les info-bulles.
   kind: { type: String, required: true },
   path: { type: String, required: true },
   name: { type: String, default: '' },
@@ -10,7 +19,9 @@ const props = defineProps({
   busy: Boolean
 })
 defineEmits(['edit', 'remove'])
+// Session, pour les droits de l'utilisateur.
 const session = useSessionStore()
+// Info-bulles des boutons selon le type de ressource.
 const tooltips =
   props.kind === 'outil'
     ? {

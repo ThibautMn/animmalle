@@ -1,5 +1,7 @@
+// Tests de navigateur : identifiants de route piégés (traversée de chemin).
 import { test, expect } from '@playwright/test'
 
+// En-têtes CORS des réponses simulées de l'API.
 const CORS = {
   'Access-Control-Allow-Origin': 'http://127.0.0.1:3107',
   'Access-Control-Allow-Credentials': 'true'

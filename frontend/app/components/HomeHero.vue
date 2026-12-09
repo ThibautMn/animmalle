@@ -1,5 +1,11 @@
 <script setup>
-// Bannière de la page d'accueil, aussi utilisée pour les aperçus de l'administration (même hauteur).
+/**
+ * Bannière de la page d'accueil, aussi utilisée pour les aperçus de l'administration (même hauteur).
+ *
+ * @prop {string} firstName - Prénom affiché dans l'accueil.
+ * @prop {string} image - Adresse de l'image de fond.
+ * @prop {number} position - Position verticale du cadrage, en pourcentage (50 par défaut).
+ */
 defineProps({
   firstName: { type: String, default: '' },
   image: { type: String, default: '' },

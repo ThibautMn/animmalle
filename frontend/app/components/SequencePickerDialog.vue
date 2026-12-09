@@ -1,19 +1,29 @@
 <script setup>
+/**
+ * Fenêtre modale listant toutes les séquences existantes pour en ajouter une copie à l'animation en cours.
+ * Méthodes exposées : `open()` et `close()`.
+ *
+ * @emits add - Séquence choisie, à copier.
+ */
 import { formatMinutes, sequenceRefs } from '~~/lib/forms.mjs'
 import { excerpt } from '~~/lib/text.mjs'
-// Fenêtre modale listant toutes les séquences existantes pour en ajouter une copie à l'animation en cours.
 const emit = defineEmits(['add'])
 const catalog = useCatalog()
+// Élément <dialog> natif.
 const dialog = ref(null)
+// Liste montée seulement à l'ouverture.
 const opened = ref(false)
+// Texte recherché.
 const text = ref('')
 // Un filtre par famille de référence (partie, approche, modalité) : identifiants cochés.
 const filters = ref(Object.fromEntries(sequenceRefs.map(([key]) => [key, []])))
+// Correspondance entre champs de séquence et paramètres de requête.
 const queryKeys = {
   fk_type_seq_id: 'type',
   fk_approche_id: 'approche',
   fk_modalite_id: 'modalite'
 }
+// Recherche paginée des séquences ; les mots saisis sont des critères distincts, tous requis.
 const { items, total, page, pageCount, busy, error, search, searchSoon, go } =
   usePagedSearch({
     endpoint: '/sequences',
@@ -27,6 +37,7 @@ const { items, total, page, pageCount, busy, error, search, searchSoon, go } =
       return query
     }
   })
+// Relance la recherche (page 1) quand le texte ou un filtre change.
 watch(
   [text, filters],
   () => {
@@ -35,6 +46,11 @@ watch(
   },
   { deep: true }
 )
+/**
+ * Ouvre la fenêtre, charge le thésaurus et lance la recherche.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function open() {
   opened.value = true
   dialog.value.showModal()
@@ -45,6 +61,11 @@ async function open() {
   }
   await search()
 }
+/**
+ * Ferme la fenêtre.
+ *
+ * @returns {void} Rien.
+ */
 function close() {
   dialog.value?.close()
 }

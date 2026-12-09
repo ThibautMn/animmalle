@@ -1,23 +1,30 @@
 <script setup>
+/**
+ * Recherche générale : résultats par onglet (animations, outils, médias) avec filtres, compteurs et pagination.
+ */
 import { resourcePath } from '~~/lib/paths.mjs'
 import { ANIMATION_FILTER_GROUPS } from '~~/lib/forms.mjs'
 import { splitTerms } from '~~/lib/search.mjs'
 import { STATUSES, statusLabel } from '~~/lib/status.mjs'
 const catalog = useCatalog()
 const route = useRoute()
+// Onglets de résultats : clé (paramètre `onglet`) et libellé.
 const tabs = [
   { key: 'animations', label: 'Animations' },
   { key: 'outils', label: 'Outils facilitateurs' },
   { key: 'media', label: 'Média' }
 ]
+// Onglet actif (animations par défaut).
 const kind = computed(() =>
   tabs.some((tab) => tab.key === route.query.onglet)
     ? route.query.onglet
     : 'animations'
 )
+// Texte recherché, lu dans l'adresse (`?q=`).
 const queryText = computed(() =>
   typeof route.query.q === 'string' ? route.query.q.trim() : ''
 )
+// Mots de la recherche : tous doivent être trouvés.
 const terms = computed(() => splitTerms(queryText.value))
 // Filtres propres à chaque onglet (cases à cocher), conservés quand on change d'onglet.
 const filters = reactive({
@@ -25,7 +32,9 @@ const filters = reactive({
   outils: { type: [], non_type: [], difficulte: [], non_difficulte: [] },
   media: { type: [], non_type: [], tag: [], non_tag: [] }
 })
+// Nombre de résultats par onglet.
 const counts = ref(null)
+// Recherche paginée sur `/search`, vidée quand la saisie ne contient aucun mot.
 const {
   items,
   total,
@@ -46,11 +55,14 @@ const {
   onResult: (result) => (counts.value = result.counts),
   onClear: () => (counts.value = null)
 })
+// Relance la recherche quand un filtre change.
 watch(filters, () => searchSoon(), { deep: true })
+// Relance la recherche (page 1) quand le texte ou l'onglet change.
 watch(
   () => [route.query.q, route.query.onglet],
   () => search(true)
 )
+// Première recherche, puis chargement du thésaurus.
 onMounted(async () => {
   search(true)
   try {
@@ -59,11 +71,23 @@ onMounted(async () => {
     error.value = e.message
   }
 })
+/**
+ * Change de page et remonte en haut de la page.
+ *
+ * @param {number} target - Numéro de page.
+ * @returns {Promise<void>} Rien.
+ */
 async function go(target) {
   if (await go_to_page(target)) window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 // Critères de la recherche de médias, pour les flèches de l'aperçu.
 const mediaQuery = computed(() => ({ q: terms.value, ...filters.media }))
+/**
+ * Rassemble les libellés des filtres cochés de l'onglet actif.
+ *
+ * @param {string} prefix - '' pour les critères requis, 'non_' pour les exclus.
+ * @returns {string[]} Libellés non vides.
+ */
 const summaryOf = (prefix = '') =>
   ['statut', 'tag', 'type', 'difficulte']
     .flatMap((key) =>
@@ -72,13 +96,22 @@ const summaryOf = (prefix = '') =>
       )
     )
     .filter(Boolean)
+// Libellés des critères requis.
 const summaryIncluded = computed(() => summaryOf())
+// Libellés des critères exclus.
 const summaryExcluded = computed(() => summaryOf('non_'))
+// Type de fiche correspondant à chaque onglet.
 const RESOURCE_KINDS = {
   animations: 'animation',
   outils: 'outil',
   media: 'media'
 }
+/**
+ * Construit l'adresse de la fiche d'un résultat.
+ *
+ * @param {{ id: number | string }} item - Résultat.
+ * @returns {string} Adresse de la fiche.
+ */
 const link = (item) => resourcePath(RESOURCE_KINDS[kind.value], item.id)
 </script>
 <template>

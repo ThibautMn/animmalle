@@ -1,11 +1,26 @@
 <script setup>
-// Fenêtre de réattribution d'une animation à un autre auteur. La page envoie la demande.
+/**
+ * Fenêtre de réattribution d'une animation à un autre auteur. La page envoie la demande.
+ * Méthodes exposées : `open()` et `close()`.
+ *
+ * @prop {boolean} busy - Désactive la validation pendant une requête.
+ * @model {string} modelValue - Nom de l'auteur saisi.
+ * @emits submit - Validation de la réattribution.
+ * @emits error - Échec de la recherche d'utilisateurs (message).
+ */
 defineProps({ busy: Boolean })
 const emit = defineEmits(['submit', 'error'])
 const author = defineModel({ type: String, required: true })
 const api = useApi()
+// Utilisateurs proposés d'après la saisie.
 const suggestions = ref([])
+// Élément <dialog> natif.
 const dialog = ref(null)
+/**
+ * Cherche les utilisateurs dont le nom correspond à la saisie.
+ *
+ * @returns {Promise<void>} Rien ; `suggestions` est mis à jour, une erreur est signalée par `error`.
+ */
 async function searchUsers() {
   try {
     suggestions.value = (

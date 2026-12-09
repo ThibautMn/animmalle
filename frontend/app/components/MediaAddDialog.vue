@@ -1,9 +1,17 @@
 <script setup>
+/**
+ * Fenêtre modale d'ajout d'un média : envoi depuis l'ordinateur, choix dans la médiathèque du PNC ou dans celle d'Anim’Malle.
+ * Mode « outil » : une seule pièce jointe locale, sans nom ni thématiques ; le fichier et son type sont renvoyés à la fiche, qui les enregistre avec l'outil.
+ * Méthode exposée : `open()`.
+ *
+ * @prop {boolean} tool - Mode « outil ».
+ * @prop {number | null} typeId - Type de pièce jointe proposé en mode « outil ».
+ * @emits add - Média créé ou choisi (objet média).
+ * @emits pick-file - Mode « outil » : `{ file, typeId }` à enregistrer avec la fiche.
+ */
 import { fileExtension, formatFileSize } from '~~/lib/files.mjs'
 import { AUDIOS, IMAGES, VIDEOS, guessMediaType } from '~~/lib/mediatype.mjs'
 
-// Mode « outil » : une seule pièce jointe locale, sans nom ni thématiques ; le fichier
-// et son type sont renvoyés à la fiche, qui les enregistre avec l'outil.
 const props = defineProps({
   tool: Boolean,
   typeId: { type: Number, default: null }
@@ -11,18 +19,26 @@ const props = defineProps({
 const emit = defineEmits(['add', 'pick-file'])
 const api = useApi()
 const catalog = useCatalog()
+// Élément <dialog> natif.
 const dialog = ref(null)
+// Onglet actif : 'upload', 'pnc' ou 'library'.
 const tab = ref('upload')
 const { busy, error, run } = useAction()
-// Téléchargement depuis l'ordinateur
+// Fichier choisi sur l'ordinateur.
 const file = ref(null)
+// Nom du nouveau média.
 const name = ref('')
+// Type du nouveau média.
 const typeId = ref(null)
+// Thématiques du nouveau média.
 const themes = ref([])
-// Médiathèque
+// Texte recherché dans la médiathèque.
 const query = ref('')
+// Types de médias filtrés dans la médiathèque.
 const types = ref([])
+// Vrai après une première recherche aboutie.
 const searched = ref(false)
+// Médias par page de la médiathèque : 3 lignes de 4 vignettes.
 const PAGE_SIZE = 12 // 3 lignes de 4 vignettes
 const {
   items: results,
@@ -40,11 +56,17 @@ const {
   error,
   onResult: () => (searched.value = true)
 })
+// Onglets : [clé, libellé].
 const tabs = [
   ['upload', "Depuis l'ordinateur"],
   ['pnc', 'Médiathèque du PNC'],
   ['library', 'Médiathèque Anim’Malle']
 ]
+/**
+ * Ouvre la fenêtre sur l'onglet d'envoi, après chargement des extensions autorisées.
+ *
+ * @returns {void} Rien.
+ */
 function open() {
   error.value = ''
   tab.value = 'upload'
@@ -52,9 +74,19 @@ function open() {
   if (props.tool) typeId.value = props.typeId
   dialog.value.showModal()
 }
+/**
+ * Ferme la fenêtre.
+ *
+ * @returns {void} Rien.
+ */
 function close() {
   dialog.value?.close()
 }
+/**
+ * Remet à zéro les saisies et les résultats de recherche.
+ *
+ * @returns {void} Rien.
+ */
 function reset() {
   file.value = null
   name.value = ''
@@ -69,6 +101,11 @@ function reset() {
 defineExpose({ open })
 // Extensions acceptées par le serveur ; null tant qu'elles ne sont pas connues (aucun blocage alors).
 const allowed = ref(null)
+/**
+ * Charge les extensions de fichier acceptées par le serveur ; en cas d'échec, aucun blocage n'est appliqué.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function loadAllowed() {
   try {
     allowed.value = (await api('/files/config')).allowed_extensions.map(
@@ -78,18 +115,22 @@ async function loadAllowed() {
     allowed.value = null
   }
 }
+// Extension du fichier choisi.
 const extension = computed(() =>
   file.value ? fileExtension(file.value.name) : ''
 )
+// Vrai si l'extension du fichier choisi n'est pas acceptée par le serveur.
 const forbidden = computed(
   () =>
     Boolean(file.value) &&
     Boolean(allowed.value) &&
     !allowed.value.includes(extension.value)
 )
+// Taille du fichier choisi, lisible.
 const fileSize = computed(() => formatFileSize(file.value?.size))
 // Aperçu local du fichier choisi, avant tout envoi.
 const { url: previewUrl, set: setPreview } = useObjectUrl()
+// Famille d'aperçu possible pour le fichier choisi : image, audio, video, pdf ou file.
 const previewKind = computed(() => {
   if (!file.value) return ''
   const found = extension.value
@@ -103,7 +144,14 @@ const previewKind = computed(() => {
   if (found === 'pdf') return 'pdf'
   return 'file'
 })
+// Actualise l'aperçu quand le fichier change.
 watch(file, setPreview)
+/**
+ * Prend le fichier choisi, propose son type d'après le format et son nom d'après le nom du fichier.
+ *
+ * @param {Event} event - Événement de changement du champ de fichier.
+ * @returns {void} Rien.
+ */
 function onFile(event) {
   file.value = event.target.files[0] || null
   if (file.value)
@@ -113,6 +161,11 @@ function onFile(event) {
   if (file.value && !name.value)
     name.value = file.value.name.replace(/\.[^.]+$/, '').slice(0, 100)
 }
+/**
+ * Envoie le fichier comme nouveau média (ou le renvoie à la fiche en mode « outil »), puis ferme la fenêtre.
+ *
+ * @returns {Promise<void>} Rien ; émet `add` ou `pick-file`.
+ */
 async function upload() {
   if (!file.value || !typeId.value || forbidden.value) return
   if (props.tool) {
@@ -136,16 +189,25 @@ async function upload() {
     close()
   })
 }
+// Informations de pagination transmises au composant de navigation.
 const pager = computed(() => ({
   page: page.value,
   pageCount: pageCount.value,
   busy: busy.value
 }))
+/**
+ * Ajoute un média existant de la médiathèque et ferme la fenêtre.
+ *
+ * @param {object} media - Média choisi.
+ * @returns {void} Rien ; émet `add`.
+ */
 function pick(media) {
   emit('add', media)
   close()
 }
+// Relance la recherche quand les types filtrés changent.
 watch(types, () => dialog.value?.open && search(true))
+// À chaque changement d'onglet : efface l'erreur ; la médiathèque se charge à sa première ouverture.
 watch(tab, (value) => {
   error.value = ''
   if (value === 'library' && !searched.value) search(true)

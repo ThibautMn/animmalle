@@ -1,32 +1,59 @@
 <script setup>
+/**
+ * Médiathèque du PNC : recherche d'un taxon Taxref (autocomplétion), puis médias TaxHub de ce taxon, avec aperçu et import.
+ * Les médias sont relayés par l'API : le navigateur ne contacte jamais TaxHub.
+ *
+ * @emits add - Média importé dans Anim’Malle (objet média).
+ */
 import { apiPath } from '~~/lib/paths.mjs'
 import { typeIdForKind } from '~~/lib/files.mjs'
 import { mediaExtension, mediaKind, isPreviewType } from '~~/lib/taxhub.mjs'
 import { createLatest } from '~~/lib/paged-search.mjs'
 
-// Médiathèque du PNC : recherche d'un taxon Taxref (autocomplétion), puis médias TaxHub de ce taxon.
 const emit = defineEmits(['add'])
 const api = useApi()
 const apiUrl = useApiUrl()
+// Vignettes « blob: » des images, par identifiant de média.
 const thumbs = useObjectUrls()
+// URL « blob: » de l'aperçu ouvert.
 const previewUrl = useObjectUrl()
 const catalog = useCatalog()
+// Texte saisi dans le champ de recherche du taxon.
 const query = ref('')
+// Taxons proposés pendant la saisie.
 const suggestions = ref([])
+// Liste de propositions ouverte ?
 const listOpen = ref(false)
+// Taxon choisi (null tant qu'aucun).
 const taxon = ref(null)
+// Médias TaxHub du taxon choisi.
 const medias = ref([])
+// Vrai quand les médias du taxon sont chargés.
 const loaded = ref(false)
+// Identifiant du média en cours d'import (0 si aucun).
 const importing = ref(0)
 const { busy, error, run } = useAction()
+// Média dont l'aperçu est ouvert.
 const previewed = ref(null)
+// Fenêtre d'aperçu.
 const previewDialog = ref(null)
+// Anti-rebond de la recherche de taxon.
 const debounce = useDebounce(300)
+// Suivi de la dernière recherche, pour ignorer les réponses obsolètes.
 const latest = createLatest()
+// Nombre minimal de caractères avant de chercher un taxon.
 const MIN_CHARS = 3
+// Extension d'un média TaxHub (voir `mediaExtension`).
 const extension = mediaExtension
+// Famille d'un média TaxHub (voir `mediaKind`).
 const kind = mediaKind
-// Les médias sont relayés par l'API : le navigateur ne contacte jamais TaxHub.
+/**
+ * Construit le chemin d'API d'un média du taxon choisi.
+ *
+ * @param {{ id_media: number }} media - Média TaxHub.
+ * @param {string[]} ...end - Segments supplémentaires (par exemple 'preview').
+ * @returns {string} Chemin d'API.
+ */
 function mediaPath(media, ...end) {
   return apiPath(
     'taxhub',
@@ -37,6 +64,12 @@ function mediaPath(media, ...end) {
     ...end
   )
 }
+/**
+ * Télécharge l'aperçu d'un média, refusé si son type n'est pas affichable.
+ *
+ * @param {{ id_media: number }} media - Média TaxHub.
+ * @returns {Promise<{ blob: Blob, type: string }>} Contenu et type MIME.
+ */
 async function fetchMedia(media) {
   const response = await fetch(apiUrl(mediaPath(media, 'preview')), {
     credentials: 'include'
@@ -46,8 +79,15 @@ async function fetchMedia(media) {
   if (!isPreviewType(type)) throw new Error('Aperçu indisponible.')
   return { blob: await response.blob(), type }
 }
-// Vignettes des images, chargées par petits groupes.
+// Numéro de la sélection de taxon en cours ; il invalide les chargements de vignettes précédents.
 let generation = 0
+/**
+ * Charge les vignettes des images par groupes de 4, et s'arrête si un autre taxon a été choisi entre-temps.
+ *
+ * @param {Array} list - Médias du taxon.
+ * @param {number} mine - Génération de la recherche qui a lancé le chargement.
+ * @returns {Promise<void>} Rien ; `thumbs` se remplit.
+ */
 async function loadThumbnails(list, mine) {
   const images = list.filter((media) => kind(media) === 'image')
   for (let i = 0; i < images.length; i += 4) {
@@ -63,11 +103,23 @@ async function loadThumbnails(list, mine) {
     if (generation !== mine) return
   }
 }
+/**
+ * Construit le libellé d'un taxon : nom vernaculaire (premier nom) suivi du nom latin.
+ *
+ * @param {{ nom_vern?: string, lb_nom: string }} item - Taxon Taxref.
+ * @returns {string} Libellé affiché.
+ */
 function taxonLabel(item) {
   return item.nom_vern
     ? `${item.nom_vern.split(',')[0]} (${item.lb_nom})`
     : item.lb_nom
 }
+/**
+ * Propose des taxons d'après la saisie, après un court délai et à partir de 3 caractères.
+ *
+ * @param {Event} event - Événement de saisie du champ.
+ * @returns {void} Rien ; `suggestions` est mis à jour.
+ */
 function suggest(event) {
   debounce.cancel()
   // Valeur lue sur le champ : ne dépend pas de l'ordre des écouteurs de v-model.
@@ -90,6 +142,12 @@ function suggest(event) {
     }
   })
 }
+/**
+ * Choisit un taxon : charge son détail et ses médias, puis ses vignettes.
+ *
+ * @param {{ cd_ref: number }} item - Taxon choisi.
+ * @returns {Promise<void>} Rien.
+ */
 async function choose(item) {
   listOpen.value = false
   suggestions.value = []
@@ -110,9 +168,18 @@ async function choose(item) {
     loadThumbnails(list.items, generation)
   })
 }
+// Adresse « blob: » du média affiché dans l'aperçu.
 const previewSource = ref('')
+// Type MIME du média de l'aperçu.
 const previewType = ref('')
+// Message d'erreur de l'aperçu.
 const previewError = ref('')
+/**
+ * Ouvre l'aperçu d'un média.
+ *
+ * @param {{ id_media: number }} media - Média TaxHub.
+ * @returns {Promise<void>} Rien.
+ */
 async function preview(media) {
   previewed.value = media
   previewSource.value = ''
@@ -130,11 +197,22 @@ async function preview(media) {
       previewError.value = 'Aperçu indisponible pour ce média.'
   }
 }
+/**
+ * Ferme l'aperçu et libère le contenu chargé.
+ *
+ * @returns {void} Rien.
+ */
 function closePreview() {
   previewed.value = null
   previewSource.value = ''
   previewUrl.clear()
 }
+/**
+ * Importe un média dans Anim’Malle, avec le type le plus proche de son format.
+ *
+ * @param {{ id_media: number }} media - Média TaxHub à importer.
+ * @returns {Promise<void>} Rien ; émet `add`.
+ */
 async function pick(media) {
   if (importing.value) return
   importing.value = media.id_media

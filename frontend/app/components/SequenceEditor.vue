@@ -1,16 +1,32 @@
 <script setup>
-// Une séquence du brouillon d'une animation, en modification. `seq` est modifiée directement.
+/**
+ * Une séquence du brouillon d'une animation, en modification. `seq` est modifiée directement.
+ *
+ * @prop {object} seq - Séquence éditée.
+ * @prop {number} index - Position de la séquence (à partir de 0).
+ * @prop {number} count - Nombre de séquences.
+ * @prop {object} outils - Fiches des outils, par identifiant.
+ * @prop {object} media - Fiches des médias, par identifiant.
+ * @emits move - Déplacement de la séquence.
+ * @emits remove - Retrait de la séquence.
+ * @emits add-outil - Demande d'ajout d'un outil.
+ */
 import { sequenceFields, sequenceRefs, moveSequence } from '~~/lib/forms.mjs'
 const props = defineProps({
   seq: { type: Object, required: true },
   index: { type: Number, required: true },
   count: { type: Number, required: true },
-  // Fiches des outils et des médias, par identifiant.
   outils: { type: Object, required: true },
   media: { type: Object, required: true }
 })
 defineEmits(['move', 'remove', 'add-outil'])
 const catalog = useCatalog()
+/**
+ * Retire un outil de la séquence.
+ *
+ * @param {number} index - Position de l'outil dans la séquence.
+ * @returns {void} Rien ; la séquence est modifiée.
+ */
 function removeOutil(index) {
   props.seq.outils.splice(index, 1)
 }

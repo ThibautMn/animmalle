@@ -1,7 +1,13 @@
 <script setup>
+/**
+ * Encart de synthèse d'une animation : durée, lieu, nombre et durée des séquences, mots-clés par groupe.
+ *
+ * @prop {object} item - Animation affichée.
+ */
 import { formatMinutes } from '~~/lib/forms.mjs'
 const props = defineProps({ item: { type: Object, required: true } })
 const catalog = useCatalog()
+// Groupes de mots-clés non vides de l'animation, avec leur libellé.
 const groups = computed(() =>
   ['ref.thematiques', 'ref.saison', 'ref.public', 'ref.lieux']
     .map((code) => ({
@@ -14,6 +20,7 @@ const groups = computed(() =>
     }))
     .filter((group) => group.tags.length)
 )
+// Nombre de séquences, suivi de leur durée totale si elle est connue.
 const sequencesLabel = computed(() => {
   const total = props.item.sequences.reduce(
     (sum, seq) =>
@@ -24,6 +31,7 @@ const sequencesLabel = computed(() => {
   const duration = formatMinutes(total)
   return duration ? `${count} (${duration})` : count
 })
+// Informations affichées : [libellé, valeur], sans les valeurs vides.
 const facts = computed(() =>
   [
     ['Durée', catalog.label(props.item.fk_duree_id)],

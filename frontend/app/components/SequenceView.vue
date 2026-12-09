@@ -1,10 +1,16 @@
 <script setup>
-// Une séquence d'une fiche animation en consultation.
+/**
+ * Une séquence d'une fiche animation en consultation.
+ *
+ * @prop {object} seq - Séquence affichée.
+ * @prop {number} index - Position de la séquence (à partir de 0).
+ * @prop {object} outils - Fiches des outils, par identifiant.
+ * @prop {object} media - Fiches des médias, par identifiant.
+ */
 import { sequenceFields, sequenceRefs, formatMinutes } from '~~/lib/forms.mjs'
 defineProps({
   seq: { type: Object, required: true },
   index: { type: Number, required: true },
-  // Fiches des outils et des médias, par identifiant.
   outils: { type: Object, required: true },
   media: { type: Object, required: true }
 })

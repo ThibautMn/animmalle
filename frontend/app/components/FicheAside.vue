@@ -1,9 +1,13 @@
 <script setup>
-// Colonne de gauche d'une fiche animation : repliable sur tablette, encart des informations
-// masquable sur téléphone. La mise en page de la colonne reste dans la page.
+/**
+ * Colonne de gauche d'une fiche animation : repliable sur tablette, encart des informations masquable sur téléphone. La mise en page de la colonne reste dans la page.
+ *
+ * @prop {string} contentId - Identifiant du contenu replié (pour l'accessibilité).
+ */
 defineProps({ contentId: { type: String, required: true } })
-// Les choix sont conservés d'une fiche à l'autre.
+// Colonne masquée ?
 const asideHidden = useState('fiche-aside-hidden', () => false)
+// Encart d'informations masqué ?
 const summaryHidden = useState('fiche-summary-hidden', () => false)
 </script>
 <template>

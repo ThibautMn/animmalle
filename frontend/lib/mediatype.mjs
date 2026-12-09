@@ -14,8 +14,13 @@ export const IMAGES = [
 ]
 export const { audio: AUDIOS, video: VIDEOS } = FILE_EXTENSIONS
 
-// Type de média proposé d'après le format : photo, bande-son, vidéo, sinon support.
-// `types` : entrées `ref.type_mat` du thésaurus ; null si le type attendu n'y figure pas.
+/**
+ * Propose un type de média d'après le format du fichier : photo, bande-son, vidéo, sinon support.
+ *
+ * @param {string} filename - Nom du fichier importé.
+ * @param {Array<{id: number, label: string}>} types - Entrées `ref.type_mat` du thésaurus.
+ * @returns {number | null} Identifiant du type, ou null si le type attendu ne figure pas dans le thésaurus.
+ */
 export function guessMediaType(filename, types) {
   const extension = fileExtension(filename)
   const wanted = IMAGES.includes(extension)

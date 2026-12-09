@@ -1,5 +1,11 @@
 <script setup>
+/**
+ * Pictogramme d'action (aperçu, téléchargement, édition, suppression…) dessiné en SVG.
+ *
+ * @prop {string} name - Nom du pictogramme, clé de `paths`.
+ */
 defineProps({ name: String })
+// Tracés SVG (grille 24×24) de chaque pictogramme, par nom.
 const paths = {
   preview:
     'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12m10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6',

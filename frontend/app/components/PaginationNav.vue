@@ -1,4 +1,12 @@
 <script setup>
+/**
+ * Navigation par numéros de page, avec coupures (« … »).
+ *
+ * @prop {number} page - Page courante.
+ * @prop {number} pageCount - Nombre de pages.
+ * @prop {boolean} busy - Désactive la navigation pendant un chargement.
+ * @emits go - Numéro de la page demandée.
+ */
 import { pageEntries } from '../../lib/search.mjs'
 const props = defineProps({
   page: { type: Number, required: true },
@@ -6,6 +14,7 @@ const props = defineProps({
   busy: { type: Boolean, default: false }
 })
 defineEmits(['go'])
+// Numéros de pages affichés (null = coupure).
 const entries = computed(() => pageEntries(props.page, props.pageCount))
 </script>
 <template>

@@ -1,4 +1,12 @@
 <script setup>
+/**
+ * Navigation entre les médias d'une même page (précédent / suivant).
+ *
+ * @prop {number} page - Page courante.
+ * @prop {number} pageCount - Nombre de pages.
+ * @prop {boolean} busy - Désactive la navigation pendant un chargement.
+ * @emits go - Page demandée (numéro).
+ */
 defineProps({
   page: { type: Number, required: true },
   pageCount: { type: Number, required: true },

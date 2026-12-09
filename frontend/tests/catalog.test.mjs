@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/catalog.mjs : filtres, requêtes et tri des catalogues.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {

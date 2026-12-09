@@ -1,4 +1,13 @@
 <script setup>
+/**
+ * Bouton de téléchargement d'un fichier de l'API (icône, avec ou sans libellé).
+ *
+ * @prop {string} path - Chemin d'API du fichier.
+ * @prop {string} icon - Nom du pictogramme.
+ * @prop {boolean} showLabel - Affiche le libellé à côté de l'icône.
+ * @prop {string} filename - Nom imposé du fichier (sinon celui du serveur).
+ * @prop {string} label - Libellé et info-bulle (« Télécharger » par défaut).
+ */
 import { downloadFilename } from '~~/lib/forms.mjs'
 const props = defineProps({
   path: String,
@@ -7,9 +16,15 @@ const props = defineProps({
   filename: String,
   label: { type: String, default: 'Télécharger' }
 })
+// Attributs transmis au bouton (classes, etc.).
 const attrs = useAttrs()
 const api = useApi()
 const { busy, error, run } = useAction()
+/**
+ * Télécharge le fichier dans un blob puis déclenche l'enregistrement par le navigateur.
+ *
+ * @returns {Promise<void>} Rien ; les erreurs vont dans `error`.
+ */
 async function download() {
   await run(async () => {
     let disposition = ''

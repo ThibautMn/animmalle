@@ -1,10 +1,15 @@
 <script setup>
+/**
+ * Administration : onglets du thésaurus, des utilisateurs et des bannières, selon les droits de l'utilisateur.
+ */
 import { useSessionStore } from '~/stores/session'
 import { canAdminister } from '~~/lib/access.mjs'
 definePageMeta({ middleware: 'admin' })
+// Session, pour les droits.
 const session = useSessionStore()
+// Route courante, pour l'onglet choisi.
 const route = useRoute()
-// Le thésaurus relève du groupe thésaurus ; utilisateurs et bannières, des administrateurs.
+// Onglets accessibles : le thésaurus relève du groupe thésaurus ; utilisateurs et bannières, des administrateurs.
 const tabs = computed(() =>
   [
     {
@@ -19,6 +24,7 @@ const tabs = computed(() =>
 // La page n'est montée qu'une fois la session connue : sans droit, retour à l'accueil.
 if (session.ready && !canAdminister(session))
   await navigateTo('/', { replace: true })
+// Onglet affiché (le premier accessible par défaut).
 const current = computed(
   () => tabs.value.find((tab) => tab.id === route.query.onglet) || tabs.value[0]
 )

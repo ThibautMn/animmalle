@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/status.mjs : statuts des animations.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { STATUSES, statusLabel } from '../lib/status.mjs'

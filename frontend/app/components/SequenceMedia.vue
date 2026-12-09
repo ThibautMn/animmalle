@@ -1,4 +1,19 @@
 <script setup>
+/**
+ * Vignettes des médias ou des outils d'une séquence, avec légende, aperçu, retrait et sélection selon le mode.
+ *
+ * @prop {Array} items - Médias ou outils affichés.
+ * @prop {string} base - Ressource de l'API : '/media' ou '/outils'.
+ * @prop {boolean} bare - Vignettes seules, sans légende.
+ * @prop {boolean} editable - Permet de retirer un élément.
+ * @prop {boolean} selectable - Mode choix : la vignette est un bouton qui sélectionne le média.
+ * @prop {boolean} details - Fenêtre d'aperçu avec le formulaire d'informations du média.
+ * @prop {object | null} query - Critères de la liste filtrée, pour naviguer entre médias dans l'aperçu.
+ * @emits remove - Retrait d'un élément (son identifiant).
+ * @emits select - Élément choisi.
+ * @emits updated - Média modifié.
+ * @emits deleted - Média supprimé.
+ */
 import { fileKind, kindFromTypeLabel } from '~~/lib/files.mjs'
 import { resourcePath } from '~~/lib/paths.mjs'
 import { fetchThumbnail } from '~~/lib/thumbnail.mjs'
@@ -21,12 +36,17 @@ const emit = defineEmits(['remove', 'select', 'updated', 'deleted'])
 const api = useApi()
 const { askConfirm } = useConfirm()
 const catalog = useCatalog()
+// Registre des vignettes « blob: », par identifiant.
 const thumbnails = useObjectUrls()
+// Adresses des vignettes chargées, par identifiant.
 const sources = thumbnails.urls
+// Messages d'erreur de chargement des vignettes, par identifiant.
 const errors = ref({})
 // Fenêtres d'aperçu par média, pour ouvrir l'aperçu depuis le titre.
 const previews = {}
+// Vrai après le démontage : les réponses tardives sont ignorées.
 let disposed = false
+// Éléments à afficher, sans les valeurs vides.
 const items = computed(() => props.items.filter(Boolean))
 // Formats dont le backend fournit une vignette ou un aperçu.
 const THUMBNAILED = ['image', 'video', 'pdf', 'presentation', 'document']
@@ -39,6 +59,12 @@ const PREVIEWABLE = [
   'document',
   'spreadsheet'
 ]
+/**
+ * Détermine la famille d'un fichier : d'après son extension, sinon d'après le libellé de son type.
+ *
+ * @param {object} item - Média ou outil.
+ * @returns {string} Famille (image, video, audio, pdf… ou 'file').
+ */
 function kind(item) {
   const found = fileKind(item.extension)
   if (found !== 'file') return found
@@ -46,13 +72,30 @@ function kind(item) {
     catalog.label(item.fk_type_mat_id || item.fk_type_mat_outil_id)
   )
 }
-// Vignette réelle quand elle est disponible ; sinon tuile avec l'icône du format.
+/**
+ * Indique si la vignette réelle peut être affichée.
+ *
+ * @param {object} item - Média ou outil.
+ * @returns {boolean} Vrai si une vignette a été chargée.
+ */
 function showsImage(item) {
   return THUMBNAILED.includes(kind(item)) && Boolean(sources[item.id])
 }
+/**
+ * Indique si une erreur de chargement doit être affichée (images seulement).
+ *
+ * @param {object} item - Média ou outil.
+ * @returns {boolean} Vrai en cas d'erreur.
+ */
 function showsError(item) {
   return kind(item) === 'image' && Boolean(errors.value[item.id])
 }
+/**
+ * Indique si la vignette est encore en cours de chargement.
+ *
+ * @param {object} item - Média ou outil.
+ * @returns {boolean} Vrai tant qu'elle n'est ni chargée ni en erreur.
+ */
 function loading(item) {
   return (
     THUMBNAILED.includes(kind(item)) &&
@@ -60,16 +103,38 @@ function loading(item) {
     !errors.value[item.id]
   )
 }
+/**
+ * Demande confirmation, puis retire le média.
+ *
+ * @param {object} item - Média à retirer.
+ * @returns {Promise<void>} Rien ; émet `remove`.
+ */
 async function askRemove(item) {
   if (await askConfirm(`Retirer le média « ${item.nom} » ?`))
     emit('remove', item.id)
 }
-// Un outil et un média peuvent porter le même identifiant : le lien doit garder le type.
+/**
+ * Construit l'adresse de la fiche d'un élément.
+ *
+ * @param {object} item - Média ou outil.
+ * @returns {string} Adresse de la fiche.
+ */
 const fichePath = (item) =>
   resourcePath(props.base === '/outils' ? 'outil' : 'media', item.id)
+/**
+ * Donne l'extension en majuscules, pour l'affichage.
+ *
+ * @param {object} item - Média ou outil.
+ * @returns {string} Extension, ou une chaîne vide.
+ */
 function extensionLabel(item) {
   return (item.extension || '').toUpperCase()
 }
+/**
+ * Charge les vignettes manquantes ; les erreurs sont gardées par élément.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function loadThumbnails() {
   await Promise.all(
     items.value
@@ -90,6 +155,7 @@ async function loadThumbnails() {
       })
   )
 }
+// Chargement initial des vignettes.
 onMounted(loadThumbnails)
 // L'extension fait partie de la clé : une fiche complétée après coup (séquence copiée) déclenche la vignette.
 watch(
@@ -102,6 +168,7 @@ watch(
       .join(','),
   loadThumbnails
 )
+// Marque le démontage pour ignorer les réponses tardives.
 onBeforeUnmount(() => {
   disposed = true
 })

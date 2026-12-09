@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/access.mjs : droits d'accès à l'administration.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canAdminister } from '../lib/access.mjs'

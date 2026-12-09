@@ -1,3 +1,4 @@
+// Tests de navigateur : parcours complets (fiches, médias, outils, thésaurus).
 import { test, expect } from '@playwright/test'
 
 // PNG d'un pixel, pour les vignettes et l'aperçu.
@@ -5,11 +6,19 @@ const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64'
 )
+// En-têtes CORS des réponses simulées de l'API.
 const CORS = {
   'Access-Control-Allow-Origin': 'http://127.0.0.1:3107',
   'Access-Control-Allow-Credentials': 'true'
 }
 
+/**
+ * Simule toute l'API (session, animations, médias, outils, thésaurus) avec rotation du jeton CSRF.
+ *
+ * @param {Page} page - Page Playwright.
+ * @param {boolean} admin - Vrai pour une session d'administrateur.
+ * @returns {Promise<object>} Erreurs de page, appels et état simulé.
+ */
 async function fixture(page, admin = true) {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -235,6 +244,7 @@ test('Connexion, création ordonnée, modification et commentaire avec rotation 
 
   // Suppression d'un commentaire : annulation puis validation.
   const dialog = page.locator('dialog.confirm-dialog')
+  // Appels de suppression reçus.
   const deletions = () => calls.filter((call) => call.method === 'DELETE')
   const removeComment = page.getByRole('button', {
     name: 'Supprimer le commentaire'
@@ -366,6 +376,7 @@ test('Confirmations du thésaurus et du pictogramme', async ({ page }) => {
   )
   await page.getByRole('link', { name: 'Administration', exact: true }).click()
   const dialog = page.locator('dialog.confirm-dialog')
+  // Appels de suppression reçus.
   const deletions = () =>
     calls.filter((call) => call.method === 'DELETE').map((call) => call.path)
 
@@ -458,6 +469,7 @@ test('Outil facilitateur : consultation, flèches, modification et suppression',
   page
 }) => {
   const { errors } = await fixture(page)
+  // Crée un outil de test.
   const outil = (id, nom) => ({
     id,
     nom,
@@ -500,7 +512,9 @@ test('Outil facilitateur : consultation, flèches, modification et suppression',
     outils[id] = { ...outils[id], ...request.postDataJSON() }
     return response(outils[id])
   })
+  // Titre de niveau 1 de ce nom.
   const heading = (name) => page.getByRole('heading', { name, level: 1 })
+  // Bouton de ce nom exact.
   const button = (name) => page.getByRole('button', { name, exact: true })
 
   await page

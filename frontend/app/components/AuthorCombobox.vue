@@ -1,10 +1,23 @@
 <script setup>
+/**
+ * Saisie libre d'un auteur, avec les noms connus proposés sous le champ.
+ *
+ * @prop {string[]} authors - Noms connus à proposer.
+ * @model {string} modelValue - Nom saisi.
+ */
 import { matchNames } from '~~/lib/user.mjs'
-// Saisie libre d'un auteur, avec les noms connus proposés sous le champ.
 const props = defineProps({ authors: { type: Array, default: () => [] } })
 const model = defineModel({ type: String, default: '' })
+// Liste de propositions ouverte ?
 const open = ref(false)
+// Noms proposés d'après la saisie en cours.
 const matches = computed(() => matchNames(props.authors, model.value))
+/**
+ * Choisit un nom proposé et referme la liste.
+ *
+ * @param {string} name - Nom choisi.
+ * @returns {void} Rien ; le modèle reçoit le nom.
+ */
 function select(name) {
   model.value = name
   open.value = false

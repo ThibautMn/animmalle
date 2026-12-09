@@ -1,10 +1,12 @@
+// Tests de navigateur : médiathèque du PNC (TaxHub relayé par l'API).
 import { test, expect } from '@playwright/test'
 
-// PNG d'un pixel, servi par l'aperçu relayé de l'API.
+// PNG d'un pixel, pour les aperçus.
 const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64'
 )
+// En-têtes CORS des réponses simulées de l'API.
 const CORS = {
   'Access-Control-Allow-Origin': 'http://127.0.0.1:3107',
   'Access-Control-Allow-Credentials': 'true'
@@ -102,9 +104,22 @@ test('Médiathèque PNC : URL invalide tolérée, aperçu relayé par l’API, j
   expect(calls).toContain('/taxhub/taxa/92/media/5/preview')
 })
 
+/**
+ * Crée un taxon de test.
+ *
+ * @returns {object} Taxon Taxref.
+ */
 function taxon() {
   return { cd_ref: 92, lb_nom: 'Salamandra salamandra', nom_vern: 'Salamandre' }
 }
+/**
+ * Crée un média TaxHub de test.
+ *
+ * @param {number} id_media - Identifiant.
+ * @param {string} titre - Titre.
+ * @param {string} url - Adresse du fichier.
+ * @returns {object} Média TaxHub.
+ */
 function media(id_media, titre, url) {
   return { id_media, titre, auteur: '', source: '', licence: '', url }
 }

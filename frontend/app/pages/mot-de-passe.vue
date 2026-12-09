@@ -1,12 +1,23 @@
 <script setup>
+/**
+ * Définition d'un nouveau mot de passe à l'aide du jeton reçu par mail ; accessible sans session.
+ */
 const api = useApi()
 const route = useRoute()
 // Jeton reçu par mail, placé dans le fragment de l'adresse.
 const token = computed(() => route.hash.slice(1))
+// Nouveau mot de passe saisi.
 const password = ref('')
+// Confirmation du mot de passe.
 const confirmation = ref('')
 const { busy, error, run } = useAction()
+// Vrai quand le mot de passe a été changé.
 const done = ref(false)
+/**
+ * Vérifie la confirmation puis envoie le nouveau mot de passe avec le jeton.
+ *
+ * @returns {Promise<void>} Rien ; les erreurs vont dans `error`.
+ */
 async function submit() {
   error.value = ''
   if (password.value !== confirmation.value) {
@@ -22,7 +33,11 @@ async function submit() {
     password.value = confirmation.value = ''
   })
 }
-// La session ouverte avec l'ancien mot de passe n'est plus valable : repartir d'une page neuve.
+/**
+ * Revient à la page de connexion par un chargement complet : la session ouverte avec l'ancien mot de passe n'est plus valable.
+ *
+ * @returns {void} Rien.
+ */
 const goToLogin = () => window.location.assign('/')
 </script>
 <template>

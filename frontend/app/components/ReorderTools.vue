@@ -1,5 +1,13 @@
 <script setup>
-// Boutons « monter », « descendre » et « retirer » d'une séquence ou d'un outil d'une séquence.
+/**
+ * Boutons « monter », « descendre » et « retirer » d'une séquence ou d'un outil d'une séquence.
+ *
+ * @prop {string} kind - 'sequence' ou 'outil' : adapte les textes.
+ * @prop {number} index - Position de l'élément (à partir de 0).
+ * @prop {number} count - Nombre d'éléments de la liste.
+ * @emits move - Déplacement demandé (-1 vers le haut, +1 vers le bas).
+ * @emits remove - Retrait demandé.
+ */
 const props = defineProps({
   kind: {
     type: String,
@@ -10,6 +18,7 @@ const props = defineProps({
   count: { type: Number, required: true }
 })
 defineEmits(['move', 'remove'])
+// Libellés et info-bulles selon le type d'élément.
 const texts = {
   sequence: {
     up: ['Monter la séquence', "Monte la séquence d'un cran"],

@@ -1,7 +1,14 @@
 import createDOMPurify from 'dompurify'
 
+// Détecte un contenu déjà écrit en HTML (balises produites par l'éditeur).
 const HTML_TAG =
   /<(p|br|ul|ol|li|strong|em|u|a|h[1-6]|b|i|table|hr)(\s[^>]*)?\/?>/i
+/**
+ * Échappe les caractères spéciaux du HTML.
+ *
+ * @param {string} text - Texte brut.
+ * @returns {string} Texte sans balise active.
+ */
 const escapeHtml = (text) =>
   text
     .replace(/&/g, '&amp;')
@@ -10,7 +17,8 @@ const escapeHtml = (text) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
 
-// Profil « riche » : liste blanche identique à celle de nh3 (backend/animmalle/schemas.py).
+// Profils de nettoyage : liste blanche de balises et d'attributs.
+// Profil « riche » : identique à celle de nh3 (backend/animmalle/schemas.py).
 const PROFILES = {
   rich: {
     tags: [
@@ -109,7 +117,9 @@ const PROFILES = {
 for (const profile of Object.values(PROFILES)) {
   profile.attrNames = [...new Set(Object.values(profile.attributes).flat())]
 }
+// Seules les classes d'icônes PrimeIcons sont conservées.
 const ICON_CLASS = /^pi pi-[a-z0-9-]+$/
+// Propriétés de style autorisées.
 const STYLE_PROPERTIES = new Set([
   'color',
   'text-align',
@@ -120,6 +130,12 @@ const STYLE_PROPERTIES = new Set([
 // Valeur d'une propriété de style : pas de fonction (url(), expression()), pas d'échappement ni de commentaire.
 const STYLE_VALUE = /^[#a-z0-9\s.,%-]+$/i
 
+/**
+ * Ne garde d'un attribut `style` que les propriétés et valeurs autorisées.
+ *
+ * @param {string} style - Contenu de l'attribut `style`.
+ * @returns {string} Déclarations conservées, séparées par « ; » (vide s'il n'en reste aucune).
+ */
 export function cleanStyle(style) {
   return String(style)
     .split(';')
@@ -136,7 +152,13 @@ export function cleanStyle(style) {
     .join('; ')
 }
 
-// Crée un nettoyeur lié à une fenêtre (celle du navigateur ; un DOM simulé dans les tests).
+/**
+ * Crée un nettoyeur de HTML lié à une fenêtre (celle du navigateur ; un DOM simulé dans les tests).
+ *
+ * @param {Window} win - Fenêtre fournissant le DOM.
+ * @param {string} profile - Profil de la liste blanche : 'rich' ou 'page'.
+ * @returns {(html: string) => string} Fonction qui renvoie le HTML réduit à la liste blanche.
+ */
 export function createRichSanitizer(win, profile = 'rich') {
   const { tags, attributes, attrNames } = PROFILES[profile]
   const purifier = createDOMPurify(win)
@@ -174,8 +196,15 @@ export function createRichSanitizer(win, profile = 'rich') {
     })
 }
 
+// Nettoyeurs déjà créés, par profil.
 const sanitizers = {}
-// HTML réduit à la liste blanche du profil ; à utiliser avant tout `v-html`.
+/**
+ * Réduit un HTML à la liste blanche du profil ; à utiliser avant tout `v-html`. Demande un navigateur.
+ *
+ * @param {string} html - HTML à nettoyer.
+ * @param {string} profile - Profil : 'rich' (par défaut) ou 'page'.
+ * @returns {string} HTML sûr, vide si l'entrée est vide.
+ */
 export function sanitizeRichHtml(html, profile = 'rich') {
   if (!html) return ''
   if (!sanitizers[profile]) {
@@ -187,8 +216,12 @@ export function sanitizeRichHtml(html, profile = 'rich') {
   return sanitizers[profile](html)
 }
 
-// Les textes historiques sont du texte brut : on les convertit en HTML
-// (échappé, sauts de ligne conservés) ; le HTML déjà produit par l'éditeur est conservé.
+/**
+ * Prépare un texte pour l'affichage ou l'édition. Les textes historiques sont du texte brut : ils sont convertis en HTML (échappé, sauts de ligne conservés) ; le HTML déjà produit par l'éditeur est nettoyé et conservé.
+ *
+ * @param {string} text - Texte brut ou HTML.
+ * @returns {string} HTML sûr.
+ */
 export function toRichHtml(text) {
   if (!text) return ''
   if (HTML_TAG.test(text)) return sanitizeRichHtml(text)
@@ -200,7 +233,12 @@ export function toRichHtml(text) {
     .join('')
 }
 
-// Texte brut d'un contenu (recherche surlignée, aperçus).
+/**
+ * Extrait le texte brut d'un contenu (recherche surlignée, aperçus).
+ *
+ * @param {string} text - Texte brut ou HTML.
+ * @returns {string} Texte sans balises, avec un saut de ligne par paragraphe.
+ */
 export function toPlainText(text) {
   if (!text || !HTML_TAG.test(text)) return text || ''
   return text

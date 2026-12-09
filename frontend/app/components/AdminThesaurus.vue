@@ -1,18 +1,36 @@
 <script setup>
+/**
+ * Administration du thésaurus : par groupe, ajout, renommage, suppression et réordonnancement des mots-clés.
+ */
 import { apiPath } from '~~/lib/paths.mjs'
 const api = useApi()
 const catalog = useCatalog()
+// Groupe dans lequel une entrée est en cours d'ajout (null si aucun).
 const addingGroupId = ref(null)
+// Libellé de la nouvelle entrée.
 const entryLabel = ref('')
 const { busy, error, run } = useAction()
 const { askConfirm } = useConfirm()
+// Entrée en cours de renommage (null si aucune).
 const editingId = ref(null)
+// Nouveau libellé de l'entrée renommée.
 const editedLabel = ref('')
+/**
+ * Passe une entrée en renommage.
+ *
+ * @param {{ id: number, label: string }} item - Entrée à renommer.
+ * @returns {void} Rien.
+ */
 function edit(item) {
   editingId.value = item.id
   editedLabel.value = item.label
   error.value = ''
 }
+/**
+ * Enregistre le libellé de l'entrée renommée, puis recharge le thésaurus.
+ *
+ * @returns {Promise<void>} Rien ; les erreurs vont dans `error`.
+ */
 async function save() {
   await run(async () => {
     await api(apiPath('thesaurus', editingId.value), {
@@ -23,6 +41,11 @@ async function save() {
     await load()
   })
 }
+/**
+ * Recharge le thésaurus depuis l'API.
+ *
+ * @returns {Promise<void>} Rien ; les erreurs vont dans `error`.
+ */
 async function load() {
   try {
     await catalog.load({ force: true })
@@ -30,11 +53,23 @@ async function load() {
     error.value = e.message
   }
 }
+/**
+ * Ouvre la saisie d'une nouvelle entrée dans un groupe.
+ *
+ * @param {{ id: number, code: string }} group - Groupe concerné.
+ * @returns {void} Rien.
+ */
 function addEntry(group) {
   addingGroupId.value = group.id
   entryLabel.value = ''
   error.value = ''
 }
+/**
+ * Crée la nouvelle entrée dans un groupe, puis recharge le thésaurus.
+ *
+ * @param {{ id: number, code: string }} group - Groupe concerné.
+ * @returns {Promise<void>} Rien.
+ */
 async function createEntry(group) {
   await run(async () => {
     await api('/thesaurus', {
@@ -46,6 +81,12 @@ async function createEntry(group) {
     await load()
   })
 }
+/**
+ * Supprime une entrée après confirmation (les mots-clés encore utilisés sont conservés).
+ *
+ * @param {{ id: number, label: string }} item - Entrée à supprimer.
+ * @returns {Promise<void>} Rien.
+ */
 async function remove(item) {
   if (
     !(await askConfirm(
@@ -58,6 +99,13 @@ async function remove(item) {
     await load()
   })
 }
+/**
+ * Déplace une entrée dans l'ordre de son groupe.
+ *
+ * @param {{ id: number }} item - Entrée à déplacer.
+ * @param {string} direction - Sens du déplacement, tel qu'attendu par l'API.
+ * @returns {Promise<void>} Rien.
+ */
 async function move(item, direction) {
   await run(async () => {
     await api(apiPath('thesaurus', item.id, 'move'), {
@@ -67,6 +115,7 @@ async function move(item, direction) {
     await load()
   })
 }
+// Chargement initial du thésaurus.
 onMounted(load)
 </script>
 <template>

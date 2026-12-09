@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/paged-search.mjs : recherche paginée, anti-rebond et réponses obsolètes.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
@@ -7,6 +8,11 @@ import {
   pageCountFor
 } from '../lib/paged-search.mjs'
 
+/**
+ * Crée les états (refs simulées) d'une recherche paginée.
+ *
+ * @returns {object} Objets `{ value }` : items, total, page, busy, error.
+ */
 const makeState = () => ({
   items: { value: [] },
   total: { value: 0 },
@@ -15,7 +21,11 @@ const makeState = () => ({
   error: { value: '' }
 })
 
-// Requêtes dont le test choisit l'ordre des réponses.
+/**
+ * Crée un faux appel d'API dont le test choisit l'ordre des réponses.
+ *
+ * @returns {{ calls: Array, fetch: Function }} Les requêtes en attente (avec `resolve` et `reject`) et la fonction d'appel.
+ */
 function makeFetch() {
   const calls = []
   const fetch = (endpoint, { query }) =>
@@ -25,6 +35,12 @@ function makeFetch() {
   return { calls, fetch }
 }
 
+/**
+ * Prépare une recherche paginée de test.
+ *
+ * @param {object} options - Options qui remplacent celles par défaut.
+ * @returns {object} États, requêtes en attente et actions de la recherche.
+ */
 function setup(options = {}) {
   const state = makeState()
   const { calls, fetch } = makeFetch()

@@ -1,9 +1,15 @@
 <script setup>
-// Résumé des filtres cochés : « Recherche avec a, b et SANS c, d ».
+/**
+ * Résumé des filtres cochés : « Recherche avec a, b et SANS c, d ».
+ *
+ * @prop {string[]} included - Critères requis.
+ * @prop {string[]} excluded - Critères exclus.
+ */
 const props = defineProps({
   included: { type: Array, default: () => [] },
   excluded: { type: Array, default: () => [] }
 })
+// Affiché seulement s'il y a au moins un critère.
 const visible = computed(() => props.included.length || props.excluded.length)
 </script>
 <template>

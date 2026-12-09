@@ -1,7 +1,9 @@
+// Tests unitaires de `lib/mediatype.mjs : type de média proposé d'après le format.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { guessMediaType } from '../lib/mediatype.mjs'
 
+// Types de médias du thésaurus de test.
 const types = ['Image', 'Photo', 'Vidéo', 'Bande-son', 'Support', 'Contes'].map(
   (label, id) => ({ id, label })
 )

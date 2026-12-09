@@ -1,26 +1,52 @@
 <script setup>
+/**
+ * Fenêtre modale de gestion du pictogramme (PNG) d'une entrée du thésaurus : ajout, remplacement ou suppression.
+ * Méthode exposée : `open()`.
+ *
+ * @prop {{ id: number, label: string }} item - Entrée du thésaurus concernée.
+ */
 import { apiPath } from '~~/lib/paths.mjs'
 const props = defineProps({ item: Object })
+// Store du thésaurus, pour invalider l'affichage des pictogrammes.
 const catalogStore = useCatalogStore()
 const api = useApi()
 const catalog = useCatalog()
+// Élément <dialog> natif.
 const dialog = ref(null)
+// Champ de choix de fichier.
 const input = ref(null)
 const config = useRuntimeConfig()
 const { busy, error, run } = useAction()
 const { askConfirm } = useConfirm()
 const { url: preview, set: setPreview } = useObjectUrl()
+// Fichier PNG choisi, pas encore envoyé.
 const file = ref(null)
+/**
+ * Ouvre la fenêtre avec une saisie vide.
+ *
+ * @returns {void} Rien.
+ */
 function open() {
   error.value = ''
   clear()
   dialog.value.showModal()
 }
+/**
+ * Efface le fichier choisi et son aperçu.
+ *
+ * @returns {void} Rien.
+ */
 function clear() {
   setPreview(null)
   file.value = null
   if (input.value) input.value.value = ''
 }
+/**
+ * Prend le fichier choisi, s'il s'agit bien d'une image PNG.
+ *
+ * @param {Event} event - Événement de changement du champ de fichier.
+ * @returns {void} Rien ; une erreur est affichée sinon.
+ */
 function choose(event) {
   const chosen = event.target.files[0]
   clear()
@@ -33,6 +59,11 @@ function choose(event) {
   file.value = chosen
   setPreview(chosen)
 }
+/**
+ * Envoie le pictogramme choisi, recharge le thésaurus et ferme la fenêtre.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function save() {
   await run(async () => {
     const body = new FormData()
@@ -46,6 +77,11 @@ async function save() {
     dialog.value.close()
   })
 }
+/**
+ * Supprime le pictogramme après confirmation, recharge le thésaurus et ferme la fenêtre.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function remove() {
   if (
     !(await askConfirm(`Supprimer le pictogramme de « ${props.item.label} » ?`))

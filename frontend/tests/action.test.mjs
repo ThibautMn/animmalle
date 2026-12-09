@@ -1,7 +1,9 @@
+// Tests unitaires de `lib/action.mjs : indicateurs d'occupation et d'erreur.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runAction } from '../lib/action.mjs'
 
+// États de départ : non occupé, avec une ancienne erreur à effacer.
 const state = () => ({ busy: { value: false }, error: { value: 'ancienne' } })
 
 test('une action réussie retourne son résultat et efface l’erreur', async () => {

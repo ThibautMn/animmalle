@@ -1,4 +1,7 @@
 <script setup>
+/**
+ * Fiche d'une animation : consultation, création et modification (séquences, outils, médias), validation, réattribution, suppression et commentaires.
+ */
 import { useSessionStore } from '~/stores/session'
 import {
   animationFields,
@@ -10,12 +13,15 @@ import {
 } from '~~/lib/forms.mjs'
 import { ensureResources } from '~~/lib/resources.mjs'
 import { apiPath, isAnimationId } from '~~/lib/paths.mjs'
+// L'identifiant de la fiche doit avoir une forme valide, sinon la route est refusée.
 definePageMeta({ validate: (route) => isAnimationId(route.params.id) })
 const route = useRoute()
 const api = useApi()
 const session = useSessionStore()
 const catalog = useCatalog()
+// Vrai pour une nouvelle animation (`/animations/nouveau`).
 const creating = route.params.id === 'nouveau'
+// Animation enregistrée (état de départ pour une création).
 const item = ref({
   titre: '',
   statut: 3,
@@ -25,24 +31,33 @@ const item = ref({
   sequences: [],
   ...Object.fromEntries(animationFields.map(([key]) => [key, '']))
 })
+// Commentaires de l'animation.
 const comments = ref([])
+// Commentaire en cours de saisie.
 const comment = ref('')
+// Nom du nouvel auteur saisi pour la réattribution.
 const author = ref('')
-// Fiches des médias et des outils facilitateurs, par identifiant.
+// Fiches des médias utilisés, par identifiant.
 const mediaItems = ref({})
+// Fiches des outils facilitateurs utilisés, par identifiant.
 const outilItems = ref({})
+// Fenêtre de choix d'un outil.
 const outilDialog = ref(null)
+// Fenêtre de choix d'une séquence existante.
 const sequenceDialog = ref(null)
 // Séquence (index) qui recevra l'outil choisi dans la fenêtre modale.
 const outilTarget = ref(null)
 const { busy, error, run } = useAction({ busy: ref(true) })
+// Fenêtre de réattribution à un autre auteur.
 const reassignDialog = ref(null)
+// Brouillon de la fiche et mode édition.
 const { draft, editing, resetDraft, cancel } = useEditableDraft(
   () => item.value,
   {
     editing: creating
   }
 )
+// Droit de modifier : écriture permise, et création, administrateur, ou auteur d'une fiche non validée.
 const canEdit = computed(
   () =>
     session.canWrite &&
@@ -50,8 +65,16 @@ const canEdit = computed(
       session.is_admin ||
       (item.value.auteurs === session.user?.name && item.value.statut !== 1))
 )
+// Adresse d'API de l'animation.
 const path = apiPath('animations', route.params.id)
+// Animations précédente et suivante dans la dernière recherche.
 const { neighbors, loadNeighbors } = useNeighbors(path, 'animation_search')
+/**
+ * Charge les fiches d'outils manquantes.
+ *
+ * @param {number[]} ids - Identifiants des outils.
+ * @returns {Promise<void>} Rien ; `outilItems` est complété.
+ */
 const loadOutils = (ids) =>
   ensureResources(
     ids,
@@ -59,6 +82,12 @@ const loadOutils = (ids) =>
     (id) => api(apiPath('outils', id)),
     'Outil indisponible'
   )
+/**
+ * Charge les fiches de médias manquantes.
+ *
+ * @param {number[]} ids - Identifiants des médias.
+ * @returns {Promise<void>} Rien ; `mediaItems` est complété.
+ */
 const loadMedia = (ids) =>
   ensureResources(
     ids,
@@ -66,6 +95,11 @@ const loadMedia = (ids) =>
     (id) => api(`/media/${id}`),
     'Média indisponible'
   )
+/**
+ * Charge le thésaurus, l'animation, ses commentaires et les fiches liées, puis initialise le brouillon.
+ *
+ * @returns {Promise<void>} Rien ; les erreurs vont dans `error`.
+ */
 async function load() {
   await run(async () => {
     await catalog.load()
@@ -82,6 +116,11 @@ async function load() {
     draft.value.tags = catalog.withoutFamily(draft.value.tags, 'ref.duree')
   })
 }
+/**
+ * Enregistre l'animation (création ou mise à jour). Les mots-clés de durée sont retirés : la durée est envoyée par son champ dédié.
+ *
+ * @returns {Promise<void>} Rien ; après une création, la nouvelle fiche s'ouvre.
+ */
 async function save() {
   await run(async () => {
     const body = animationPayload(draft.value)
@@ -99,6 +138,14 @@ async function save() {
     }
   })
 }
+/**
+ * Exécute une action sur l'animation, puis recharge la fiche.
+ *
+ * @param {string} suffix - Fin du chemin d'API (par exemple `/author`).
+ * @param {string} method - Méthode HTTP.
+ * @param {object | undefined} body - Corps de la requête.
+ * @returns {Promise<void>} Rien.
+ */
 async function action(suffix, method, body) {
   await run(async () => {
     await api(path + suffix, { method, body })
@@ -106,6 +153,11 @@ async function action(suffix, method, body) {
   })
 }
 const { askConfirm } = useConfirm()
+/**
+ * Supprime l'animation et ses commentaires après confirmation, puis revient à la liste.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function remove() {
   if (
     !(await askConfirm(
@@ -118,10 +170,22 @@ async function remove() {
     await navigateTo('/animations')
   })
 }
+/**
+ * Ouvre la fenêtre de choix d'un outil pour une séquence.
+ *
+ * @param {number} index - Position de la séquence.
+ * @returns {void} Rien.
+ */
 function openOutilDialog(index) {
   outilTarget.value = index
   outilDialog.value.open()
 }
+/**
+ * Ajoute l'outil choisi à la séquence visée, sans doublon, et ferme la fenêtre.
+ *
+ * @param {object} outil - Outil choisi.
+ * @returns {void} Rien.
+ */
 function addOutil(outil) {
   const seq = draft.value.sequences[outilTarget.value]
   if (!seq || seq.outils.includes(outil.id)) return
@@ -129,7 +193,12 @@ function addOutil(outil) {
   seq.outils.push(outil.id)
   outilDialog.value.close()
 }
-// Ajoute une copie de la séquence choisie : l'originale n'est jamais modifiée.
+/**
+ * Ajoute une copie de la séquence choisie : l'originale n'est jamais modifiée.
+ *
+ * @param {object} source - Séquence à copier.
+ * @returns {Promise<void>} Rien ; les fiches des outils et médias de la copie sont chargées.
+ */
 async function addExistingSequence(source) {
   const copy = copySequence(source)
   draft.value.sequences.push(copy)
@@ -140,22 +209,45 @@ async function addExistingSequence(source) {
     loadMedia(copy.materiel.filter((id) => !mediaItems.value[id]))
   ])
 }
+/**
+ * Retire une séquence du brouillon après confirmation.
+ *
+ * @param {number} index - Position de la séquence.
+ * @returns {Promise<void>} Rien.
+ */
 async function removeSequence(index) {
   if (await askConfirm('Retirer cette séquence de l’animation ?'))
     draft.value.sequences.splice(index, 1)
 }
+/**
+ * Réattribue l'animation à l'auteur saisi et ferme la fenêtre si cela réussit.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function reassign() {
   await action('/author', 'PUT', { auteurs: author.value })
   if (!error.value) reassignDialog.value.close()
 }
+/**
+ * Publie le commentaire saisi et vide le champ si cela réussit.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function publishComment() {
   await action('/comments', 'POST', { commentaire: comment.value })
   if (!error.value) comment.value = ''
 }
+/**
+ * Supprime un commentaire après confirmation.
+ *
+ * @param {number} id - Identifiant du commentaire.
+ * @returns {Promise<void>} Rien.
+ */
 async function removeComment(id) {
   if (await askConfirm('Supprimer ce commentaire ?'))
     await action(`/comments/${id}`, 'DELETE')
 }
+// Chargement initial de la fiche.
 onMounted(load)
 </script>
 <template>

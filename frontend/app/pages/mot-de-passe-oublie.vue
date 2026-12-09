@@ -1,8 +1,18 @@
 <script setup>
+/**
+ * Demande d'un lien de réinitialisation du mot de passe, envoyé par mail ; accessible sans session.
+ */
 const api = useApi()
+// Adresse saisie.
 const email = ref('')
 const { busy, error, run } = useAction()
+// Réponse de l'API une fois la demande envoyée.
 const sent = ref(null)
+/**
+ * Envoie la demande de lien de réinitialisation.
+ *
+ * @returns {Promise<void>} Rien ; les erreurs vont dans `error`.
+ */
 async function submit() {
   await run(async () => {
     sent.value = await api('/auth/password/forgot', {

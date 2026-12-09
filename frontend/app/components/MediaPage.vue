@@ -1,5 +1,7 @@
 <script setup>
-// Page d'un média : consultation, import et modification.
+/**
+ * Page d'un média : consultation, import et modification.
+ */
 import { mediaFields, mediaPayload, newMedia } from '~~/lib/forms.mjs'
 import { guessMediaType } from '~~/lib/mediatype.mjs'
 const {
@@ -24,8 +26,12 @@ const {
   payloadOf: mediaPayload,
   deleteMessage: 'Supprimer ce média et détacher ses associations ?'
 })
-// À l'import, le type est proposé d'après le format du fichier ; il reste modifiable.
-// En modification d'un média existant, le type enregistré est conservé.
+/**
+ * Prend le fichier choisi. À l'import, le type est proposé d'après le format du fichier ; il reste modifiable. En modification d'un média existant, le type enregistré est conservé.
+ *
+ * @param {Event} event - Événement de changement du champ de fichier.
+ * @returns {void} Rien.
+ */
 function onFile(event) {
   file.value = event.target.files[0] || null
   if (!file.value || !creating) return

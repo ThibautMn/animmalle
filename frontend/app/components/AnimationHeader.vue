@@ -1,5 +1,20 @@
 <script setup>
-// En-tête collant d'une fiche animation : titre, statut et actions de consultation ou d'édition.
+/**
+ * En-tête collant d'une fiche animation : titre, statut et actions de consultation ou d'édition.
+ *
+ * @prop {object} item - État enregistré de la fiche : il détermine les actions proposées.
+ * @prop {object} draft - Brouillon en cours de saisie ; le titre et l'état y sont modifiés directement.
+ * @prop {boolean} editing - Édition en cours.
+ * @prop {boolean} creating - Création d'une nouvelle fiche.
+ * @prop {boolean} canEdit - L'utilisateur peut modifier la fiche.
+ * @prop {boolean} busy - Désactive les actions pendant une requête.
+ * @prop {string} path - Adresse d'API de l'animation.
+ * @emits edit - Passer en édition.
+ * @emits cancel - Abandonner les modifications.
+ * @emits validate - Demander la validation de la fiche.
+ * @emits reassign - Ouvrir le changement d'auteur.
+ * @emits remove - Supprimer la fiche.
+ */
 import { useSessionStore } from '~/stores/session'
 import { statusLabel } from '~~/lib/status.mjs'
 const props = defineProps({
@@ -15,18 +30,33 @@ const props = defineProps({
   path: { type: String, required: true }
 })
 const emit = defineEmits(['edit', 'cancel', 'validate', 'reassign', 'remove'])
+// Session, pour les droits de l'utilisateur.
 const session = useSessionStore()
+// Vrai si la fiche est un brouillon (statut 3).
 const isDraft = computed(() => props.item.statut === 3)
+// Vrai si le statut permet de choisir entre « validée » et « à valider » (statuts 1 et 2).
 const hasStateChoice = computed(() => [1, 2].includes(props.item.statut))
+// Menu déroulant « Autres actions ».
 const menu = ref(null)
-// Referme le menu « Autres actions » avant d'agir.
+/**
+ * Referme le menu « Autres actions » puis déclenche l'action choisie.
+ *
+ * @param {string} event - Nom de l'événement à émettre.
+ * @returns {void} Rien.
+ */
 function fromMenu(event) {
   menu.value.open = false
   emit(event)
 }
+/**
+ * Ouvre la boîte d'impression du navigateur.
+ *
+ * @returns {void} Rien.
+ */
 function print() {
   window.print()
 }
+// Élément de l'en-tête, dont la hauteur est publiée dans `--fiche-h`.
 const headEl = ref(null)
 useCssSizeVar(headEl, '--fiche-h')
 </script>

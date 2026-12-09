@@ -1,8 +1,11 @@
 <script setup>
-// Page d'un outil facilitateur : consultation (`OutilSheet`) et modification.
+/**
+ * Page d'un outil facilitateur : consultation (`OutilSheet`) et modification.
+ */
 import { toPlainText } from '~~/lib/richtext.mjs'
 import { newOutil, outilFields, outilPayload } from '~~/lib/forms.mjs'
 import { apiPath, resourcePath } from '~~/lib/paths.mjs'
+// Route courante, pour l'identifiant de l'outil.
 const route = useRoute()
 const {
   creating,
@@ -32,20 +35,34 @@ const {
   },
   afterLoad: () => loadNeighbors()
 })
+// Outils précédent et suivant dans la dernière recherche.
 const { neighbors, loadNeighbors } = useNeighbors(
   apiPath('outils', route.params.id),
   'outil_search'
 )
-// Le matériel est saisi à part, dans la colonne latérale.
+// Champs de texte riche modifiables (le matériel est saisi à part, dans la colonne latérale).
 const fields = outilFields.filter(([key]) => key !== 'materiel')
+// Fenêtre d'ajout ou de remplacement de la pièce jointe.
 const fileDialog = ref(null)
+// Vrai si l'outil a une pièce jointe (enregistrée et non retirée, ou nouvellement choisie).
 const attached = computed(
   () => (item.value.has_file && !detached.value) || file.value
 )
+/**
+ * Retire la pièce jointe : elle sera détachée à l'enregistrement.
+ *
+ * @returns {void} Rien.
+ */
 function detachFile() {
   detached.value = true
   draft.value.fk_type_mat_outil_id = null
 }
+/**
+ * Retient le fichier choisi dans la fenêtre d'ajout, avec son type.
+ *
+ * @param {{ file: File, typeId: number }} choice - Fichier et type de pièce jointe.
+ * @returns {void} Rien.
+ */
 function pickFile({ file: picked, typeId }) {
   file.value = picked
   draft.value.fk_type_mat_outil_id = typeId

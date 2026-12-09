@@ -1,4 +1,7 @@
 <script setup>
+/**
+ * Accueil : bannière aléatoire, nouveautés et liens vers les animations de l'utilisateur.
+ */
 import { useSessionStore } from '~/stores/session'
 import { bannerImagePath } from '~~/lib/paths.mjs'
 import { statusLabel } from '~~/lib/status.mjs'
@@ -6,14 +9,25 @@ import { excerpt } from '~~/lib/text.mjs'
 import { firstName } from '~~/lib/user.mjs'
 const session = useSessionStore()
 const api = useApi()
+// Données de l'accueil (nouveautés) renvoyées par l'API.
 const home = ref(null)
-// Bannière tirée au hasard par le backend (côté client, pour éviter un écart d'hydratation)
+// Constructeur d'URL absolue. La bannière est tirée au hasard par le backend (côté client, pour éviter un écart d'hydratation).
 const apiUrl = useApiUrl()
+// Adresse de l'image de la bannière.
 const banniere = ref('')
+// Cadrage vertical de la bannière, en pourcentage.
 const bannierePosition = ref(50)
+// Message d'erreur de chargement.
 const error = ref('')
+/**
+ * Met une date au format français.
+ *
+ * @param {string | null} value - Date ISO.
+ * @returns {string} Date « jj/mm/aaaa », ou une chaîne vide.
+ */
 const formatDate = (value) =>
   value ? new Date(value).toLocaleDateString('fr-FR') : ''
+// Charge la bannière, puis les nouveautés.
 onMounted(async () => {
   try {
     const chosen = await api('/banners/random')

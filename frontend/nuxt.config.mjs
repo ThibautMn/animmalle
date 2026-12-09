@@ -1,3 +1,4 @@
+// Configuration Nuxt : application monopage (sans rendu serveur), servie avec l'adresse de l'API lue dans la configuration centrale.
 import { fileURLToPath } from 'node:url'
 import { configPath } from './lib/config.mjs'
 

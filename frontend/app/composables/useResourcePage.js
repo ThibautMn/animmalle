@@ -1,8 +1,12 @@
 import { useSessionStore } from '~/stores/session'
 import { apiPath } from '~~/lib/paths.mjs'
 
-// Cycle de vie commun aux pages d'un média et d'un outil : chargement, enregistrement,
-// pièce jointe et suppression. `kind` vaut 'media' ou 'outil'.
+/**
+ * Cycle de vie commun aux pages d'un média et d'un outil : chargement, enregistrement, pièce jointe et suppression.
+ *
+ * @param {object} options - `kind` ('media' ou 'outil') ; `base` (chemin d'API, ex. `/media`) ; `listPath` (page de liste, après suppression) ; `newItem()` (fiche vide) ; `payloadOf(brouillon)` (corps de la requête) ; `deleteMessage` (question de confirmation) ; `beforeSave` et `afterLoad` (rappels facultatifs).
+ * @returns {object} Les états (`item`, `draft`, `file`, `detached`, `editing`, `canEdit`, `busy`, `error`, `creating`, `path`, `session`, `catalog`) et les actions `save`, `remove`, `cancel`.
+ */
 export function useResourcePage({
   kind,
   base,
@@ -34,6 +38,11 @@ export function useResourcePage({
     () => session.is_admin || Boolean(item.value.can_edit)
   )
   const { busy, error, run } = useAction({ busy: ref(true) })
+  /**
+   * Charge le thésaurus et la fiche (sauf à la création) et initialise le brouillon.
+   *
+   * @returns {Promise<void>} Rien ; les erreurs vont dans `error`.
+   */
   async function load() {
     await run(async () => {
       await catalog.load()
@@ -45,6 +54,11 @@ export function useResourcePage({
       if (!creating) afterLoad()
     })
   }
+  /**
+   * Enregistre la fiche : création (avec fichier) ou mise à jour, puis gestion de la pièce jointe.
+   *
+   * @returns {Promise<void>} Rien ; après une création, la page de la nouvelle fiche s'ouvre.
+   */
   async function save() {
     await run(async () => {
       beforeSave({ draft: draft.value, item: item.value, file: file.value })
@@ -76,6 +90,11 @@ export function useResourcePage({
     })
   }
   const { askConfirm } = useConfirm()
+  /**
+   * Supprime la fiche après confirmation, puis revient à la liste.
+   *
+   * @returns {Promise<void>} Rien.
+   */
   async function remove() {
     if (!(await askConfirm(deleteMessage))) return
     await run(async () => {
@@ -83,6 +102,11 @@ export function useResourcePage({
       await navigateTo(listPath)
     })
   }
+  /**
+   * Abandonne les modifications, y compris le fichier choisi ou retiré.
+   *
+   * @returns {void} Rien.
+   */
   function cancel() {
     file.value = null
     detached.value = false

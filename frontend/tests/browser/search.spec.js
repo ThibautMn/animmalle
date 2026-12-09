@@ -1,5 +1,7 @@
+// Tests de navigateur : recherches, filtres et pagination.
 import { test, expect } from '@playwright/test'
 
+// En-têtes CORS des réponses simulées de l'API.
 const HEADERS = {
   'Access-Control-Allow-Origin': 'http://127.0.0.1:3107',
   'Access-Control-Allow-Credentials': 'true',
@@ -7,7 +9,12 @@ const HEADERS = {
   'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE'
 }
 
-// API simulée : chaque résultat porte le numéro de la page demandée, pour suivre la pagination.
+/**
+ * Simule l'API de recherche ; chaque résultat porte le numéro de la page demandée, pour suivre la pagination.
+ *
+ * @param {Page} page - Page Playwright.
+ * @returns {Promise<object>} Erreurs de page et appels reçus.
+ */
 async function mock(page) {
   const errors = []
   const calls = []
@@ -69,7 +76,9 @@ async function mock(page) {
     if (path === '/files/config') return json({ allowed_extensions: ['pdf'] })
     return json({ items: [] })
   })
+  // Appels reçus pour un chemin d'API.
   const callsTo = (path) => calls.filter((call) => call.path === path)
+  // Paramètres du dernier appel pour un chemin d'API.
   const lastQuery = (path) => callsTo(path).at(-1).query
   return { errors, callsTo, lastQuery }
 }
@@ -153,6 +162,7 @@ test('Médiathèque d’une séquence : pagination, recherche et remise à zéro
     .getByRole('button', { name: 'Ajouter une séquence', exact: true })
     .click()
   const dialog = page.getByRole('dialog', { name: 'Ajouter un média' })
+  // Ouvre la fenêtre d'ajout de média et l'onglet de la médiathèque.
   const openLibrary = async () => {
     await page.getByText('Ajouter un média').first().click()
     await dialog.getByRole('tab', { name: 'Médiathèque Anim’Malle' }).click()

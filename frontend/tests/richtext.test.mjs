@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/richtext.mjs : nettoyage et conversion du texte riche.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -95,6 +96,7 @@ test('toRichHtml nettoie le HTML et échappe les guillemets du texte brut', () =
 })
 test('v-html réservé à RichText.vue', () => {
   const found = []
+  // Parcourt un dossier de façon récursive pour en lister les fichiers.
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name)

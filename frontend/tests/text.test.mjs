@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/text.mjs : repli et extrait de texte.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { excerpt, foldText } from '../lib/text.mjs'

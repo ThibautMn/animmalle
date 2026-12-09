@@ -1,4 +1,10 @@
 <script setup>
+/**
+ * Carte d'une animation dans la liste de la pédathèque, avec les termes recherchés surlignés.
+ *
+ * @prop {object} item - Animation affichée.
+ * @prop {string[]} terms - Termes recherchés, surlignés dans la carte.
+ */
 import { formatMinutes } from '~~/lib/forms.mjs'
 import { resourcePath } from '~~/lib/paths.mjs'
 import { toPlainText } from '~~/lib/richtext.mjs'
@@ -10,7 +16,12 @@ const props = defineProps({
   terms: { type: Array, required: true }
 })
 const catalog = useCatalog()
-// Un champ facultatif (objectifs) n'est affiché que s'il contient un terme recherché.
+/**
+ * Indique si un champ facultatif (objectifs) contient un terme recherché : il n'est alors affiché qu'à cette condition.
+ *
+ * @param {string} raw - Contenu du champ.
+ * @returns {boolean} Vrai si un terme y figure.
+ */
 const hasHit = (raw) =>
   highlightParts(toPlainText(raw), props.terms).some((part) => part.hit)
 </script>

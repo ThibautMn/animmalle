@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/resources.mjs : chargement des fiches liées.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ensureResources } from '../lib/resources.mjs'

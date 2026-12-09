@@ -1,8 +1,16 @@
+// Tests de navigateur : accès à l'administration selon les droits de la session.
 import { test, expect } from '@playwright/test'
 
+// Origine du frontend servi pendant les tests.
 const ORIGIN = 'http://127.0.0.1:3107'
 
-// API simulée : session d'un utilisateur simple ou d'un éditeur du thésaurus.
+/**
+ * Simule l'API (session d'un utilisateur simple ou d'un éditeur du thésaurus) et note les appels et les erreurs de page.
+ *
+ * @param {Page} page - Page Playwright.
+ * @param {object} session - Session renvoyée par `/auth/session`.
+ * @returns {Promise<{ errors: string[], calls: string[] }>} Erreurs de page et chemins appelés.
+ */
 async function mock(page, session) {
   const errors = []
   const calls = []

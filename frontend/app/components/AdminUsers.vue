@@ -1,16 +1,34 @@
 <script setup>
+/**
+ * Administration des comptes : liste, création, modification (nom, adresse, rôle), envoi d'un lien de mot de passe et suppression.
+ */
 import { apiPath } from '~~/lib/paths.mjs'
 import { ROLES, roleLabel, mailNotice } from '~~/lib/accounts.mjs'
 const api = useApi()
 const route = useRoute()
+// Comptes existants.
 const items = ref([])
+// Vrai si le serveur peut envoyer des mails.
 const mailEnabled = ref(true)
 const { busy, error, run } = useAction()
+// Message de résultat affiché sous la liste.
 const notice = ref(null)
+// Vrai si le formulaire de création est ouvert (`?nouveau=1`).
 const creating = computed(() => route.query.nouveau === '1')
+// Adresse de l'onglet des utilisateurs.
 const listLink = { path: '/administration', query: { onglet: 'utilisateurs' } }
+/**
+ * Crée un compte vide pour les formulaires.
+ *
+ * @returns {{ nom: string, email: string, role: string }} Compte sans nom ni adresse, rôle visiteur.
+ */
 const emptyAccount = () => ({ nom: '', email: '', role: 'visiteur' })
 
+/**
+ * Charge la liste des comptes.
+ *
+ * @returns {Promise<void>} Rien ; les erreurs vont dans `error`.
+ */
 async function load() {
   try {
     const result = await api('/accounts')
@@ -20,7 +38,12 @@ async function load() {
     error.value = e.message
   }
 }
-// Exécute une écriture puis relit la liste ; renvoie false en cas d'échec.
+/**
+ * Exécute une écriture puis relit la liste.
+ *
+ * @param {() => Promise} action - Appel d'écriture à exécuter.
+ * @returns {Promise<boolean>} Faux en cas d'échec.
+ */
 async function write(action) {
   notice.value = null
   const done = await run(async () => {
@@ -34,14 +57,22 @@ async function write(action) {
   return Boolean(done)
 }
 
+// Brouillon du compte à créer.
 const created = ref(emptyAccount())
+// Vrai si l'adresse du compte à créer convient.
 const createdValid = ref(false)
+// À l'ouverture du formulaire de création : repart d'un compte vide.
 watch(creating, (open) => {
   if (!open) return
   created.value = emptyAccount()
   error.value = ''
   notice.value = null
 })
+/**
+ * Crée le compte, revient à la liste et affiche le résultat de l'envoi du mail.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function create() {
   if (!createdValid.value) return
   let message = null
@@ -57,12 +88,24 @@ async function create() {
   notice.value = message
 }
 
+// Fenêtre modale de modification.
 const dialog = ref(null)
+// Compte en cours de modification.
 const edited = ref(null)
+// Brouillon du compte modifié.
 const draft = ref(emptyAccount())
+// Vrai si l'adresse du compte modifié convient.
 const draftValid = ref(false)
+// Occupation partagée ; erreur propre à la fenêtre.
 const { error: dialogError, run: runDialog } = useAction({ busy })
+// Message de résultat affiché dans la fenêtre.
 const dialogNotice = ref(null)
+/**
+ * Ouvre la fenêtre de modification d'un compte.
+ *
+ * @param {object} item - Compte à modifier.
+ * @returns {Promise<void>} Rien.
+ */
 async function openEdit(item) {
   edited.value = item
   draft.value = { nom: item.nom, email: item.email, role: item.role }
@@ -71,10 +114,20 @@ async function openEdit(item) {
   await nextTick()
   dialog.value.showModal()
 }
+/**
+ * Ferme la fenêtre de modification.
+ *
+ * @returns {void} Rien.
+ */
 function closeEdit() {
   dialog.value?.close()
   edited.value = null
 }
+/**
+ * Enregistre le compte modifié, ferme la fenêtre et recharge la liste.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function save() {
   if (!draftValid.value) return
   await runDialog(async () => {
@@ -86,6 +139,11 @@ async function save() {
     await load()
   })
 }
+/**
+ * Envoie un lien de réinitialisation du mot de passe au compte modifié.
+ *
+ * @returns {Promise<void>} Rien ; le résultat est affiché dans la fenêtre.
+ */
 async function resetPassword() {
   dialogNotice.value = null
   await runDialog(async () => {
@@ -100,14 +158,28 @@ async function resetPassword() {
   })
 }
 const { askConfirm } = useConfirm()
+/**
+ * Supprime un compte après confirmation.
+ *
+ * @param {object} item - Compte à supprimer.
+ * @returns {Promise<void>} Rien.
+ */
 async function remove(item) {
   if (!(await askConfirm(`Supprimer le compte de ${item.nom} ?`))) return
   await write(() => api(apiPath('accounts', item.id), { method: 'DELETE' }))
 }
+/**
+ * Change le rôle d'un compte.
+ *
+ * @param {object} item - Compte concerné.
+ * @param {string} role - Nouveau rôle.
+ * @returns {Promise<boolean>} Faux en cas d'échec.
+ */
 const changeRole = (item, role) =>
   write(() =>
     api(apiPath('accounts', item.id, 'role'), { method: 'PUT', body: { role } })
   )
+// Chargement initial de la liste.
 onMounted(load)
 </script>
 <template>

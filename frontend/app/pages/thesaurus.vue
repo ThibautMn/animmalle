@@ -1,5 +1,7 @@
 <script setup>
-// Ancienne adresse : le thésaurus est désormais un onglet de l'administration.
+/**
+ * Ancienne adresse : redirige vers l'onglet du thésaurus de l'administration.
+ */
 await navigateTo(
   { path: '/administration', query: { onglet: 'thesaurus' } },
   { replace: true }

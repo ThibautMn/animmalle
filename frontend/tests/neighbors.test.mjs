@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/neighbors.mjs : fiches précédente et suivante.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { findNeighbors } from '../lib/neighbors.mjs'

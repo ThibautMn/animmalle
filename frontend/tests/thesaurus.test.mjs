@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/thesaurus.mjs : groupes du thésaurus.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { groupLabel, withoutFamily } from '../lib/thesaurus.mjs'

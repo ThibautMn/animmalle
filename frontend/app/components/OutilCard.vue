@@ -1,4 +1,14 @@
 <script setup>
+/**
+ * Carte d'un outil dans la liste des outils, avec les termes recherchés surlignés ; sert aussi de ligne de sélection dans la fenêtre de choix.
+ *
+ * @prop {object} item - Outil affiché.
+ * @prop {string[]} terms - Termes recherchés, surlignés dans la carte.
+ * @prop {boolean} picker - Mode sélection : pas de lien vers la fiche ni d'actions d'administration.
+ * @prop {boolean} selected - Outil déjà retenu : le bouton d'ajout est désactivé.
+ * @emits pick - Ajouter l'outil à l'animation.
+ * @emits remove - Retirer l'outil.
+ */
 import { apiPath } from '~~/lib/paths.mjs'
 import { useSessionStore } from '~/stores/session'
 import { resourcePath } from '~~/lib/paths.mjs'
@@ -15,6 +25,7 @@ const props = defineProps({
 defineEmits(['pick', 'remove'])
 const session = useSessionStore()
 const catalog = useCatalog()
+// Composant de lien résolu dynamiquement (lien ou simple bloc selon le mode).
 const NuxtLink = resolveComponent('NuxtLink')
 </script>
 <template>

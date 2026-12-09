@@ -1,8 +1,16 @@
+// Tests de navigateur : connexion, mots de passe et administration des comptes.
 import { test, expect } from '@playwright/test'
 
+// Origine du frontend servi pendant les tests.
 const ORIGIN = 'http://127.0.0.1:3107'
 
-// API simulée : `role` est celui de la session, null pour un visiteur non connecté.
+/**
+ * Simule l'API des comptes et note les appels et les erreurs de page.
+ *
+ * @param {Page} page - Page Playwright.
+ * @param {string | null} role - Rôle de la session ; null pour un visiteur non connecté.
+ * @returns {Promise<object>} Erreurs de page, appels et état simulé.
+ */
 async function mock(page, role) {
   const errors = []
   const calls = []

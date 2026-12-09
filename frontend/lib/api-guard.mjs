@@ -1,7 +1,13 @@
 // Garde des chemins d'API : un chemin ne peut pas sortir de l'API (URL absolue, `//`, `..`, schéma).
+// Méthodes HTTP qui ne modifient rien : elles n'ont pas besoin du jeton CSRF.
 const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS']
 
-// Renvoie le chemin s'il est acceptable, sinon lève une erreur (aucun appel réseau n'a alors lieu).
+/**
+ * Contrôle qu'un chemin d'API reste dans l'API (pas d'URL absolue, de `//`, de `..`, de schéma ni de caractère de contrôle, même encodés).
+ *
+ * @param {string} path - Chemin relatif commençant par `/`, avec éventuellement une requête ou un fragment.
+ * @returns {string} Le chemin inchangé s'il est acceptable ; sinon une erreur est levée avant tout appel réseau.
+ */
 export function checkApiPath(path) {
   if (typeof path !== 'string' || !/^\/(?![/\\])/.test(path))
     throw new Error('Chemin d’API invalide.')
@@ -23,16 +29,34 @@ export function checkApiPath(path) {
   return path
 }
 
-// URL absolue d'une ressource de l'API, après contrôle du chemin.
+/**
+ * Construit l'URL absolue d'une ressource de l'API, après contrôle du chemin.
+ *
+ * @param {string} base - Origine et préfixe de l'API (par exemple `https://hote/api`).
+ * @param {string} path - Chemin relatif de la ressource.
+ * @returns {string} L'URL complète.
+ */
 export const buildApiUrl = (base, path) => `${base}${checkApiPath(path)}`
 
-// Le jeton CSRF n'est joint qu'aux méthodes non sûres.
+/**
+ * Prépare l'en-tête CSRF : le jeton n'est joint qu'aux méthodes non sûres.
+ *
+ * @param {string | undefined} method - Méthode HTTP de la requête (GET par défaut).
+ * @param {string | null} token - Jeton CSRF de la session, s'il existe.
+ * @returns {object} `{ 'X-CSRF-Token': jeton }` ou un objet vide.
+ */
 export function csrfHeaders(method, token) {
   const unsafe = !SAFE_METHODS.includes(String(method || 'GET').toUpperCase())
   return unsafe && token ? { 'X-CSRF-Token': token } : {}
 }
 
-// Message d'erreur borné, sans balisage.
+/**
+ * Construit un message d'erreur lisible, borné et sans balisage, à partir de la réponse d'erreur de l'API.
+ *
+ * @param {object | undefined} detail - Corps `error` de la réponse : `{ message, fields? }`.
+ * @param {number} limit - Longueur maximale du message (300 par défaut).
+ * @returns {string} Le message à afficher ; un message générique si la réponse est inexploitable.
+ */
 export function errorMessage(detail, limit = 300) {
   if (!detail || typeof detail.message !== 'string')
     return 'Le service est inaccessible. Réessayez.'

@@ -1,4 +1,12 @@
 <script setup>
+/**
+ * Éditeur de texte riche (WYSIWYG, Tiptap) ; sa hauteur suit son contenu (3 lignes au minimum).
+ * Le contenu est du HTML limité à la liste blanche du backend.
+ *
+ * @prop {string} label - Nom accessible de la zone de saisie.
+ * @prop {boolean} simple - Barre réduite (gras, italique, souligné, liste à puces, smiley).
+ * @model {string} modelValue - Contenu HTML.
+ */
 import { useEditor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import TextAlign from '@tiptap/extension-text-align'
@@ -7,12 +15,10 @@ import { TableKit } from '@tiptap/extension-table'
 import { Node } from '@tiptap/core'
 import { toRichHtml } from '~~/lib/richtext.mjs'
 
-// Éditeur WYSIWYG ; sa hauteur suit son contenu (3 lignes au minimum).
 const model = defineModel({ type: String, default: '' })
-// simple : barre réduite (gras, italique, souligné, liste à puces, smiley).
 const props = defineProps({ label: String, simple: Boolean })
 
-// Icône PrimeIcons insérée dans le texte (<i class="pi pi-xxx">).
+// Icône PrimeIcons insérée dans le texte (<i class="pi pi-xxx">) : seule forme de classe acceptée.
 const CLASSE_ICONE = /^pi pi-[a-z0-9-]+$/
 const Icone = Node.create({
   name: 'icone',
@@ -42,7 +48,14 @@ const Icone = Node.create({
   }
 })
 
+/**
+ * Lit le contenu de l'éditeur.
+ *
+ * @param {Editor} editor - Éditeur Tiptap.
+ * @returns {string} HTML, ou une chaîne vide si l'éditeur est vide.
+ */
 const html = (editor) => (editor.isEmpty ? '' : editor.getHTML())
+// Instance de l'éditeur, avec ses extensions.
 const editor = useEditor({
   content: toRichHtml(model.value),
   extensions: [
@@ -65,12 +78,15 @@ const editor = useEditor({
     model.value = html(editor)
   }
 })
+// Reporte dans l'éditeur les changements de contenu venus de l'extérieur.
 watch(model, (value) => {
   if (editor.value && value !== html(editor.value))
     editor.value.commands.setContent(toRichHtml(value), { emitUpdate: false })
 })
+// Détruit l'éditeur au démontage.
 onBeforeUnmount(() => editor.value?.destroy())
 
+// Boutons de la barre : [symbole, libellé, commande Tiptap, nom de la marque].
 const allTools = [
   ['B', 'Gras', 'toggleBold', 'bold'],
   ['I', 'Italique', 'toggleItalic', 'italic'],
@@ -80,17 +96,21 @@ const allTools = [
   ['1.', 'Liste numérotée', 'toggleOrderedList', 'orderedList'],
   ['❝', 'Citation', 'toggleBlockquote', 'blockquote']
 ]
+// Boutons conservés par la barre réduite.
 const SIMPLE_TOOLS = ['bold', 'italic', 'underline', 'bulletList']
+// Boutons affichés selon le mode (`simple` ou complet).
 const tools = computed(() =>
   props.simple
     ? allTools.filter(([, , , name]) => SIMPLE_TOOLS.includes(name))
     : allTools
 )
+// Alignements : [valeur, libellé, icône].
 const aligns = [
   ['left', 'Aligner à gauche', 'pi-align-left'],
   ['center', 'Aligner au centre', 'pi-align-center'],
   ['right', 'Aligner à droite', 'pi-align-right']
 ]
+// Couleurs de texte proposées.
 const colors = [
   '#000000',
   '#4d4d4d',
@@ -104,6 +124,7 @@ const colors = [
   '#8e44ad',
   '#d81b60'
 ]
+// Émoticônes insérables.
 const smileys = [
   '😀',
   '😃',
@@ -138,6 +159,7 @@ const smileys = [
   '❓',
   '❗'
 ]
+// Icônes PrimeIcons insérables (nom sans le préfixe `pi-`).
 const icons = [
   'star',
   'heart',
@@ -195,6 +217,7 @@ const icons = [
   'phone',
   'arrow-right'
 ]
+// Tailles de texte : [libellé, valeur CSS] (vide = taille normale).
 const sizes = [
   ['Petit', '0.85em'],
   ['Normal', ''],
@@ -202,6 +225,7 @@ const sizes = [
   ['Très grand', '1.5em'],
   ['Énorme', '2em']
 ]
+// Taille de texte de la sélection (lecture et application).
 const size = computed({
   get: () => editor.value?.getAttributes('textStyle').fontSize || '',
   set(value) {
@@ -210,18 +234,43 @@ const size = computed({
     else chain.unsetFontSize().run()
   }
 })
+// Panneau ouvert dans la barre (couleurs, smileys, icônes…), null si aucun.
 const panel = ref(null)
+/**
+ * Ouvre ou ferme un panneau de la barre.
+ *
+ * @param {string} name - Nom du panneau.
+ * @returns {void} Rien.
+ */
 const toggle = (name) => (panel.value = panel.value === name ? null : name)
+/**
+ * Applique une couleur à la sélection et ferme le panneau.
+ *
+ * @param {string} color - Couleur CSS ; vide pour retirer la couleur.
+ * @returns {void} Rien.
+ */
 const setColor = (color) => {
   const chain = editor.value.chain().focus()
   if (color) chain.setColor(color).run()
   else chain.unsetColor().run()
   panel.value = null
 }
+/**
+ * Insère une émoticône et ferme le panneau.
+ *
+ * @param {string} smiley - Émoticône.
+ * @returns {void} Rien.
+ */
 const insertSmiley = (smiley) => {
   editor.value.chain().focus().insertContent(smiley).run()
   panel.value = null
 }
+/**
+ * Insère une icône PrimeIcons et ferme le panneau.
+ *
+ * @param {string} name - Nom de l'icône sans le préfixe `pi-`.
+ * @returns {void} Rien.
+ */
 const insertIcon = (name) => {
   editor.value
     .chain()
@@ -230,6 +279,11 @@ const insertIcon = (name) => {
     .run()
   panel.value = null
 }
+/**
+ * Retire toute la mise en forme de la sélection (marques, blocs, alignement).
+ *
+ * @returns {void} Rien.
+ */
 const clearFormat = () =>
   editor.value
     .chain()
@@ -238,6 +292,7 @@ const clearFormat = () =>
     .clearNodes()
     .unsetTextAlign()
     .run()
+// Actions sur un tableau : [libellé, info-bulle, commande Tiptap].
 const tableTools = [
   ['+ Ligne', 'Ajouter une ligne en dessous', 'addRowAfter'],
   ['+ Colonne', 'Ajouter une colonne à droite', 'addColumnAfter'],
@@ -246,13 +301,29 @@ const tableTools = [
   ['Ligne de titre', 'Mettre ou retirer la ligne de titre', 'toggleHeaderRow'],
   ['Supprimer le tableau', 'Supprimer le tableau', 'deleteTable']
 ]
+/**
+ * Insère un tableau de 3 × 3 cases avec une ligne de titre.
+ *
+ * @returns {void} Rien.
+ */
 const insertTable = () =>
   editor.value
     .chain()
     .focus()
     .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
     .run()
+/**
+ * Exécute une commande Tiptap sur la sélection.
+ *
+ * @param {string} command - Nom de la commande (par exemple `toggleBold`).
+ * @returns {boolean} Vrai si la commande a pu s'appliquer.
+ */
 const run = (command) => editor.value.chain().focus()[command]().run()
+/**
+ * Demande l'adresse d'un lien et l'applique à la sélection ; une adresse vide retire le lien.
+ *
+ * @returns {void} Rien.
+ */
 function link() {
   const current = editor.value.getAttributes('link').href || ''
   const href = window.prompt('Adresse du lien (vide pour le retirer)', current)

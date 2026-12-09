@@ -2,6 +2,11 @@ import { ofetch } from 'ofetch'
 import { checkApiPath, csrfHeaders, errorMessage } from '~~/lib/api-guard.mjs'
 import { useSessionStore } from '~/stores/session'
 
+/**
+ * Fournit la fonction d'appel de l'API : chemin contrôlé, cookies de session, jeton CSRF, déconnexion locale sur 401 et erreurs normalisées.
+ *
+ * @returns {(path: string, options?: object) => Promise<any>} Fonction qui appelle l'API (`path` : chemin relatif ; `options` : options ofetch) et renvoie le corps de la réponse ; elle lève une erreur portant `message` et `status`.
+ */
 export function useApi() {
   const session = useSessionStore()
   const config = useRuntimeConfig()

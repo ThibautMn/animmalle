@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/search.mjs : termes, surlignage et pagination.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {

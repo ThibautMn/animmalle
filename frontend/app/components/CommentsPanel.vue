@@ -1,13 +1,21 @@
 <script setup>
-// Commentaires d'une animation, repliés par défaut. La page publie et supprime.
+/**
+ * Commentaires d'une animation, repliés par défaut. La page publie et supprime.
+ *
+ * @prop {Array} comments - Commentaires de l'animation.
+ * @prop {boolean} busy - Désactive les actions pendant une requête.
+ * @model {string} modelValue - Saisie en cours, vidée par la page après une publication réussie.
+ * @emits publish - Demande de publication du commentaire saisi.
+ * @emits remove - Demande de suppression d'un commentaire (son identifiant).
+ */
 import { useSessionStore } from '~/stores/session'
 defineProps({
   comments: { type: Array, required: true },
   busy: Boolean
 })
 defineEmits(['publish', 'remove'])
-// Saisie en cours, vidée par la page après une publication réussie.
 const text = defineModel({ type: String, required: true })
+// Session, pour savoir qui peut supprimer.
 const session = useSessionStore()
 </script>
 <template>

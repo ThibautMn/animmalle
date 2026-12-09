@@ -1,6 +1,11 @@
 import { createPagedSearch, pageCountFor } from '~~/lib/paged-search.mjs'
 
-// Recherche paginée sur l'API. `busy` et `error` peuvent être partagés avec le composant.
+/**
+ * Recherche paginée sur l'API, liée au cycle de vie du composant.
+ *
+ * @param {object} options - `busy` et `error` (optionnels, partagés avec le composant), `pageSize`, puis les options de `createPagedSearch` (`endpoint`, `buildQuery`, `onResult`…).
+ * @returns {object} Les états `items`, `total`, `page`, `busy`, `error`, le nombre de pages `pageCount` et les actions `search`, `searchSoon`, `go`, `reset`.
+ */
 export function usePagedSearch({
   busy = ref(false),
   error = ref(''),

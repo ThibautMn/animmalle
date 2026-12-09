@@ -1,6 +1,11 @@
 <script setup>
+/**
+ * Fenêtre modale de confirmation, pilotée par le store `confirm` (voir `useConfirm`).
+ */
 const { state, answer } = useConfirm()
+// Élément <dialog> natif.
 const dialog = ref(null)
+// Ouvre ou ferme la boîte de dialogue selon l'état du store.
 watch(
   () => state.open,
   (open) => {

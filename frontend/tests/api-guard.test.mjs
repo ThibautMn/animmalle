@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/api-guard.mjs : contrôle des chemins d'API, jeton CSRF et messages d'erreur.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {

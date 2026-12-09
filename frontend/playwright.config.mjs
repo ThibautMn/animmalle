@@ -1,3 +1,4 @@
+// Configuration des tests de navigateur : serveur Nitro de production local sur le port 3107, avec la configuration d'exemple (aucun secret).
 import { defineConfig } from '@playwright/test'
 import { resolve } from 'node:path'
 

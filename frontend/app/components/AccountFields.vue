@@ -1,5 +1,12 @@
 <script setup>
-// Champs d'un compte extérieur, avec contrôle de l'adresse pendant la saisie.
+/**
+ * Champs d'un compte extérieur (nom, adresse, rôle), avec contrôle de l'adresse pendant la saisie : forme, puis disponibilité auprès de l'API.
+ *
+ * @prop {number | null} accountId - Compte modifié ; absent à la création.
+ * @prop {boolean} lockRole - Un administrateur ne change pas ses propres droits.
+ * @model {object} modelValue - Brouillon du compte : nom, email, role.
+ * @model {boolean} valid - Vrai quand l'adresse est valide et disponible.
+ */
 import { ROLES, isEmail } from '~~/lib/accounts.mjs'
 const props = defineProps({
   // Compte modifié ; absent à la création.
@@ -10,10 +17,15 @@ const props = defineProps({
 const draft = defineModel({ type: Object, required: true })
 const valid = defineModel('valid', { type: Boolean, default: false })
 const api = useApi()
+// Message sur l'adresse saisie (vide si elle convient).
 const problem = ref('')
+// Vérification de disponibilité en cours.
 const checking = ref(false)
+// Minuteur d'anti-rebond de la vérification.
 let timer = null
+// Numéro de la dernière vérification, pour ignorer les réponses obsolètes.
 let latest = 0
+// À chaque changement d'adresse : contrôle la forme, puis demande à l'API si elle est disponible.
 watch(
   () => draft.value.email,
   (email) => {

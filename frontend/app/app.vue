@@ -1,24 +1,33 @@
 <script setup>
+/**
+ * Racine de l'application : en-tête, menu, recherche générale, connexion (mot de passe ou OpenID Connect, PKCE) et déconnexion, puis affichage de la page.
+ */
 import { useSessionStore } from '~/stores/session'
 import { firstName, initials } from '~~/lib/user.mjs'
 import { checkAuthorizationUrl, safeReturnPath } from '~~/lib/oidc.mjs'
+// Session de l'utilisateur (droits, jeton CSRF).
 const session = useSessionStore()
 const api = useApi()
 const route = useRoute()
 const { busy, error, run } = useAction({ busy: ref(true) })
+// Identifiant saisi dans le formulaire de connexion.
 const login = ref('')
+// Mot de passe saisi.
 const password = ref('')
-// `route` n'est mis à jour que par une page affichée : ces deux contrôles, qui décident
-// de l'afficher, lisent l'adresse courante du routeur.
+// Routeur. `route` n'est mis à jour que par une page affichée : les deux contrôles qui décident de l'afficher lisent donc l'adresse courante du routeur.
 const router = useRouter()
 const current = router.currentRoute
-// Pages accessibles sans session : définition et demande d'un nouveau mot de passe.
 const isPublic = computed(() => current.value.path.startsWith('/mot-de-passe'))
-// Quand seule la connexion OpenID est proposée, les comptes extérieurs gardent leur formulaire.
 const externalForm = ref(false)
+// Vrai si la page de création est demandée par un visiteur (sans droit d'écriture).
 const forbidden = computed(
   () => current.value.params.id === 'nouveau' && !session.canWrite
 )
+/**
+ * Connecte l'utilisateur par identifiant et mot de passe.
+ *
+ * @returns {Promise<void>} Rien ; la session est mise à jour, les erreurs vont dans `error`.
+ */
 async function connect() {
   await run(async () => {
     if (!session.csrf_token) session.apply(await api('/auth/session'))
@@ -32,6 +41,7 @@ async function connect() {
     remember(TRIED, null)
   })
 }
+// Configuration OpenID Connect annoncée par le backend.
 const oidc = ref({
   enabled: false,
   provider: '',
@@ -39,14 +49,29 @@ const oidc = ref({
   authorization_origin: null,
   allow_http: false
 })
+// Clé du sessionStorage où l'on garde l'état du flux OpenID Connect (state, verifier, retour).
 const KEY = 'animmalle:oidc'
+/**
+ * Encode des octets en base64 « url-safe » (sans remplissage).
+ *
+ * @param {Uint8Array} bytes - Octets à encoder.
+ * @returns {string} Texte encodé.
+ */
 const base64url = (bytes) =>
   btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '')
-// PKCE : le fournisseur ne reçoit que l'empreinte du code_verifier, conservé dans l'onglet
+// Clé du sessionStorage qui note qu'une connexion silencieuse a été tentée dans cet onglet.
+// PKCE : le fournisseur ne reçoit que l'empreinte du code_verifier, conservé dans l'onglet.
 const TRIED = 'animmalle:oidc_tried'
+/**
+ * Écrit ou supprime une valeur du sessionStorage, sans échec si le stockage est indisponible.
+ *
+ * @param {string} key - Clé.
+ * @param {string | null} value - Valeur ; null pour supprimer.
+ * @returns {void} Rien.
+ */
 const remember = (key, value) => {
   try {
     if (value === null) sessionStorage.removeItem(key)
@@ -55,8 +80,11 @@ const remember = (key, value) => {
     // sans stockage, la connexion silencieuse n'est pas tentée
   }
 }
-// Connexion sans interaction d'un visiteur déjà connecté chez le fournisseur : une seule tentative
-// par onglet entre deux connexions, donc jamais de boucle de redirections.
+/**
+ * Tente une connexion sans interaction d'un visiteur déjà connecté chez le fournisseur : une seule tentative par onglet entre deux connexions, donc jamais de boucle de redirections.
+ *
+ * @returns {Promise<boolean>} Vrai si la redirection vers le fournisseur est lancée.
+ */
 async function trySilentOidc() {
   try {
     if (sessionStorage.getItem(TRIED)) return false
@@ -67,6 +95,12 @@ async function trySilentOidc() {
   }
   return connectOidc(true)
 }
+/**
+ * Lance la connexion OpenID Connect : prépare le state et le code PKCE, contrôle l'adresse d'autorisation, puis redirige vers le fournisseur.
+ *
+ * @param {boolean} silent - Vrai pour une tentative silencieuse (aucune erreur affichée).
+ * @returns {Promise<boolean>} Vrai si la redirection est lancée.
+ */
 async function connectOidc(silent = false) {
   error.value = ''
   try {
@@ -96,7 +130,11 @@ async function connectOidc(silent = false) {
     return false
   }
 }
-// retour du fournisseur sur /oidc?code=…&state=… (ou ?error=…)
+/**
+ * Termine la connexion au retour du fournisseur sur `/oidc?code=…&state=…` (ou `?error=…`) : contrôle l'état, échange le code contre une session et revient à la page d'origine.
+ *
+ * @returns {Promise<void>} Rien ; en cas d'échec, un message est affiché et l'accueil s'ouvre.
+ */
 async function finishOidc() {
   let saved = null
   try {
@@ -131,6 +169,11 @@ async function finishOidc() {
     await navigateTo('/', { replace: true })
   }
 }
+/**
+ * Déconnecte l'utilisateur et recharge la configuration OpenID Connect.
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function logout() {
   error.value = ''
   try {
@@ -146,12 +189,14 @@ async function logout() {
 }
 // Menu principal replié derrière un bouton sur téléphone ; refermé à chaque navigation.
 const menuOpen = ref(false)
+// Referme le menu à chaque changement d'adresse.
 watch(
   () => current.value.fullPath,
   () => (menuOpen.value = false)
 )
 // Recherche générale : la saisie reste affichée sur la page des résultats.
 const searchText = ref('')
+// Recopie la recherche de l'adresse dans le champ de l'en-tête.
 watch(
   () => [route.path, route.query.q],
   ([path, q]) => {
@@ -159,12 +204,19 @@ watch(
   },
   { immediate: true }
 )
+/**
+ * Ouvre la page des résultats pour la recherche saisie (rien si elle est vide).
+ *
+ * @returns {Promise<void>} Rien.
+ */
 async function submitSearch() {
   const q = searchText.value.trim()
   if (q) await navigateTo({ path: '/search', query: { q } })
 }
+// En-tête du site, dont la hauteur est publiée dans `--site-h`.
 const siteHeader = ref(null)
 useCssSizeVar(siteHeader, '--site-h')
+// Au démarrage : termine la connexion OpenID au retour du fournisseur, sinon charge la session ; sans session, charge la configuration OpenID et tente la connexion silencieuse.
 onMounted(async () => {
   await run(async () => {
     const returning = route.path === '/oidc'

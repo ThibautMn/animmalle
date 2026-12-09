@@ -1,3 +1,4 @@
+// Tests unitaires de `lib/config.mjs : lecture de la configuration publique.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'

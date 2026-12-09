@@ -1,4 +1,7 @@
 <script setup>
+/**
+ * Administration des bannières de l'accueil : liste avec aperçu, réglage du cadrage, ajout d'une image et suppression.
+ */
 import { apiPath } from '~~/lib/paths.mjs'
 import { useSessionStore } from '~/stores/session'
 import { bannerImagePath } from '~~/lib/paths.mjs'
@@ -6,11 +9,23 @@ import { firstName } from '~~/lib/user.mjs'
 const session = useSessionStore()
 const api = useApi()
 const apiUrl = useApiUrl()
+// Bannières existantes.
 const items = ref([])
 const { busy, error, run } = useAction()
+// Champ de choix de fichier (caché).
 const input = ref(null)
+/**
+ * Donne l'adresse de l'image d'une bannière.
+ *
+ * @param {string} name - Nom de la bannière.
+ * @returns {string} URL absolue de l'image.
+ */
 const imageUrl = (name) => apiUrl(bannerImagePath(name))
-// L'image est cadrée comme sur la page d'accueil : seule sa hauteur (0 % haut, 100 % bas) se règle.
+/**
+ * Charge la liste des bannières. L'image est cadrée comme sur la page d'accueil : seule sa hauteur (0 % haut, 100 % bas) se règle.
+ *
+ * @returns {Promise<void>} Rien ; les erreurs vont dans `error`.
+ */
 async function load() {
   try {
     items.value = (await api('/banners')).items
@@ -18,7 +33,14 @@ async function load() {
     error.value = e.message
   }
 }
+// Minuteurs d'enregistrement du cadrage, par nom de bannière.
 let timers = {}
+/**
+ * Enregistre le nouveau cadrage d'une bannière après une courte pause, pour ne pas envoyer une requête par pixel de curseur.
+ *
+ * @param {{ name: string, position: number }} item - Bannière dont le curseur a bougé.
+ * @returns {void} Rien.
+ */
 function moved(item) {
   // enregistrement après une courte pause, pour ne pas envoyer une requête par pixel de curseur
   clearTimeout(timers[item.name])
@@ -34,6 +56,12 @@ function moved(item) {
     }
   }, 400)
 }
+/**
+ * Envoie l'image choisie comme nouvelle bannière, puis recharge la liste.
+ *
+ * @param {Event} event - Événement de changement du champ de fichier.
+ * @returns {Promise<void>} Rien.
+ */
 async function add(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
@@ -46,6 +74,12 @@ async function add(event) {
   })
 }
 const { askConfirm } = useConfirm()
+/**
+ * Supprime une bannière après confirmation, puis recharge la liste.
+ *
+ * @param {{ name: string }} item - Bannière à supprimer.
+ * @returns {Promise<void>} Rien.
+ */
 async function remove(item) {
   if (!(await askConfirm(`Supprimer la bannière « ${item.name} » ?`))) return
   error.value = ''
@@ -56,7 +90,9 @@ async function remove(item) {
     error.value = e.message
   }
 }
+// Chargement initial de la liste.
 onMounted(load)
+// Annule les enregistrements de cadrage encore en attente.
 onBeforeUnmount(() => Object.values(timers).forEach(clearTimeout))
 </script>
 <template>
