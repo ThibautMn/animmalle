@@ -232,7 +232,10 @@ def validate_oidc(auth, public):
     origins = cfg['endpoint_origins']
     if not isinstance(origins, list) or not all(_http_url(item, origin_only=True) for item in origins):
         raise ValueError('auth.oidc.endpoint_origins doit être une liste d’origines HTTP(S).')
-    for key in ('provider_name', 'discovery_url', 'client_id', 'client_secret', 'scope', 'redirect_uri', 'login_claim', 'issuer'):
+    text_keys = (
+        'provider_name', 'discovery_url', 'client_id', 'client_secret', 'scope', 'redirect_uri', 'login_claim', 'issuer'
+    )
+    for key in text_keys:
         if not _single_line(cfg[key]):
             raise ValueError(f'auth.oidc.{key} invalide.')
     if cfg['discovery_url'] and cfg['client_id']:

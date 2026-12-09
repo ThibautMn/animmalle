@@ -165,5 +165,6 @@ class AuthorRightsTests(ApiTestCase):
         with self.db() as db:
             carole = db.scalar(select(Utilisateur.id).where(Utilisateur.identifiant == 'carole'))
             self.assertEqual(db.get(Animation, 'hist').fk_auteur_id, carole)
-            self.assertEqual(db.scalars(select(Commentaire.fk_auteur_id).where(Commentaire.auteur == 'carole')).one(), carole)
+            comment_author = db.scalars(select(Commentaire.fk_auteur_id).where(Commentaire.auteur == 'carole')).one()
+            self.assertEqual(comment_author, carole)
             self.assertIsNone(db.get(Animation, 'orphan').fk_auteur_id)
