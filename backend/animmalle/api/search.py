@@ -22,7 +22,12 @@ SEARCH_KINDS = ('animations', 'outils', 'media')
 def animation_fields(item, start=''):
     """Contenus consultables d'une animation, avec leur provenance, pour les extraits de recherche.
 
-    `start` : début de la description, déjà affiché et donc exclu des extraits.
+    Paramètres :
+        item : animation (séquences, outils et médias chargés).
+        start : début de la description, déjà affiché et donc exclu des extraits.
+
+    Retourne :
+        une liste de couples (source, contenu).
     """
     fields = [
         ('Description', finder.after_start(item.description, start)),
@@ -56,6 +61,14 @@ def animation_fields(item, start=''):
 
 
 def search_animations(terms):
+    """Page de résultats de la recherche générale pour les animations, avec extraits.
+
+    Paramètres :
+        terms : mots recherchés.
+
+    Retourne :
+        {'items', 'total', 'page', 'page_size'}.
+    """
     query = animation_query(deep=True).query
     page, size = page_args(20, 100)
     total = count_rows(query)
@@ -92,9 +105,17 @@ def search_animations(terms):
 
 
 def search_listed(query, dump, fields, terms, start=False):
-    """Pagine une requête déjà filtrée, sérialise la page (`dump`) et y joint les extraits.
+    """Pagine une requête déjà filtrée, sérialise la page et y joint les extraits.
 
-    `fields(item)` donne les (source, contenu) d'un élément sérialisé.
+    Paramètres :
+        query : requête SQLAlchemy filtrée.
+        dump : fonction qui sérialise une ligne.
+        fields : fonction qui donne les couples (source, contenu) d'un élément sérialisé.
+        terms : mots recherchés.
+        start : si vrai, ajoute `debut` (premières lignes de la description).
+
+    Retourne :
+        {'items', 'total', 'page', 'page_size'}, chaque élément portant ses `extraits`.
     """
     result = paginate_query(query, dump)
     for item in result['items']:
@@ -110,6 +131,13 @@ def general_search():
 
     `kind` choisit l'onglet détaillé et ses filtres (mêmes paramètres que /animations, /outils et /media) ;
     `counts` donne le nombre de résultats de chaque onglet pour la seule recherche texte.
+
+    Paramètres (requête) :
+        q : mots recherchés (répétable).
+        kind : `animations`, `outils` ou `media`.
+
+    Retourne :
+        {'items', 'total', 'page', 'page_size', 'terms', 'kind', 'counts'}.
     """
     terms = finder.split_terms(request.args.getlist('q'))
     kind = request.args.get('kind', 'animations')

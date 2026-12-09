@@ -12,7 +12,10 @@ from animmalle.models import Utilisateur
 
 
 class NotificationsTests(ApiTestCase):
+    """Tests des notifications par courriel."""
+
     def test_comment_notifies_animation_creator(self):
+        """Un commentaire prévient le créateur de l'animation."""
         with self.db() as db:
             db.get(Utilisateur, self.account_id('alice')).email = 'alice@test.org'
             db.commit()
@@ -37,6 +40,7 @@ class NotificationsTests(ApiTestCase):
             self.assertIn(f'/animations/{key}"', html)
 
     def test_pending_animation_notifies_administrators(self):
+        """Une animation « À valider » prévient les administrateurs."""
         self.login('bob')
         # Un administrateur désigné ici et un administrateur de l'annuaire (connecté à la création du premier).
         self.external_account(email='chef@exemple.org', role='administrateur', nom='Chef')
@@ -110,6 +114,7 @@ class NotificationsTests(ApiTestCase):
             send.assert_not_called()
 
     def test_pending_animation_mail_content_and_failure(self):
+        """Contenu du message d'animation en attente et comportement en cas d'échec d'envoi."""
         with self.db() as db:
             account = db.get(Utilisateur, self.account_id('alice'))
             account.email, account.role = 'alice@test.org', 'administrateur'
@@ -134,6 +139,7 @@ class NotificationsTests(ApiTestCase):
             thread.call_args.kwargs['target']()  # panne SMTP journalisée, sans erreur
 
     def test_notification_and_proxy(self):
+        """Notification de modification d'une page et prise en compte du proxy."""
         self.login('admin')
         self.app.extensions['settings']['mail'] = {
             'enabled': True,

@@ -19,6 +19,16 @@ from animmalle.files import limits
 
 
 def upload(test, name, content):
+    """Téléverse un média multipart et vérifie le code 201.
+
+    Paramètres :
+        test : cas de test fournissant `mutate` et `material_data`.
+        name : nom du fichier.
+        content : contenu du fichier (octets).
+
+    Retourne :
+        l'identifiant du média créé.
+    """
     result = test.mutate(
         'post',
         '/api/media',
@@ -29,17 +39,37 @@ def upload(test, name, content):
 
 
 def fake_office(command, **kwargs):
+    """Simule LibreOffice : écrit un PDF factice dans le dossier de sortie demandé.
+
+    Paramètres :
+        command : commande LibreOffice.
+        **kwargs : options de `subprocess.run` (ignorées).
+
+    Retourne :
+        rien.
+    """
     output = Path(command[command.index('--outdir') + 1])
     (output / (Path(command[-1]).stem + '.pdf')).write_bytes(b'%PDF converted')
 
 
 class ConfigTests(ApiTestCase):
+    """Tests de la validation des limites de traitement dans la configuration."""
+
     def load(self, **backend):
+        """Charge la configuration après avoir modifié la section `backend`.
+
+        Paramètres :
+            **backend : valeurs de `backend` à remplacer.
+
+        Retourne :
+            la configuration validée.
+        """
         self.settings['backend'].update(backend)
         self.config_path.write_text(yaml.safe_dump(self.settings))
         return load_settings(self.config_path)
 
     def test_defaults_keep_conversion_below_gunicorn_timeout(self):
+        """Les valeurs par défaut gardent le délai de conversion sous celui de Gunicorn."""
         for key in ('conversion_timeout', 'max_conversions', 'max_transcodes', 'max_export_mb', 'cache_max_mb'):
             self.settings['backend'].pop(key, None)
         self.settings['gunicorn']['timeout'] = 30
@@ -48,6 +78,7 @@ class ConfigTests(ApiTestCase):
         self.assertEqual((backend['max_conversions'], backend['max_export_mb']), (2, 512))
 
     def test_invalid_limits_are_refused(self):
+        """Les limites invalides sont refusées."""
         timeout = self.settings['gunicorn']['timeout']
         for key, value in (
             ('conversion_timeout', timeout),
@@ -62,13 +93,17 @@ class ConfigTests(ApiTestCase):
 
 
 class ToolLimitsTests(ApiTestCase):
+    """Tests des limites appliquées aux outils externes (délai, budget, créneaux, transcodages)."""
+
     def test_timeout_is_capped_by_conversion_timeout(self):
+        """Le délai d'un outil est plafonné par `conversion_timeout`."""
         self.assertLess(self.settings['backend']['conversion_timeout'], self.settings['gunicorn']['timeout'])
         with self.app.test_request_context(), patch('subprocess.run') as run:
             files.run_tool(['outil'], 120)
         self.assertEqual(run.call_args.kwargs['timeout'], self.settings['backend']['conversion_timeout'])
 
     def test_request_budget_is_enforced(self):
+        """Le budget de temps de la requête est appliqué."""
         with self.app.test_request_context(), patch('subprocess.run') as run:
             self.app.preprocess_request()
             with files.deadline(0):
@@ -79,6 +114,7 @@ class ToolLimitsTests(ApiTestCase):
             self.assertLessEqual(run.call_args.kwargs['timeout'], self.settings['gunicorn']['timeout'] * 0.8)
 
     def test_office_conversion_uses_capped_timeout_and_is_cached(self):
+        """La conversion bureautique utilise le délai plafonné et son résultat est mis en cache."""
         key = upload(self, 'doc.odt', sample('odt'))
         with patch('shutil.which', return_value='/usr/bin/libreoffice'):
             with patch('subprocess.run', side_effect=fake_office) as run:
@@ -89,6 +125,7 @@ class ToolLimitsTests(ApiTestCase):
         self.assertLess(run.call_args.kwargs['timeout'], self.settings['gunicorn']['timeout'])
 
     def test_saturated_slots_answer_503_without_running_the_tool(self):
+        """Des créneaux saturés donnent un 503 sans lancer l'outil."""
         key = upload(self, 'doc.odt', sample('odt'))
         with self.app.app_context():
             lock_dir = files.storage.thumbnail_directory() / 'verrous'
@@ -117,6 +154,7 @@ class ToolLimitsTests(ApiTestCase):
             self.assertEqual(self.fetch(f'/api/media/{key}/preview').status_code, 200)
 
     def test_transcodes_in_progress_are_limited(self):
+        """Le nombre de transcodages simultanés est limité."""
         key = upload(self, 'film.avi', sample('avi'))
         with self.app.app_context():
             directory = files.storage.thumbnail_directory() / 'lecture'
@@ -136,7 +174,10 @@ class ToolLimitsTests(ApiTestCase):
 
 
 class CachePurgeTests(ApiTestCase):
+    """Tests de la purge du cache des vignettes et conversions."""
+
     def test_oldest_files_are_purged_first_and_kept_file_survives(self):
+        """Les fichiers les plus anciens sont purgés d'abord ; le fichier conservé survit."""
         self.settings['backend']['cache_max_mb'] = 1
         self.app.extensions['settings']['backend']['cache_max_mb'] = 1
         with self.app.app_context():
@@ -155,13 +196,24 @@ class CachePurgeTests(ApiTestCase):
 
 
 class ExportTests(ApiTestCase):
+    """Tests de l'export en kit ZIP : médias, doublons, limite de taille et délais."""
+
     def animation_with_media(self, *contents):
+        """Crée une animation dont la séquence utilise un média PDF par contenu fourni.
+
+        Paramètres :
+            *contents : contenus (octets) des PDF à téléverser.
+
+        Retourne :
+            l'animation créée (JSON).
+        """
         ids = [upload(self, f'doc{i}.pdf', content) for i, content in enumerate(contents)]
         data = self.animation_data()
         data['sequences'][0]['materiel'] = ids
         return self.mutate('post', '/api/animations', data).json
 
     def test_export_is_streamed_from_a_temporary_file_with_all_media(self):
+        """Le kit est envoyé depuis un fichier temporaire avec tous les médias."""
         item = self.animation_with_media(sample('pdf', b'un'), sample('pdf', b'deux'))
         with patch('shutil.which', return_value=None):
             response = self.fetch(f'/api/animations/{item["id"]}/download')
@@ -170,6 +222,7 @@ class ExportTests(ApiTestCase):
             self.assertEqual(len([name for name in archive.namelist() if name.startswith('medias/')]), 2)
 
     def test_identical_media_are_added_once(self):
+        """Des médias identiques ne sont ajoutés qu'une fois."""
         item = self.animation_with_media(sample('pdf', b'meme'), sample('pdf', b'meme'))
         with patch('shutil.which', return_value=None):
             response = self.fetch(f'/api/animations/{item["id"]}/download')
@@ -177,6 +230,7 @@ class ExportTests(ApiTestCase):
             self.assertEqual(len([name for name in archive.namelist() if name.startswith('medias/')]), 1)
 
     def test_export_over_the_limit_is_refused_with_a_clear_message(self):
+        """Un export au-delà de la limite est refusé avec un message clair."""
         item = self.animation_with_media(*(sample('pdf') + bytes([97 + i]) * 450_000 for i in range(3)))
         self.app.extensions['settings']['backend']['max_export_mb'] = 1
         response = self.client.get(f'/api/animations/{item["id"]}/download')
@@ -187,10 +241,20 @@ class ExportTests(ApiTestCase):
             self.assertEqual(self.fetch(f'/api/animations/{item["id"]}/download').status_code, 200)
 
     def test_pdf_conversion_runs_under_gunicorn_timeout(self):
+        """La conversion PDF s'exécute sous le délai de Gunicorn."""
         item = self.animation_with_media(sample('pdf', b'un'))
         timeouts = []
 
         def run(command, **kwargs):
+            """Simule `subprocess.run` en enregistrant le délai reçu.
+
+            Paramètres :
+                command : commande qui aurait été exécutée.
+                **kwargs : options de `subprocess.run` (dont `timeout`).
+
+            Retourne :
+                un résultat simulé.
+            """
             timeouts.append(kwargs['timeout'])
             if command[0].endswith(('libreoffice', 'soffice')):
                 fake_office(command)

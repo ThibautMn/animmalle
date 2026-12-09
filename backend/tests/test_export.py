@@ -7,7 +7,10 @@ from base import ApiTestCase
 
 
 class ExportTests(ApiTestCase):
+    """Tests de l'export des fiches en kit ZIP."""
+
     def test_export_missing_files_and_odt_xml(self):
+        """Export avec fichier absent et XML de l'ODT bien formé."""
         from animmalle.models import Media
 
         material = self.mutate('post', '/api/media', self.material_data()).json
@@ -31,6 +34,7 @@ class ExportTests(ApiTestCase):
                 self.assertEqual(document.infolist()[0].compress_type, 0)
 
     def test_export_includes_outils_in_sequences(self):
+        """L'export inclut les outils facilitateurs des séquences."""
         outil = self.mutate(
             'post',
             '/api/outils',

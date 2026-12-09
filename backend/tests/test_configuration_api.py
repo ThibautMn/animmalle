@@ -10,7 +10,10 @@ from animmalle.config import load_settings
 
 
 class ConfigurationApiTests(ApiTestCase):
+    """Tests de la configuration appliquée à l'API et à Gunicorn."""
+
     def test_configuration_validation(self):
+        """La configuration Gunicorn est lue depuis le YAML central validé."""
         import runpy
 
         with patch('animmalle.config.load_settings', return_value=load_settings(self.config_path)):

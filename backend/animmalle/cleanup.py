@@ -29,7 +29,15 @@ RICH_COLUMNS = {
 
 
 def clean_stored_rich(db, *, apply=False):
-    """Retourne {table: nombre de lignes modifiées} ; n'écrit que si `apply` (le commit reste à l'appelant)."""
+    """Nettoie les champs riches déjà stockés (voir `sanitize_rich`) et dénombre les lignes concernées.
+
+    Paramètres :
+        db : session SQLAlchemy ; le commit reste à l'appelant.
+        apply : si vrai, écrit les valeurs nettoyées ; sinon simple simulation.
+
+    Retourne :
+        un dictionnaire {nom de table : nombre de lignes modifiées (ou à modifier)}.
+    """
     counts = {}
     for model, columns in RICH_COLUMNS.items():
         changed = 0
@@ -49,6 +57,14 @@ def clean_stored_rich(db, *, apply=False):
 
 
 def main(argv=None):
+    """Point d'entrée en ligne de commande : simulation par défaut, `--apply` pour écrire après sauvegarde.
+
+    Paramètres :
+        argv : arguments de la ligne de commande (par défaut `sys.argv`).
+
+    Retourne :
+        le code de sortie (0).
+    """
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--apply', action='store_true', help='écrire les modifications (sinon simulation)')
     parser.add_argument('--config', default=str(CONFIG_PATH))

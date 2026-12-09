@@ -57,7 +57,14 @@ INPUT_SAFETY = ('-protocol_whitelist', 'file', '-format_whitelist')
 
 
 def ffmpeg_input(source):
-    """Options d'entrée de ffmpeg/ffprobe : protocole `file` seul et démultiplexeur déduit de l'extension."""
+    """Options d'entrée de ffmpeg/ffprobe : protocole `file` seul et démultiplexeur déduit de l'extension.
+
+    Paramètres :
+        source : fichier source.
+
+    Retourne :
+        la liste d'arguments à insérer dans la commande.
+    """
     formats = DEMUXERS.get(source.suffix.lower(), DEFAULT_DEMUXERS)
     return [*INPUT_SAFETY, formats, '-i', str(source)]
 
@@ -76,7 +83,15 @@ AUDIO_TRANSCODE_SCRIPT = (
 
 
 def _video_frame(source, raw):
-    """Extrait une image de la vidéo dans `raw` et la renvoie ouverte."""
+    """Extrait une image de la vidéo dans `raw` (plusieurs instants, pour éviter un fondu d'entrée noir).
+
+    Paramètres :
+        source : fichier vidéo.
+        raw : fichier image temporaire à produire.
+
+    Retourne :
+        l'image ouverte (`PIL.Image`).
+    """
     scale = f'scale={THUMBNAIL_SIZE[0]}:-2'
     # Plusieurs instants : l'ouverture d'une vidéo est souvent noire (fondu d'entrée).
     for moment in ('0.1', '1', '3', '10'):
@@ -115,7 +130,16 @@ def _video_frame(source, raw):
 
 
 def _pdf_first_page(source, work, is_office):
-    """Première page d'un PDF (ou d'un document bureautique converti d'abord, sous le délai Gunicorn), ouverte."""
+    """Première page d'un PDF (ou d'un document bureautique converti d'abord, sous le délai Gunicorn), ouverte.
+
+    Paramètres :
+        source : fichier PDF ou bureautique.
+        work : dossier de travail temporaire.
+        is_office : vrai si le fichier doit d'abord être converti en PDF.
+
+    Retourne :
+        l'image de la page (`PIL.Image`).
+    """
     pdf_source = office_to_pdf(source, work, 45) if is_office else source
     run_tool(
         [
@@ -141,7 +165,16 @@ def _pdf_first_page(source, work, is_office):
 
 
 def _save_jpeg(picture, target, max_size):
-    """Réduit l'image à `max_size`, l'aplatit sur fond blanc et l'enregistre en JPEG dans `target`."""
+    """Réduit l'image à `max_size`, l'aplatit sur fond blanc et l'enregistre en JPEG dans `target`.
+
+    Paramètres :
+        picture : image ouverte (fermée par la fonction).
+        target : fichier JPEG à écrire.
+        max_size : couple (largeur, hauteur) maximal.
+
+    Retourne :
+        rien.
+    """
     with picture:
         picture = ImageOps.exif_transpose(picture)
         picture.thumbnail(max_size)
@@ -156,7 +189,15 @@ def _save_jpeg(picture, target, max_size):
 
 
 def thumbnail_file(item):
-    """Renvoie une vignette JPEG réduite, générée une fois puis mise en cache sur disque."""
+    """Renvoie une vignette JPEG réduite, générée une fois puis mise en cache sur disque.
+
+    Paramètres :
+        item : média ou outil dont le fichier est image, vidéo, PDF ou document bureautique.
+
+    Retourne :
+        le chemin de la vignette ; erreur 415 si le format n'est pas pris en charge, 503 si un outil manque, 422 si
+        la génération échoue.
+    """
     source = media_path(item)
     mime = mimetypes.guess_type(source.name)[0] or ''
     is_video = mime.startswith('video/')
@@ -195,7 +236,14 @@ def thumbnail_file(item):
 
 
 def needs_video_conversion(source):
-    """Vrai si le navigateur ne peut pas lire la vidéo (conteneur AVI/WMV…, codec HEVC…, débit excessif)."""
+    """Indique si le navigateur ne peut pas lire la vidéo (conteneur AVI/WMV…, codec HEVC…, débit excessif).
+
+    Paramètres :
+        source : fichier vidéo.
+
+    Retourne :
+        True si une conversion est nécessaire.
+    """
     suffix = source.suffix.lower()
     if suffix in FOREIGN_VIDEO_EXTENSIONS:
         return True
@@ -232,6 +280,13 @@ def playable_video(source, audio=False):
     """Renvoie une copie MP4 H.264 (ou M4A AAC pour l'audio) mise en cache.
 
     La conversion longue continue en arrière-plan (503 d'ici là).
+
+    Paramètres :
+        source : fichier audio ou vidéo d'origine.
+        audio : si vrai, produit un M4A au lieu d'un MP4.
+
+    Retourne :
+        le chemin de la copie convertie ; erreur 503 si la conversion est en cours ou ffmpeg absent, 422 si elle échoue.
     """
     if not shutil.which('ffmpeg'):
         abort(503, description='ffmpeg doit être installé sur le serveur pour lire ce format.')
@@ -286,8 +341,14 @@ def playable_video(source, audio=False):
 def preview_file(item, native=False):
     """Renvoie un média natif ou un PDF temporaire, sans toucher à l'original.
 
-    Avec native=True, l'audio et la vidéo sont servis tels quels (aucune conversion) ;
-    le client redemande une copie convertie si son navigateur ne sait pas les lire."""
+    Paramètres :
+        item : média ou outil.
+        native : si vrai, l'audio et la vidéo sont servis tels quels (aucune conversion) ;
+            le client redemande une copie convertie si son navigateur ne sait pas les lire.
+
+    Retourne :
+        le couple (chemin du fichier à servir, type MIME) ; erreur 415 si le format n'a pas d'aperçu.
+    """
     source = media_path(item)
     mime = mimetypes.guess_type(source.name)[0] or 'application/octet-stream'
     if native and mime.startswith(('audio/', 'video/')):
@@ -306,7 +367,14 @@ def preview_file(item, native=False):
 
 
 def office_preview(source):
-    """PDF d'un document bureautique, converti une fois puis mis en cache sur disque (nom + taille + mtime)."""
+    """PDF d'un document bureautique, converti une fois puis mis en cache sur disque (nom + taille + mtime).
+
+    Paramètres :
+        source : document bureautique.
+
+    Retourne :
+        le chemin du PDF mis en cache.
+    """
     stat = source.stat()
     key = hashlib.sha256(f'apercu:{source.name}:{stat.st_size}:{stat.st_mtime_ns}'.encode()).hexdigest()
     directory = thumbnail_directory() / 'apercus'

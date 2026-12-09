@@ -26,12 +26,29 @@ SEQUENCE_COLORS = {'intro': '#1f8a70', 'developpement': '#8a4fc0', 'conclu': '#c
 
 
 def mix(color, ratio, base=(255, 255, 255)):
-    """Équivalent de color-mix(in srgb, color ratio, white)."""
+    """Équivalent de color-mix(in srgb, color ratio, base) : mélange une couleur avec du blanc (ou une autre base).
+
+    Paramètres :
+        color : couleur au format `#rrggbb`.
+        ratio : part de `color` dans le mélange (0 à 1).
+        base : couleur de mélange (R, V, B), blanc par défaut.
+
+    Retourne :
+        la couleur obtenue au format `#rrggbb`.
+    """
     channels = [int(color[i : i + 2], 16) for i in (1, 3, 5)]
     return '#' + ''.join(f'{round(c * ratio + b * (1 - ratio)):02x}' for c, b in zip(channels, base, strict=True))
 
 
 def sequence_color(label):
+    """Couleur d'une séquence selon son type (introduction, développement, conclusion).
+
+    Paramètres :
+        label : libellé du type de séquence.
+
+    Retourne :
+        la couleur `#rrggbb` ; la couleur principale si le type est inconnu.
+    """
     name = (label or '').lower()
     name = name.replace('é', 'e').replace('è', 'e')
     for prefix, color in SEQUENCE_COLORS.items():
@@ -57,6 +74,14 @@ RAIL_WIDTH, RAIL_HEIGHT = 0.95, 4.8
 
 
 def block_styles(accents):
+    """Styles ODF des blocs (tableaux, cellules, légendes) pour chaque couleur d'accent.
+
+    Paramètres :
+        accents : couleurs d'accent `#rrggbb` utilisées dans le document.
+
+    Retourne :
+        le XML des styles.
+    """
     styles = []
     for accent in sorted(set(accents)):
         key = accent[1:]
@@ -154,7 +179,11 @@ STATIC_STYLES = f'''
 
 
 def text_styles():
-    """Styles de caractères pour toutes les combinaisons utiles (gras, italique, souligné, code, barré)."""
+    """Styles de caractères pour toutes les combinaisons utiles (gras, italique, souligné, code, barré).
+
+    Retourne :
+        le XML des styles.
+    """
     letters = 'BCISU'
     out = []
     for size in range(1, len(letters) + 1):
@@ -184,6 +213,14 @@ def text_styles():
 def sequence_styles(colors):
     # Pas de marge haute dans la carte : en DOCX elle s'applique à toute la ligne et décale la pastille
     # de la bande. L'espace est porté par le titre de la séquence (SeqTitre).
+    """Styles ODF de la bande et de la carte des séquences, pour chaque couleur utilisée.
+
+    Paramètres :
+        colors : couleurs `#rrggbb` des séquences du document.
+
+    Retourne :
+        le XML des styles.
+    """
     return ''.join(
         f'<style:style style:name="CRail{c[1:]}" style:family="table-cell"><style:table-cell-properties '
         f'fo:padding="0cm" fo:border="none" fo:background-color="{mix(c, 0.18)}"/></style:style>'

@@ -6,7 +6,10 @@ from base import ApiTestCase
 
 
 class RechercheApiTests(ApiTestCase):
+    """Tests de la recherche et des statistiques de l'API."""
+
     def test_general_search_and_words(self):
+        """Recherche générale : mots multiples (ET), onglets et extraits."""
         outil = self.mutate(
             'post',
             '/api/outils',
@@ -44,6 +47,14 @@ class RechercheApiTests(ApiTestCase):
         # Tri explicite par nom (A→Z, Z→A) ; valeur inconnue refusée.
 
         def titles(**args):
+            """Titres des animations renvoyées par la liste pour des paramètres de requête.
+
+            Paramètres :
+                **args : paramètres de requête.
+
+            Retourne :
+                la liste des titres.
+            """
             return [row['titre'] for row in self.client.get('/api/animations', query_string=args).json['items']]
 
         self.assertEqual(titles(tri='nom'), sorted(titles(tri='nom')))
@@ -121,6 +132,7 @@ class RechercheApiTests(ApiTestCase):
         self.assertEqual(other['titre'], 'Autre')
 
     def test_search_stats_authors_errors(self):
+        """Pertinence, statistiques, auteurs et erreurs de paramètres."""
         self.create_animation()
         response = self.client.get('/api/animations?tag=5&page_size=1')
         self.assertEqual(response.json['items'][0]['pertinence']['matched'], 1)
@@ -164,6 +176,7 @@ class RechercheApiTests(ApiTestCase):
         self.assertEqual(self.client.get('/installation/config_principal.yaml').status_code, 404)
 
     def test_authors_and_users_do_not_leak(self):
+        """Les listes d'auteurs et d'utilisateurs ne divulguent rien aux comptes non autorisés."""
         self.create_animation()
         self.login('bob')
         self.assertEqual(self.client.get('/api/authors?q=ali').json['items'], [])

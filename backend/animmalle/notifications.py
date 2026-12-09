@@ -12,7 +12,17 @@ from . import richmail, search
 
 
 def send(recipients, subject, body, html=None):
-    """Renvoie 'sent', 'failed', ou 'disabled' si le mail est désactivé ou sans destinataire."""
+    """Envoie un courriel par SMTP (TLS ou STARTTLS selon la configuration) ; ne lève jamais d'erreur réseau.
+
+    Paramètres :
+        recipients : adresses des destinataires.
+        subject : objet du message.
+        body : version texte.
+        html : version HTML facultative.
+
+    Retourne :
+        'sent', 'failed', ou 'disabled' si le mail est désactivé ou sans destinataire.
+    """
     settings = current_app.extensions['settings'].get('mail', {})
     if not settings.get('enabled', False) or not recipients:
         return 'disabled'
@@ -44,10 +54,25 @@ def send(recipients, subject, body, html=None):
 
 
 def send_later(recipients, subject, body, html=None):
-    """Envoi hors requête : la réponse n'attend pas le serveur SMTP. Renvoie 'queued'."""
+    """Envoi hors requête : la réponse n'attend pas le serveur SMTP.
+
+    Paramètres :
+        recipients : adresses des destinataires.
+        subject : objet du message.
+        body : version texte.
+        html : version HTML facultative.
+
+    Retourne :
+        'queued'.
+    """
     app = current_app._get_current_object()
 
     def deliver():
+        """Envoie le message dans un fil d'exécution séparé, avec son propre contexte d'application.
+
+        Retourne :
+            rien.
+        """
         with app.app_context():
             send(recipients, subject, body, html)
 
@@ -56,7 +81,18 @@ def send_later(recipients, subject, body, html=None):
 
 
 def animation_pending(recipients, key, title, author, description):
-    """Signale aux administrateurs une animation en attente de validation."""
+    """Signale aux administrateurs une animation en attente de validation.
+
+    Paramètres :
+        recipients : adresses des administrateurs.
+        key : identifiant de l'animation.
+        title : titre de l'animation.
+        author : nom du créateur.
+        description : description (HTML ou texte), abrégée dans la version texte.
+
+    Retourne :
+        'queued' (envoi en arrière-plan).
+    """
     frontend = current_app.extensions['settings']['public']['frontend_url'].rstrip('/')
     link = f'{frontend}/animations/{key}'
     title = ' '.join(title.split())
@@ -94,7 +130,18 @@ En attente de validation</p>
 
 
 def animation_commented(recipients, key, title, author, comment):
-    """Signale au créateur d'une animation un nouveau commentaire."""
+    """Signale au créateur d'une animation un nouveau commentaire.
+
+    Paramètres :
+        recipients : adresses du créateur.
+        key : identifiant de l'animation.
+        title : titre de l'animation.
+        author : nom de l'auteur du commentaire.
+        comment : texte brut du commentaire.
+
+    Retourne :
+        'queued' (envoi en arrière-plan).
+    """
     frontend = current_app.extensions['settings']['public']['frontend_url'].rstrip('/')
     link = f'{frontend}/animations/{key}'
     title = ' '.join(title.split())
@@ -127,6 +174,14 @@ def animation_commented(recipients, key, title, author, comment):
 
 
 def page_changed(name):
+    """Signale la modification d'une page aux destinataires configurés (`mail.recipients`).
+
+    Paramètres :
+        name : nom de la page modifiée.
+
+    Retourne :
+        'sent', 'failed' ou 'disabled' (voir `send`).
+    """
     settings = current_app.extensions['settings'].get('mail', {})
     return send(
         settings.get('recipients'),

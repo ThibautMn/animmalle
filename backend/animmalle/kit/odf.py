@@ -23,6 +23,14 @@ class RichConverter(HTMLParser):
     INLINE = {'strong': 'B', 'b': 'B', 'em': 'I', 'i': 'I', 'u': 'U', 'code': 'C', 's': 'S', 'del': 'S'}
 
     def __init__(self, para_style='Corps'):
+        """Initialise l'analyseur et ses piles (styles de caractères, listes, liens, citations).
+
+        Paramètres :
+            para_style : style de paragraphe de base.
+
+        Retourne :
+            rien.
+        """
         super().__init__(convert_charrefs=True)
         self.base = para_style
         self.out = []
@@ -35,42 +43,88 @@ class RichConverter(HTMLParser):
         self.quote_pending = False  # guillemet ouvrant à placer au début du prochain paragraphe
 
     def para_style(self):
+        """Style du paragraphe courant : `Citation` à l'intérieur d'une citation, sinon le style de base.
+
+        Retourne :
+            le nom du style ODF.
+        """
         if self.quote:
             return 'Citation'
         return self.base
 
     def start_paragraph(self, style=None):
+        """Ferme le paragraphe ouvert puis en ouvre un nouveau (avec le guillemet ouvrant d'une citation si besoin).
+
+        Paramètres :
+            style : style imposé (None = style courant).
+
+        Retourne :
+            rien.
+        """
         self.end_paragraph()
         self.out.append(f'<text:p text:style-name="{style or self.para_style()}">' + self.take_quote_open())
         self.open_p = True
 
     def take_quote_open(self):
+        """Consomme le guillemet ouvrant d'une citation en attente.
+
+        Retourne :
+            le fragment XML du guillemet, ou chaîne vide s'il n'y en a pas à placer.
+        """
         if not self.quote_pending:
             return ''
         self.quote_pending = False
         return QUOTE_OPEN
 
     def close_quote(self):
-        """Guillemet fermant à la fin du dernier paragraphe de la citation."""
+        """Guillemet fermant à la fin du dernier paragraphe de la citation.
+
+        Retourne :
+            rien.
+        """
         if self.open_p:
             self.out.append(QUOTE_CLOSE)
         elif self.out and self.out[-1] == '</text:p>':
             self.out.insert(len(self.out) - 1, QUOTE_CLOSE)
 
     def end_paragraph(self):
+        """Ferme le paragraphe ouvert, s'il y en a un.
+
+        Retourne :
+            rien.
+        """
         if self.open_p:
             self.out.append('</text:p>')
             self.open_p = False
 
     def span_open(self):
+        """Ouvre un segment de texte portant les styles de caractères actifs (gras, italique…).
+
+        Retourne :
+            rien.
+        """
         if self.styles:
             self.out.append(f'<text:span text:style-name="T{"".join(sorted(set(self.styles)))}">')
 
     def span_close(self):
+        """Ferme le segment de texte stylé, s'il y a des styles actifs.
+
+        Retourne :
+            rien.
+        """
         if self.styles:
             self.out.append('</text:span>')
 
     def handle_starttag(self, tag, attrs):
+        """Traite une balise ouvrante HTML (paragraphe, titre, liste, citation, lien, mise en forme).
+
+        Paramètres :
+            tag : nom de la balise.
+            attrs : liste de couples (attribut, valeur).
+
+        Retourne :
+            rien.
+        """
         if tag in ('p', 'div'):
             if not self.lists:
                 self.start_paragraph()
@@ -112,6 +166,14 @@ class RichConverter(HTMLParser):
                 self.span_open()
 
     def handle_endtag(self, tag):
+        """Traite une balise fermante HTML.
+
+        Paramètres :
+            tag : nom de la balise.
+
+        Retourne :
+            rien.
+        """
         if tag in ('p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
             self.end_paragraph()
         elif tag in ('ul', 'ol'):
@@ -139,6 +201,14 @@ class RichConverter(HTMLParser):
                 self.span_open()
 
     def handle_data(self, data):
+        """Traite un texte : échappement XML, conservation des espaces multiples, ouverture d'un paragraphe si besoin.
+
+        Paramètres :
+            data : texte rencontré.
+
+        Retourne :
+            rien.
+        """
         if not data.strip() and not self.open_p:
             return
         if not self.open_p:
@@ -158,12 +228,25 @@ class RichConverter(HTMLParser):
         self.out.append(text)
 
     def result(self):
+        """Termine la conversion.
+
+        Retourne :
+            le XML ODF des paragraphes produits.
+        """
         self.end_paragraph()
         return ''.join(self.out)
 
 
 def rich(text, style='Corps'):
-    """Texte Markdown/HTML de la fiche converti en paragraphes ODF."""
+    """Texte Markdown/HTML de la fiche converti en paragraphes ODF.
+
+    Paramètres :
+        text : contenu à convertir (Markdown ou HTML de l'éditeur), éventuellement vide.
+        style : style de paragraphe de base.
+
+    Retourne :
+        le XML ODF, ou chaîne vide si le contenu est vide.
+    """
     value = str(text or '').strip()
     if not value:
         return ''
@@ -178,6 +261,17 @@ def block(builder, label, text, accent, width='', white=False):
 
     Sans `width` ni `white` : bordure gauche épaisse et fond teinté (animation). Pour un outil facilitateur
     (`width` = 'F', 'L' ou 'R') : bordure fine tout autour, fond teinté ou blanc (`white`), comme `.tool-block`.
+
+    Paramètres :
+        builder : constructeur de l'ODT (numérotation des tableaux).
+        label : légende du bloc.
+        text : contenu du bloc.
+        accent : couleur d'accent (`#rrggbb`).
+        width : emplacement du bloc (voir `BLOCK_WIDTHS`).
+        white : fond blanc au lieu du fond teinté.
+
+    Retourne :
+        le XML ODF du bloc, ou chaîne vide si le contenu est vide.
     """
     body = rich(text)
     if not body:
@@ -195,6 +289,15 @@ def block(builder, label, text, accent, width='', white=False):
 
 
 def chips(values, duration):
+    """Pastilles d'une séquence (approche, modalité) suivies de la durée.
+
+    Paramètres :
+        values : libellés des pastilles (les vides sont ignorés).
+        duration : durée lisible, ou chaîne vide.
+
+    Retourne :
+        le XML ODF des pastilles.
+    """
     parts = [f'<text:span text:style-name="Chip"> {escape(v)} </text:span>' for v in values if v]
     if duration:
         parts.append(f'<text:span text:style-name="ChipDuree"> {escape(duration)} </text:span>')
@@ -202,6 +305,14 @@ def chips(values, duration):
 
 
 def facts_table(facts):
+    """Tableau des faits clés de la fiche (durée, lieu, nombre de séquences…).
+
+    Paramètres :
+        facts : couples (libellé, valeur).
+
+    Retourne :
+        le XML ODF du tableau, ou chaîne vide s'il n'y a aucun fait.
+    """
     if not facts:
         return ''
     cells = ''.join(
@@ -218,6 +329,15 @@ def facts_table(facts):
 
 
 def tag_groups_xml(groups, builder):
+    """Groupes d'étiquettes (thématiques, saison, public, lieux), avec le pictogramme de chaque étiquette s'il existe.
+
+    Paramètres :
+        groups : couples (libellé du groupe, liste d'étiquettes).
+        builder : constructeur de l'ODT (images embarquées).
+
+    Retourne :
+        le XML ODF des groupes non vides.
+    """
     out = []
     separator = '<text:s text:c="4"/>'
     for label, tags in groups:
@@ -242,9 +362,15 @@ MEDIA_COLUMNS = 4
 
 
 def media_list(entries, builder, narrow=''):
-    """Grille de vignettes légendées ; `entries` = [(titre, octets de vignette ou None)].
+    """Grille de vignettes légendées.
 
-    `narrow` vaut « S » dans la carte d'une séquence.
+    Paramètres :
+        entries : couples (titre, octets de vignette ou None).
+        builder : constructeur de l'ODT.
+        narrow : « S » dans la carte d'une séquence (grille plus étroite), sinon chaîne vide.
+
+    Retourne :
+        le XML ODF de la grille, ou chaîne vide si `entries` est vide.
     """
     if not entries:
         return ''
@@ -281,7 +407,16 @@ def media_list(entries, builder, narrow=''):
 def outil_sheet(outil, builder, narrow=''):
     """Encart d'un outil facilitateur, comme `OutilSheet` à l'écran : fond lavande, bordure violette,
     pastilles type/difficulté ; à gauche description (fond blanc) et variante (orange), à droite
-    la vignette du fichier et le matériel."""
+    la vignette du fichier et le matériel.
+
+    Paramètres :
+        outil : encart produit par `fiches.outil_card`.
+        builder : constructeur de l'ODT.
+        narrow : « S » dans la carte d'une séquence (encart plus étroit), sinon chaîne vide.
+
+    Retourne :
+        le XML ODF de l'encart.
+    """
     badges = '<text:s/>'.join(
         f'<text:span text:style-name="ChipOutil"> {escape(v)} </text:span>' for v in outil['badges'] if v
     )
@@ -333,6 +468,14 @@ def sequence_table(index, seq, builder):
     """Une séquence comme à l'écran : bande colorée à gauche, carte bordée à droite.
 
     La ligne peut se poursuivre sur la page suivante ; la bande et la carte continuent alors.
+
+    Paramètres :
+        index : numéro de la séquence (à partir de 1).
+        seq : description de la séquence (voir `fiches.animation_fiche`).
+        builder : constructeur de l'ODT.
+
+    Retourne :
+        le XML ODF du tableau.
     """
     key = seq['color'][1:]
     card = [
@@ -359,7 +502,15 @@ def sequence_table(index, seq, builder):
 
 
 def build_odt(fiche, builder):
-    """`fiche` : dict décrit par `animation_fiche` / `media_fiche` / `outil_fiche`."""
+    """Assemble le document ODT d'une fiche (contenu, styles, manifeste et images).
+
+    Paramètres :
+        fiche : dictionnaire décrit par `animation_fiche`, `media_fiche` ou `outil_fiche`.
+        builder : constructeur de l'ODT (images embarquées, numérotation des tableaux).
+
+    Retourne :
+        le contenu du fichier ODT (octets).
+    """
     body = [f'<text:p text:style-name="Titre">{escape(fiche["titre"])}</text:p>']
     if fiche.get('meta'):
         body.append(f'<text:p text:style-name="Meta">{escape(fiche["meta"])}</text:p>')

@@ -8,7 +8,10 @@ from PIL import Image
 
 
 class EntetesTests(ApiTestCase):
+    """Tests des en-têtes de sécurité des réponses."""
+
     def test_json_response_headers(self):
+        """Les réponses JSON portent la CSP, le référent et la politique de ressources attendus."""
         response = self.client.get('/api/files/config')
         self.assertEqual(response.headers['Content-Security-Policy'], "default-src 'none'; frame-ancestors 'none'")
         self.assertEqual(response.headers['Referrer-Policy'], 'no-referrer')
@@ -16,10 +19,12 @@ class EntetesTests(ApiTestCase):
         self.assertEqual(response.headers['X-Content-Type-Options'], 'nosniff')
 
     def test_error_response_headers(self):
+        """Les réponses d'erreur portent aussi la CSP de l'API."""
         response = self.client.get('/api/inconnu')
         self.assertIn("frame-ancestors 'none'", response.headers['Content-Security-Policy'])
 
     def test_inline_file_headers(self):
+        """Les fichiers servis en ligne portent la CSP des fichiers."""
         self.login('admin')
         picture = io.BytesIO()
         Image.new('RGB', (100, 50), (255, 0, 0)).save(picture, 'PNG')
@@ -41,6 +46,7 @@ class EntetesTests(ApiTestCase):
             response.close()
 
     def test_download_stays_attachment(self):
+        """Un téléchargement reste une pièce jointe, avec la CSP de l'API."""
         self.login('admin')
         key = self.mutate(
             'post',

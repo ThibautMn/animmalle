@@ -13,6 +13,11 @@ depends_on = None
 
 
 def upgrade():
+    """Crée la table des sessions révoquées à la déconnexion.
+
+    Retourne :
+        rien.
+    """
     op.create_table('session_revoquee',
     sa.Column('sid', sa.String(length=43), nullable=False),
     sa.Column('expire', sa.DateTime(), nullable=False),
@@ -22,5 +27,10 @@ def upgrade():
 
 
 def downgrade():
+    """Supprime la table des sessions révoquées.
+
+    Retourne :
+        rien.
+    """
     op.drop_index(op.f('ix_session_revoquee_expire'), table_name='session_revoquee')
     op.drop_table('session_revoquee')

@@ -17,6 +17,11 @@ INDEXES = {
 
 
 def upgrade():
+    """Crée les index trigramme de recherche des médias et des outils facilitateurs.
+
+    Retourne :
+        rien.
+    """
     if op.get_bind().dialect.name != 'postgresql':
         return
     op.execute('CREATE EXTENSION IF NOT EXISTS pg_trgm')
@@ -26,6 +31,11 @@ def upgrade():
 
 
 def downgrade():
+    """Supprime les index trigramme des médias et des outils facilitateurs.
+
+    Retourne :
+        rien.
+    """
     if op.get_bind().dialect.name != 'postgresql':
         return
     for table, columns in INDEXES.items():

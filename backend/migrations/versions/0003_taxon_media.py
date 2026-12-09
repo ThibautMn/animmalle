@@ -13,6 +13,11 @@ depends_on = None
 
 
 def upgrade():
+    """Crée la table des taxons TaxHub possédant au moins un média.
+
+    Retourne :
+        rien.
+    """
     op.create_table('taxon_media',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('cd_ref', sa.Integer(), nullable=False),
@@ -26,4 +31,9 @@ def upgrade():
 
 
 def downgrade():
+    """Supprime la table des taxons TaxHub.
+
+    Retourne :
+        rien.
+    """
     op.drop_table('taxon_media')

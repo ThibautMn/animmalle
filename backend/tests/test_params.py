@@ -9,13 +9,29 @@ from animmalle.api import params
 
 
 class ParamsTests(unittest.TestCase):
+    """Tests des aides de lecture des requêtes."""
+
     def setUp(self):
+        """Crée une application Flask minimale pour simuler des requêtes.
+
+        Retourne :
+            rien.
+        """
         self.app = Flask(__name__)
 
     def args(self, query):
+        """Contexte de requête simulée avec une chaîne de requête.
+
+        Paramètres :
+            query : chaîne de requête (sans le « ? »).
+
+        Retourne :
+            le contexte de requête, à utiliser avec `with`.
+        """
         return self.app.test_request_context('/?' + query)
 
     def test_integer_arg_default_and_bounds(self):
+        """Entier par défaut et bornes de `integer_arg`."""
         with self.args(''):
             self.assertEqual(params.integer_arg('page', 1), 1)
         with self.args('page=7'):
@@ -28,12 +44,14 @@ class ParamsTests(unittest.TestCase):
             params.integer_arg('page_size', 50, maximum=200)
 
     def test_page_args(self):
+        """Page et taille de page."""
         with self.args('page=2&page_size=10'):
             self.assertEqual(params.page_args(50, 200), (2, 10))
         with self.args(''):
             self.assertEqual(params.page_args(50, 200), (1, 50))
 
     def test_sort_args(self):
+        """Tri demandé."""
         with self.args(''):
             self.assertIsNone(params.sort_args())
         with self.args('tri=nom'):
@@ -48,6 +66,7 @@ class ParamsTests(unittest.TestCase):
             params.sort_args()
 
     def test_id_args(self):
+        """Identifiants répétés, sans doublon."""
         with self.args('tag=3&tag=3&tag=5'):
             self.assertEqual(params.id_args('tag'), {3, 5})
         with self.args(''):
@@ -57,6 +76,7 @@ class ParamsTests(unittest.TestCase):
                 params.id_args('tag')
 
     def test_statut_args(self):
+        """Statuts demandés."""
         with self.args('statut=1&statut=3'):
             self.assertEqual(params.statut_args('statut'), {1, 3})
         with self.args(''):
@@ -67,6 +87,7 @@ class ParamsTests(unittest.TestCase):
             params.statut_args('non_statut')
 
     def test_neighbors(self):
+        """Voisins dans une liste."""
         rows = [(1, 'a'), (2, 'b'), (3, 'c')]
         self.assertEqual(
             params.neighbors(rows, 2, brief=lambda row: row[1]),

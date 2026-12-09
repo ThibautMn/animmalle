@@ -13,7 +13,10 @@ from animmalle.models import Utilisateur
 
 
 class AuthApiTests(ApiTestCase):
+    """Tests de l'API d'authentification, des comptes extérieurs, d'OpenID et de l'annuaire LDAP."""
+
     def test_directory_users_start_as_animators_and_roles_apply_immediately(self):
+        """Les personnes de l'annuaire débutent animateurs ; un changement de rôle est immédiat."""
         session_data = self.client.get('/api/auth/session').json
         self.assertEqual((session_data['role'], session_data['is_admin']), ('animateur', False))
         self.assertEqual(self.client.get('/api/accounts').status_code, 403)
@@ -58,6 +61,7 @@ class AuthApiTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/auth/session').json['role'], 'visiteur')
 
     def test_visitor_can_only_read_and_download(self):
+        """Un visiteur peut seulement consulter et télécharger."""
         key = self.create_animation()['id']
         self.login('admin')
         self.mutate('post', f'/api/animations/{key}/validate')
@@ -78,6 +82,7 @@ class AuthApiTests(ApiTestCase):
         self.assertEqual(self.mutate('post', '/api/auth/logout').status_code, 204)
 
     def test_animator_edits_only_own_media_and_tools(self):
+        """Un animateur ne modifie que ses propres médias et outils."""
         media = self.mutate('post', '/api/media', {'nom': 'Photo', 'fk_type_mat_id': 6})
         self.assertEqual(media.status_code, 201, media.json)
         outil = self.mutate('post', '/api/outils', {'nom': 'Jeu', 'fk_type_outil_id': 7})
@@ -98,6 +103,7 @@ class AuthApiTests(ApiTestCase):
             self.assertEqual(self.mutate('delete', path).status_code, 204)
 
     def test_external_account_creation_and_password_links(self):
+        """Création d'un compte extérieur et liens de définition du mot de passe."""
         self.settings['auth']['users'][1]['email'] = 'Alice@pnc.fr'
         self.app.extensions['settings']['auth']['users'][1]['email'] = 'Alice@pnc.fr'
         self.login('admin')
@@ -161,6 +167,7 @@ class AuthApiTests(ApiTestCase):
         self.login_with('eva@exemple.org', 'un-autre-mot-de-passe', 401)
 
     def test_forgot_password_and_expired_link(self):
+        """« Mot de passe oublié » et lien expiré."""
         account, token = self.external_account(password=None)
         with self.db() as db:
             item = db.get(Utilisateur, account['id'])
@@ -185,6 +192,7 @@ class AuthApiTests(ApiTestCase):
         thread.assert_called_once()
 
     def test_external_login_in_only_oidc_mode_and_directory_takeover(self):
+        """Connexion d'un compte extérieur en mode OpenID seul et reprise du compte par l'annuaire."""
         self.external_account(role='visiteur')
         self.enable_oidc(only=True)
         self.login_with('ext@exemple.org', 'mot-de-passe-solide')
@@ -206,6 +214,7 @@ class AuthApiTests(ApiTestCase):
             self.assertEqual((item.origine, item.identifiant, item.mot_de_passe), ('annuaire', 'bob', None))
 
     def test_ldap_email_lookup_for_external_accounts(self):
+        """Recherche de l'adresse dans l'annuaire lors de la création d'un compte extérieur."""
         from werkzeug.exceptions import ServiceUnavailable
 
         from animmalle.auth import directory_has
@@ -230,6 +239,7 @@ class AuthApiTests(ApiTestCase):
                 directory_has('email', 'a@b.fr')
 
     def test_session_csrf_cors_and_logout(self):
+        """Session, jeton CSRF, CORS et déconnexion."""
         self.assertEqual(self.client.post('/api/animations', json=self.animation_data()).status_code, 403)
         response = self.client.get('/api/animations', headers={'Origin': 'http://front.test'})
         self.assertEqual(response.headers['Access-Control-Allow-Origin'], 'http://front.test')
@@ -241,6 +251,7 @@ class AuthApiTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/auth/session').status_code, 200)
 
     def test_oidc_disabled_by_default(self):
+        """OpenID est désactivé par défaut."""
         self.assertEqual(
             self.client.get('/api/auth/oidc/config').json,
             {'enabled': False, 'provider': 'OpenID', 'only': False, 'authorization_origin': None, 'allow_http': False},
@@ -250,6 +261,7 @@ class AuthApiTests(ApiTestCase):
         )
 
     def test_oidc_login_flow_and_only_mode(self):
+        """Déroulement de la connexion OpenID et mode « OpenID seul »."""
         from unittest import mock
 
         self.enable_oidc(only=True)
@@ -293,11 +305,13 @@ class AuthApiTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/animations').status_code, 200)
 
     def test_oidc_with_password_form_still_allowed(self):
+        """Le formulaire à mot de passe reste permis quand OpenID n'est pas exclusif."""
         self.enable_oidc(only=False)
         self.assertFalse(self.client.get('/api/auth/oidc/config').json['only'])
         self.login('alice')
 
     def test_login_invalid_and_session_rotation(self):
+        """Identifiants invalides refusés et renouvellement de la session à la connexion."""
         previous = self.token
         self.assertEqual(self.mutate('post', '/api/auth/login', {'login': 'alice', 'password': 'bad'}).status_code, 401)
         self.login('bob')
@@ -305,6 +319,7 @@ class AuthApiTests(ApiTestCase):
         self.assertEqual(self.client.post('/api/auth/logout', headers={'X-CSRF-Token': previous}).status_code, 403)
 
     def test_ldap_bind_filter_groups_and_directory(self):
+        """Liaison LDAP, filtre de recherche, groupes et autocomplétion."""
         from animmalle.auth import authenticate
 
         config = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())['auth']
@@ -335,6 +350,7 @@ class AuthApiTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/users?q=a').status_code, 422)
 
     def test_ldap_without_tls_authentication_and_directory(self):
+        """Authentification LDAP sans chiffrement lorsque la dérogation est activée."""
         from animmalle.auth import authenticate, directory_users
 
         config = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())['auth']
@@ -370,6 +386,7 @@ class AuthApiTests(ApiTestCase):
                 self.assertIsNone(call.kwargs['tls'])
 
     def test_ldap_start_tls_configuration_validation(self):
+        """Validation de la configuration `start_tls`."""
         settings = copy.deepcopy(self.settings)
         settings['auth'] = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())['auth']
         for value in (True, False):
@@ -385,6 +402,7 @@ class AuthApiTests(ApiTestCase):
         load_settings(self.config_path)
 
     def test_ldap_tls_failure_survives_unbind_failure(self):
+        """Un échec TLS reste un 503 même si la fermeture de la connexion échoue."""
         import ldap3
         from werkzeug.exceptions import ServiceUnavailable
 
@@ -403,6 +421,7 @@ class AuthApiTests(ApiTestCase):
             connection.bind.assert_not_called()
 
     def test_ldap_custom_ca_preserves_certificate_validation(self):
+        """Une autorité de certification personnalisée conserve la validation du certificat."""
         import ssl
 
         from animmalle.auth import directory_tls
@@ -412,9 +431,19 @@ class AuthApiTests(ApiTestCase):
             tls.assert_called_once_with(validate=ssl.CERT_REQUIRED, ca_certs_file='/test/authority.pem')
 
     def test_ldap_plaintext_and_weak_secrets_refused(self):
+        """La configuration LDAP en clair ou à secret faible est refusée."""
         example = yaml.safe_load((ROOT / 'installation/config_principal.example.yaml').read_text())['auth']
 
         def check(message, **ldap):
+            """Charge une configuration LDAP modifiée et vérifie l'erreur attendue.
+
+            Paramètres :
+                message : fragment du message d'erreur attendu (None = la configuration doit être acceptée).
+                **ldap : valeurs LDAP qui remplacent celles de l'exemple.
+
+            Retourne :
+                la configuration chargée si `message` est None, sinon rien.
+            """
             settings = copy.deepcopy(self.settings)
             settings['auth'] = copy.deepcopy(example)
             settings['auth']['ldap'].update(ldap)

@@ -13,6 +13,11 @@ depends_on = None
 
 
 def upgrade():
+    """Crée les tables des comptes utilisateurs et des propriétaires de médias et d'outils.
+
+    Retourne :
+        rien.
+    """
     op.create_table(
         'utilisateur',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -51,6 +56,11 @@ def upgrade():
 
 
 def downgrade():
+    """Supprime les tables des propriétaires et des comptes utilisateurs.
+
+    Retourne :
+        rien.
+    """
     op.drop_index('ix_proprietaire_fk_utilisateur_id', table_name='proprietaire')
     op.drop_table('proprietaire')
     op.drop_table('utilisateur')

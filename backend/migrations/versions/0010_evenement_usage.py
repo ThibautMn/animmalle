@@ -13,6 +13,11 @@ depends_on = None
 
 
 def upgrade():
+    """Crée la table des événements d'usage (statistiques).
+
+    Retourne :
+        rien.
+    """
     op.create_table(
         'evenement_usage',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -26,5 +31,10 @@ def upgrade():
 
 
 def downgrade():
+    """Supprime la table des événements d'usage.
+
+    Retourne :
+        rien.
+    """
     op.drop_index('ix_evenement_usage_date', table_name='evenement_usage')
     op.drop_table('evenement_usage')

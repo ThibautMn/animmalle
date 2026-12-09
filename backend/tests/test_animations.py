@@ -9,7 +9,10 @@ from animmalle.models import Sequence, Thesaurus
 
 
 class AnimationsTests(ApiTestCase):
+    """Tests de l'API des animations : cycle de vie, séquences, droits et navigation."""
+
     def test_animation_lifecycle_permissions_and_comments(self):
+        """Création, droits de lecture et de modification, validation, commentaires et suppression d'une animation."""
         item = self.create_animation()
         key = item['id']
         self.assertEqual(set(item['tags']), {1, 5})
@@ -33,6 +36,7 @@ class AnimationsTests(ApiTestCase):
             self.assertEqual(db.scalar(select(func.count()).select_from(Sequence)), 0)
 
     def test_sequences_update_reorder_remove_and_rollback(self):
+        """Mise à jour, réordonnancement et suppression des séquences, avec annulation en cas d'erreur."""
         item = self.create_animation()
         key = item['id']
         data = self.animation_data()
@@ -55,6 +59,7 @@ class AnimationsTests(ApiTestCase):
             self.assertEqual(db.scalar(select(func.count()).select_from(Sequence)), 0)
 
     def test_sequences_list_filters_visibility_and_copy(self):
+        """Liste des séquences : filtres, visibilité selon les droits et copie dans une autre animation."""
         item = self.create_animation()
         with self.db() as db:
             db.add(Thesaurus(id=300, label='Développement', reference='ref.type_seq', code=''))
@@ -96,6 +101,7 @@ class AnimationsTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/sequences').json['total'], 0)
 
     def test_foreign_sequence_and_validation_refused(self):
+        """Refus d'une séquence appartenant à une autre animation et de la validation par un non-administrateur."""
         first, second = self.create_animation(), self.create_animation()
         data = self.animation_data()
         data['sequences'][0]['id'] = first['sequences'][0]['id']
@@ -114,6 +120,7 @@ class AnimationsTests(ApiTestCase):
         self.assertEqual(self.mutate('post', '/api/animations', data).status_code, 422)
 
     def test_animation_neighbors(self):
+        """Animations précédente et suivante dans la liste triée."""
         first = self.create_animation()
         data = self.animation_data()
         data['titre'] = 'Zèbre'

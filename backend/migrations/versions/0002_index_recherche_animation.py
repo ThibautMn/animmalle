@@ -12,6 +12,11 @@ depends_on = None
 
 
 def upgrade():
+    """Crée les index trigramme (GIN) de recherche des animations et active l'extension `pg_trgm`.
+
+    Retourne :
+        rien.
+    """
     if op.get_bind().dialect.name != 'postgresql':
         return
     op.execute('CREATE EXTENSION IF NOT EXISTS pg_trgm')
@@ -20,6 +25,11 @@ def upgrade():
 
 
 def downgrade():
+    """Supprime les index trigramme des animations.
+
+    Retourne :
+        rien.
+    """
     if op.get_bind().dialect.name != 'postgresql':
         return
     op.execute('DROP INDEX IF EXISTS ix_animation_description_trgm')

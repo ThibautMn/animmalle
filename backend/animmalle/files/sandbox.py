@@ -31,11 +31,20 @@ _warned = False
 
 
 def mode():
+    """Mode d'isolation configuré.
+
+    Retourne :
+        `auto`, `bwrap` ou `none` (valeur par défaut hors application : scripts, tests unitaires).
+    """
     return backend_settings().get('sandbox', 'none')  # hors application (scripts, tests unitaires) : aucune isolation
 
 
 def bwrap_path():
-    """Chemin de `bwrap` si l'isolation est demandée et possible ; None sinon (avertissement unique si `auto`)."""
+    """Chemin de `bwrap` si l'isolation est demandée et possible ; avertissement unique si `auto` et `bwrap` absent.
+
+    Retourne :
+        le chemin de l'exécutable, ou None s'il n'y a pas d'isolation ; OSError si `bwrap` est exigé mais absent.
+    """
     global _warned
     wanted = mode()
     if wanted == 'none':
@@ -52,10 +61,22 @@ def bwrap_path():
 
 
 def limits(cpu_seconds):
-    """Fonction `preexec_fn` appliquant les limites de ressources au processus enfant."""
+    """Prépare les limites de ressources (processeur, mémoire, taille de fichier, pas de core dump) d'un outil externe.
+
+    Paramètres :
+        cpu_seconds : temps processeur maximal, en secondes.
+
+    Retourne :
+        une fonction `preexec_fn` à exécuter dans le processus enfant.
+    """
     memory = backend_settings().get('sandbox_memory_mb', DEFAULT_MEMORY_MB) * 1024 * 1024
 
     def apply():
+        """Applique les limites de ressources au processus enfant.
+
+        Retourne :
+            rien.
+        """
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 5))
         resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
         size = MAX_FILE_MB * 1024 * 1024
@@ -68,7 +89,14 @@ def limits(cpu_seconds):
 def wrap(args, read=(), write=()):
     """Commande à lancer : `args`, précédée de `bwrap` et de ses liaisons si l'isolation est active.
 
-    `read` : fichiers ou dossiers visibles en lecture seule ; `write` : dossiers visibles en écriture."""
+    Paramètres :
+        args : commande de l'outil.
+        read : fichiers ou dossiers visibles en lecture seule.
+        write : dossiers visibles en écriture.
+
+    Retourne :
+        la liste d'arguments complète.
+    """
     executable = bwrap_path()
     if executable is None:
         return list(args)

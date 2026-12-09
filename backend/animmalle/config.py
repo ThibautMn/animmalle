@@ -24,7 +24,17 @@ DEFAULT_BANNERS = 'backend/bannières'
 
 
 def _read_yaml(path):
-    """Lit le YAML central ; message unique si le fichier est absent ou illisible."""
+    """Lit le YAML central ; message unique si le fichier est absent ou illisible.
+
+    Paramètres :
+        path : chemin du fichier YAML.
+
+    Retourne :
+        le contenu décodé (chargement sûr).
+
+    Lève :
+        ValueError si le fichier est absent ou n'est pas un YAML valide.
+    """
     try:
         with Path(path).open(encoding='utf-8') as stream:
             return yaml.safe_load(stream)
@@ -33,10 +43,16 @@ def _read_yaml(path):
 
 
 def _http_url(value, *, origin_only=False, allow_query=True):
-    """Vrai si value est une adresse HTTP(S) sans identifiants ni fragment.
+    """Indique si une valeur est une adresse HTTP(S) sans identifiants ni fragment.
 
-    origin_only : refuse aussi tout chemin autre que « / » (et toute requête) ;
-    allow_query : accepte ou non une requête (?…) quand origin_only est faux."""
+    Paramètres :
+        value : valeur à tester.
+        origin_only : refuse aussi tout chemin autre que « / » (et toute requête).
+        allow_query : accepte ou non une requête (?…) quand `origin_only` est faux.
+
+    Retourne :
+        True si l'adresse est acceptable, sinon False.
+    """
     parsed = urlsplit(value) if isinstance(value, str) else None
     if not parsed or parsed.scheme not in ('http', 'https') or not parsed.netloc or parsed.username or parsed.fragment:
         return False
@@ -46,33 +62,94 @@ def _http_url(value, *, origin_only=False, allow_query=True):
 
 
 def _https_or_dev(url, allow_http):
+    """Vérifie qu'une adresse est en https, ou en http vers la machine locale si le mode développement l'autorise.
+
+    Paramètres :
+        url : adresse à tester.
+        allow_http : autorise http vers localhost, 127.0.0.1 ou ::1.
+
+    Retourne :
+        True si l'adresse est acceptable.
+    """
     parts = urlsplit(url)
     return parts.scheme == 'https' or (allow_http and parts.hostname in ('localhost', '127.0.0.1', '::1'))
 
 
 def _is_bool(value):
+    """Teste qu'une valeur est un vrai booléen (et non un entier).
+
+    Paramètres :
+        value : valeur à tester.
+
+    Retourne :
+        True si la valeur est de type bool.
+    """
     return type(value) is bool
 
 
 def _is_int(value, low, high=None):
-    """Entier strict (les booléens sont refusés) dans [low, high]."""
+    """Teste qu'une valeur est un entier strict (les booléens sont refusés) dans l'intervalle [low, high].
+
+    Paramètres :
+        value : valeur à tester.
+        low : borne minimale incluse.
+        high : borne maximale incluse (None = pas de maximum).
+
+    Retourne :
+        True si la valeur convient.
+    """
     return type(value) is int and value >= low and (high is None or value <= high)
 
 
 def _is_port(value):
+    """Teste qu'une valeur est un numéro de port valide.
+
+    Paramètres :
+        value : valeur à tester.
+
+    Retourne :
+        True si c'est un entier entre 1 et 65535.
+    """
     return _is_int(value, 1, 65535)
 
 
 def _is_str_list(value):
+    """Teste qu'une valeur est une liste de chaînes.
+
+    Paramètres :
+        value : valeur à tester.
+
+    Retourne :
+        True si c'est une liste dont tous les éléments sont des chaînes.
+    """
     return isinstance(value, list) and all(isinstance(x, str) for x in value)
 
 
 def _single_line(value):
+    """Teste qu'une valeur est une chaîne sans saut de ligne (protège les en-têtes et la configuration).
+
+    Paramètres :
+        value : valeur à tester.
+
+    Retourne :
+        True si c'est une chaîne d'une seule ligne.
+    """
     return isinstance(value, str) and '\n' not in value and '\r' not in value
 
 
 def _check_secret(value, name):
-    """Refuse un secret trop court ou resté à une valeur d'exemple (« REMPLACER… », « changeme »…)."""
+    """Refuse un secret trop court ou resté à une valeur d'exemple (« REMPLACER… », « changeme »…).
+
+    Paramètres :
+        value : secret à contrôler.
+        name : nom du champ, utilisé dans le message d'erreur.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si le secret est invalide.
+    """
     if (
         not isinstance(value, str)
         or len(value) < SECRET_MIN_LENGTH
@@ -82,6 +159,18 @@ def _check_secret(value, name):
 
 
 def _section(data, name):
+    """Extrait une section de la configuration.
+
+    Paramètres :
+        data : configuration complète.
+        name : nom de la section.
+
+    Retourne :
+        le dictionnaire de la section (vide si elle est absente).
+
+    Lève :
+        ValueError si la section n'est pas un dictionnaire.
+    """
     value = data.get(name, {})
     if not isinstance(value, dict):
         raise ValueError(f'Configuration {name} invalide.')
@@ -92,6 +181,17 @@ def _section(data, name):
 
 
 def load_database_url(path=CONFIG_PATH):
+    """Construit l'URL de connexion PostgreSQL à partir de la section `postgresql` du YAML.
+
+    Paramètres :
+        path : chemin du YAML central.
+
+    Retourne :
+        un objet `URL` SQLAlchemy (pilote psycopg) ; le mot de passe n'apparaît pas dans sa représentation texte.
+
+    Lève :
+        ValueError si la section, un champ, le port ou le mot de passe est invalide.
+    """
     data = _read_yaml(path)
     pg = data.get('postgresql') if isinstance(data, dict) else None
     if not isinstance(pg, dict):
@@ -116,18 +216,51 @@ def load_database_url(path=CONFIG_PATH):
 
 
 def _validate_backend(backend):
+    """Valide la clé secrète de l'application.
+
+    Paramètres :
+        backend : section `backend` de la configuration.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si `secret_key` est trop courte ou reste à la valeur d'exemple.
+    """
     secret = backend.get('secret_key')
     if not isinstance(secret, str) or len(secret) < 32 or secret.startswith('REMPLACER'):
         raise ValueError('backend.secret_key : secret aléatoire de 32 caractères minimum requis.')
 
 
 def _validate_public(public):
+    """Valide les adresses publiques du frontend et de l'API (origines HTTP(S) sans chemin).
+
+    Paramètres :
+        public : section `public` de la configuration.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si une adresse est invalide.
+    """
     for key in ('frontend_url', 'api_url'):
         if not _http_url(public.get(key), origin_only=True):
             raise ValueError(f'public.{key} doit être une origine HTTP(S).')
 
 
 def _validate_cookies_and_limits(backend):
+    """Valide les réglages de cookie de session, la durée de session et la taille maximale des envois.
+
+    Paramètres :
+        backend : section `backend` de la configuration.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si une valeur est invalide ou si SameSite=None est utilisé sans cookie sécurisé.
+    """
     if not _is_bool(backend.get('cookie_secure')):
         raise ValueError('backend.cookie_secure doit être un booléen.')
     if backend.get('cookie_samesite') not in ('Lax', 'Strict', 'None'):
@@ -140,12 +273,34 @@ def _validate_cookies_and_limits(backend):
 
 
 def _validate_proxy(proxy):
+    """Valide le nombre de relais de confiance par en-tête transféré.
+
+    Paramètres :
+        proxy : section `proxy` de la configuration.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si un compteur n'est pas un entier de 0 à 10.
+    """
     for key in ('x_for', 'x_proto', 'x_host', 'x_port', 'x_prefix'):
         if not _is_int(proxy.get(key), 0, 10):
             raise ValueError(f'proxy.{key} invalide.')
 
 
 def _validate_local_auth(auth):
+    """Valide les comptes de l'authentification locale (identifiant, nom, mot de passe haché, groupes).
+
+    Paramètres :
+        auth : section `auth` de la configuration.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si un compte est invalide ou si les identités ne sont pas uniques.
+    """
     users = auth.get('users')
     if not isinstance(users, list) or not users:
         raise ValueError('auth.users requis en mode local (mots de passe hachés).')
@@ -162,6 +317,17 @@ def _validate_local_auth(auth):
 
 
 def _validate_ldap_auth(auth):
+    """Valide la configuration LDAP : champs, attributs, port, chiffrement et mot de passe de service.
+
+    Paramètres :
+        auth : section `auth` de la configuration (complétée avec les valeurs par défaut).
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si la configuration est invalide ou transmettrait des mots de passe en clair sans dérogation.
+    """
     ldap = auth.get('ldap', {})
     if not isinstance(ldap, dict):
         raise ValueError('Configuration LDAP invalide.')
@@ -196,6 +362,17 @@ def _validate_ldap_auth(auth):
 
 
 def _validate_auth(auth):
+    """Valide la section d'authentification selon son mode (`local` ou `ldap`).
+
+    Paramètres :
+        auth : section `auth` de la configuration.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si le mode ou les groupes sont invalides.
+    """
     if auth.get('mode') not in ('ldap', 'local') or not _is_str_list(auth.get('admin_groups')):
         raise ValueError('Configuration auth invalide.')
     if 'thesaurus_groups' in auth and not _is_str_list(auth['thesaurus_groups']):
@@ -207,7 +384,18 @@ def _validate_auth(auth):
 
 
 def validate_oidc(auth, public):
-    """Complète et valide auth.oidc (facultatif) ; désactivé si discovery_url ou client_id est vide."""
+    """Complète et valide `auth.oidc` (facultatif) ; désactivé si `discovery_url` ou `client_id` est vide.
+
+    Paramètres :
+        auth : section `auth` ; reçoit en retour la configuration OpenID complétée dans `auth['oidc']`.
+        public : section `public`, qui fournit l'adresse de redirection par défaut.
+
+    Retourne :
+        rien (la section `auth` est modifiée en place).
+
+    Lève :
+        ValueError si un champ est invalide, non sécurisé ou incompatible avec le mode LDAP.
+    """
     oidc = auth.get('oidc') or {}
     if not isinstance(oidc, dict):
         raise ValueError('auth.oidc invalide.')
@@ -233,7 +421,14 @@ def validate_oidc(auth, public):
     if not isinstance(origins, list) or not all(_http_url(item, origin_only=True) for item in origins):
         raise ValueError('auth.oidc.endpoint_origins doit être une liste d’origines HTTP(S).')
     text_keys = (
-        'provider_name', 'discovery_url', 'client_id', 'client_secret', 'scope', 'redirect_uri', 'login_claim', 'issuer'
+        'provider_name',
+        'discovery_url',
+        'client_id',
+        'client_secret',
+        'scope',
+        'redirect_uri',
+        'login_claim',
+        'issuer',
     )
     for key in text_keys:
         if not _single_line(cfg[key]):
@@ -261,7 +456,17 @@ def validate_oidc(auth, public):
 
 
 def _resolve_paths(data):
-    """Rend absolus les chemins du YAML (relatifs à la racine du dépôt) et refuse le dossier historique."""
+    """Rend absolus les chemins du YAML (relatifs à la racine du dépôt) et refuse le dossier historique.
+
+    Paramètres :
+        data : configuration complète, modifiée en place (chemins `paths.*` et certificat LDAP).
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si un chemin est manquant, invalide, introuvable ou situé dans le dossier historique.
+    """
     auth, paths = data['auth'], data['paths']
     if auth['mode'] == 'ldap':
         ca_file = auth['ldap'].get('ca_certs_file')
@@ -292,6 +497,17 @@ def _resolve_paths(data):
 
 
 def _validate_extensions(backend):
+    """Valide la liste des extensions de fichiers autorisées.
+
+    Paramètres :
+        backend : section `backend` de la configuration.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si la liste est vide ou contient autre chose que des extensions alphanumériques.
+    """
     extensions = backend.get('allowed_extensions')
     if (
         not isinstance(extensions, list)
@@ -302,6 +518,17 @@ def _validate_extensions(backend):
 
 
 def _validate_gunicorn(gunicorn):
+    """Valide l'adresse d'écoute, le nombre de processus et le délai de Gunicorn.
+
+    Paramètres :
+        gunicorn : section `gunicorn` de la configuration.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si une valeur est invalide.
+    """
     if (
         not isinstance(gunicorn.get('bind'), str)
         or not gunicorn['bind']
@@ -311,7 +538,18 @@ def _validate_gunicorn(gunicorn):
 
 
 def _validate_limits(backend, gunicorn):
-    """Limites des traitements lourds (conversions, transcodages, export, caches), avec valeurs par défaut."""
+    """Valide les limites des traitements lourds (conversions, transcodages, export, caches), avec valeurs par défaut.
+
+    Paramètres :
+        backend : section `backend`, complétée en place avec les valeurs par défaut.
+        gunicorn : section `gunicorn`, dont le délai borne `conversion_timeout`.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si une limite est hors bornes ou incohérente.
+    """
     ranges = {
         'max_conversions': (2, 1, 16),
         'max_transcodes': (2, 1, 16),
@@ -342,7 +580,18 @@ def _validate_limits(backend, gunicorn):
 
 
 def _validate_taxhub(data):
-    """TaxHub est facultatif : adresse absente ou vide = fonction désactivée (api_url vaut alors '')."""
+    """Valide la section `taxhub`, facultative : adresse absente ou vide = fonction désactivée (`api_url` vaut alors
+    '').
+
+    Paramètres :
+        data : configuration complète ; la section `taxhub` est normalisée en place.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si l'adresse, les hôtes de médias ou l'option réseau privé sont invalides.
+    """
     taxhub = data['taxhub'] = _section(data, 'taxhub')
     url = taxhub.get('api_url')
     if url is None or url == '':
@@ -361,6 +610,17 @@ def _validate_taxhub(data):
 
 
 def _validate_mail(data):
+    """Valide la section `mail` (SMTP) ; rien n'est contrôlé tant que l'envoi est désactivé.
+
+    Paramètres :
+        data : configuration complète.
+
+    Retourne :
+        rien.
+
+    Lève :
+        ValueError si la configuration SMTP ou les destinataires sont invalides.
+    """
     mail = data.get('mail', {})
     if not isinstance(mail, dict) or not _is_bool(mail.get('enabled', False)):
         raise ValueError('Configuration mail invalide.')
@@ -383,7 +643,17 @@ def _validate_mail(data):
 
 
 def load_settings(path=CONFIG_PATH):
-    """Valide les paramètres applicatifs ; aucune valeur secrète par défaut."""
+    """Charge et valide les paramètres applicatifs ; aucune valeur secrète par défaut.
+
+    Paramètres :
+        path : chemin du YAML central.
+
+    Retourne :
+        le dictionnaire de configuration validé, avec chemins résolus et valeurs par défaut ajoutées.
+
+    Lève :
+        ValueError si le fichier ou l'une de ses sections est invalide.
+    """
     data = _read_yaml(path)
     if not isinstance(data, dict):
         raise ValueError('Configuration YAML invalide.')

@@ -23,5 +23,14 @@ BLUEPRINTS = (
 
 
 def register_blueprints(app, prefix='/api'):
+    """Enregistre tous les blueprints de l'API sous un même préfixe.
+
+    Paramètres :
+        app : application Flask.
+        prefix : préfixe d'URL commun (`/api` par défaut).
+
+    Retourne :
+        rien.
+    """
     for blueprint in BLUEPRINTS:
         app.register_blueprint(blueprint, url_prefix=prefix)

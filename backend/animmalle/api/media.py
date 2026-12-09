@@ -29,9 +29,15 @@ bp = Blueprint('media', __name__)
 
 
 def media_query(filtered=True):
-    """Médias filtrés (types, thématiques, recherche texte) et triés, en SQL ; 2e colonne : thématiques trouvées.
+    """Médias filtrés (types, thématiques, recherche texte) et triés, en SQL.
 
     Sans tri explicite, les thématiques demandées classent d'abord les médias qui en portent le plus.
+
+    Paramètres :
+        filtered : si faux, ignore les filtres de type et de thématique (compteurs de la recherche générale).
+
+    Retourne :
+        un `TaggedQuery` : lignes (média, thématiques trouvées).
     """
     type_alias = aliased(Thesaurus)
     query = select(Media).outerjoin(type_alias, type_alias.id == Media.fk_type_mat_id)
@@ -75,12 +81,25 @@ def media_query(filtered=True):
 
 
 def media_value(row, requested=0):
-    """Média sérialisé et pertinence (thématiques demandées trouvées) d'une ligne de `media_query`."""
+    """Média sérialisé et pertinence (thématiques demandées trouvées) d'une ligne de `media_query`.
+
+    Paramètres :
+        row : ligne (média, nombre de thématiques trouvées).
+        requested : nombre de thématiques demandées.
+
+    Retourne :
+        un dictionnaire sérialisable avec la clé `pertinence`.
+    """
     return {**svc.media_dict(row[0]), 'pertinence': {'matched': row[1], 'requested': requested}}
 
 
 @bp.get('/media')
 def media_list():
+    """Liste paginée des médias filtrés.
+
+    Retourne :
+        {'items', 'total', 'page', 'page_size'}.
+    """
     media = media_query()
     query = media.query.options(selectinload(Media.thematiques))
     return paginate_query(query, lambda row: media_value(row, len(media.tags)))
@@ -88,18 +107,40 @@ def media_list():
 
 @bp.get('/media/<int:key>/neighbors')
 def media_neighbors(key):
-    """Médias voisins de `key` dans la liste filtrée (mêmes paramètres que /media) : identifiants nus."""
+    """Médias voisins de `key` dans la liste filtrée (mêmes paramètres que /media) : identifiants nus.
+
+    Paramètres :
+        key : identifiant du média (dans l'URL).
+
+    Retourne :
+        {'found', 'position', 'total', 'previous', 'next'}.
+    """
     rows = g.db.execute(media_query().query.with_only_columns(Media.id)).all()
     return neighbors(rows, key)
 
 
 @bp.get('/media/<int:key>')
 def media(key):
+    """Fiche d'un média.
+
+    Paramètres :
+        key : identifiant du média (dans l'URL).
+
+    Retourne :
+        le média sérialisé.
+    """
     return svc.media_dict(svc.get(Media, key))
 
 
 @bp.post('/media')
 def create_media():
+    """Crée un média, avec fichier facultatif, attribué au compte connecté.
+
+    Corps : JSON, ou multipart avec `data` (JSON) et `file`.
+
+    Retourne :
+        le média créé, code 201.
+    """
     item = svc.create_media(multipart_data(MediaSchema()), request.files.get('file'))
     result = svc.media_dict(item)
     g.db.commit()
@@ -108,6 +149,16 @@ def create_media():
 
 @bp.put('/media/<int:key>')
 def update_media(key):
+    """Modifie un média (son créateur ou un administrateur).
+
+    Paramètres :
+        key : identifiant du média (dans l'URL).
+
+    Corps JSON : voir `MediaSchema`.
+
+    Retourne :
+        le média mis à jour.
+    """
     svc.require_owner(RESSOURCE_MEDIA, key)
     item = svc.save_media(payload(MediaSchema()), svc.get(Media, key))
     result = svc.media_dict(item)
@@ -117,6 +168,14 @@ def update_media(key):
 
 @bp.delete('/media/<int:key>')
 def remove_media(key):
+    """Supprime un média (administrateurs uniquement).
+
+    Paramètres :
+        key : identifiant du média (dans l'URL).
+
+    Retourne :
+        une réponse vide, code 204.
+    """
     require_admin()
     svc.delete_media(svc.get(Media, key))
     g.db.commit()
@@ -125,26 +184,68 @@ def remove_media(key):
 
 @bp.post('/media/<int:key>/file')
 def upload_media(key):
+    """Remplace le fichier d'un média (son créateur ou un administrateur).
+
+    Paramètres :
+        key : identifiant du média (dans l'URL).
+
+    Corps multipart : `file`.
+
+    Retourne :
+        le média mis à jour.
+    """
     svc.require_owner(RESSOURCE_MEDIA, key)
     return svc.media_dict(upload_file(svc.get(Media, key)))
 
 
 @bp.get('/media/<int:key>/preview')
 def preview_media(key):
+    """Aperçu du fichier d'un média.
+
+    Paramètres :
+        key : identifiant du média (dans l'URL).
+
+    Retourne :
+        la réponse fichier (voir `send_preview`).
+    """
     return send_preview(svc.get(Media, key))
 
 
 @bp.get('/media/<int:key>/thumbnail')
 def thumbnail_media(key):
+    """Vignette d'un média.
+
+    Paramètres :
+        key : identifiant du média (dans l'URL).
+
+    Retourne :
+        la vignette JPEG.
+    """
     return send_thumbnail(svc.get(Media, key))
 
 
 @bp.get('/media/<int:key>/file')
 def download_media(key):
+    """Fichier d'origine d'un média.
+
+    Paramètres :
+        key : identifiant du média (dans l'URL).
+
+    Retourne :
+        le fichier, en pièce jointe.
+    """
     return send_original(svc.get(Media, key))
 
 
 @bp.get('/media/<int:key>/download')
 def export_media(key):
+    """Kit ZIP d'un média (fiche et fichier).
+
+    Paramètres :
+        key : identifiant du média (dans l'URL).
+
+    Retourne :
+        l'archive ZIP, en pièce jointe.
+    """
     item = svc.get(Media, key)
     return send_kit(item, kit.media_fiche(item), item.nom, 'media')

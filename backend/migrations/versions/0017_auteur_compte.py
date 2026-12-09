@@ -16,6 +16,11 @@ depends_on = None
 
 
 def upgrade():
+    """Ajoute le rattachement des animations et commentaires au compte de leur auteur (colonnes `fk_auteur_id`, laissées à NULL).
+
+    Retourne :
+        rien.
+    """
     for table in ('animation', 'commentaire'):
         op.add_column(table, sa.Column('fk_auteur_id', sa.Integer(), nullable=True))
         op.create_foreign_key(
@@ -26,6 +31,11 @@ def upgrade():
 
 
 def downgrade():
+    """Supprime le rattachement des animations et commentaires à un compte.
+
+    Retourne :
+        rien.
+    """
     for table in ('commentaire', 'animation'):
         op.drop_index(op.f(f'ix_{table}_fk_auteur_id'), table_name=table)
         op.drop_constraint(op.f(f'fk_{table}_fk_auteur_id_utilisateur'), table, type_='foreignkey')

@@ -20,6 +20,11 @@ DUREES = {
 
 
 def upgrade():
+    """Remplace la durée de séquence (référence du thésaurus) par une durée en minutes, en convertissant les libellés existants (0 si inconnu).
+
+    Retourne :
+        rien.
+    """
     op.add_column('sequence', sa.Column('duree_minutes', sa.Integer(), nullable=True))
     # Libellés de la famille ref.duree_seq du thésaurus -> minutes ; 0 si le libellé est inconnu.
     cases = ' '.join(f"WHEN '{label}' THEN {value}" for label, value in DUREES.items())
@@ -33,4 +38,9 @@ def upgrade():
 
 
 def downgrade():
+    """Non supportée : lève NotImplementedError, les minutes ne se convertissent pas en références du thésaurus.
+
+    Retourne :
+        rien (les migrations ne peuvent pas toujours être inversées : voir la levée d'erreur).
+    """
     raise NotImplementedError('Les durées en minutes ne se convertissent pas en références du thésaurus.')

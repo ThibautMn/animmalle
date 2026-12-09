@@ -26,13 +26,26 @@ BUSY_MESSAGE = 'Le serveur effectue déjà des conversions ; réessayez dans que
 
 
 def backend_settings():
+    """Section `backend` de la configuration.
+
+    Retourne :
+        le dictionnaire de la section, ou un dictionnaire vide hors contexte d'application (tests, scripts).
+    """
     return current_app.extensions['settings']['backend'] if has_app_context() else {}
 
 
 def tool_timeout(requested):
     """Délai d'un outil externe : celui demandé, plafonné par `conversion_timeout` et par le budget de la requête.
 
-    Lève `subprocess.TimeoutExpired` si le budget est épuisé (les appelants le traitent comme un échec d'outil)."""
+    Paramètres :
+        requested : délai demandé, en secondes.
+
+    Retourne :
+        le délai effectif, en secondes.
+
+    Lève :
+        subprocess.TimeoutExpired si le budget est épuisé (les appelants le traitent comme un échec d'outil).
+    """
     if not has_app_context():
         return requested
     timeout = min(requested, backend_settings().get('conversion_timeout', requested))
@@ -47,7 +60,14 @@ def tool_timeout(requested):
 
 @contextmanager
 def deadline(seconds):
-    """Réduit, le temps du bloc, le budget de temps restant à la requête (jamais ne le prolonge)."""
+    """Réduit, le temps du bloc, le budget de temps restant à la requête (jamais ne le prolonge).
+
+    Paramètres :
+        seconds : durée maximale allouée au bloc.
+
+    Retourne :
+        un gestionnaire de contexte (sans effet hors requête).
+    """
     if not has_request_context():
         yield
         return
@@ -61,7 +81,14 @@ def deadline(seconds):
 
 
 def remaining_budget(default):
-    """Secondes restantes du budget de la requête, plafonnées à `default`."""
+    """Secondes restantes du budget de la requête, plafonnées à `default`.
+
+    Paramètres :
+        default : valeur maximale et valeur utilisée hors requête.
+
+    Retourne :
+        le nombre de secondes restantes (jamais négatif).
+    """
     deadline_value = g.get('tool_deadline') if has_request_context() else None
     if deadline_value is None:
         return default
@@ -69,17 +96,33 @@ def remaining_budget(default):
 
 
 def install(app):
-    """Fixe, pour chaque requête, un budget global de 80 % du délai Gunicorn pour les outils externes."""
+    """Fixe, pour chaque requête, un budget global de 80 % du délai Gunicorn pour les outils externes.
+
+    Paramètres :
+        app : application Flask qui reçoit le hook `before_request`.
+
+    Retourne :
+        rien.
+    """
     budget = max(1, int(app.extensions['settings']['gunicorn']['timeout'] * 0.8))
 
     @app.before_request
     def start_budget():
+        """Démarre le budget de temps de la requête courante.
+
+        Retourne :
+            rien.
+        """
         g.tool_deadline = time.monotonic() + budget
 
 
 @contextmanager
 def conversion_slot():
-    """Réserve l'un des créneaux de conversion ; 503 s'ils sont tous occupés après une brève attente."""
+    """Réserve l'un des créneaux de conversion ; 503 s'ils sont tous occupés après une brève attente.
+
+    Retourne :
+        un gestionnaire de contexte qui libère le créneau à la sortie (sans effet hors application).
+    """
     if not has_app_context():
         yield
         return
@@ -109,7 +152,14 @@ def conversion_slot():
 
 
 def transcode_running(directory):
-    """Nombre de transcodages en arrière-plan en cours (fichiers `.part` non périmés)."""
+    """Nombre de transcodages en arrière-plan en cours (fichiers `.part` non périmés).
+
+    Paramètres :
+        directory : dossier de cache des transcodages.
+
+    Retourne :
+        le nombre de transcodages actifs.
+    """
     now = time.time()
     count = 0
     for part in directory.glob('*.part'):
@@ -119,13 +169,28 @@ def transcode_running(directory):
 
 
 def ensure_transcode_capacity(directory):
+    """Refuse (503) un nouveau transcodage si la limite de transcodages simultanés est atteinte.
+
+    Paramètres :
+        directory : dossier de cache des transcodages.
+
+    Retourne :
+        rien.
+    """
     limit = backend_settings().get('max_transcodes', DEFAULT_MAX_TRANSCODES)
     if transcode_running(directory) >= limit:
         abort(503, description=BUSY_MESSAGE)
 
 
 def touch(path):
-    """Marque un fichier de cache comme récemment utilisé (purge LRU)."""
+    """Marque un fichier de cache comme récemment utilisé (purge LRU).
+
+    Paramètres :
+        path : fichier de cache.
+
+    Retourne :
+        rien (erreurs système ignorées).
+    """
     with contextlib.suppress(OSError):
         os.utime(path)
 
@@ -133,7 +198,15 @@ def touch(path):
 def purge_cache(directory, keep=None):
     """Supprime les fichiers de cache les moins récemment utilisés au-delà de `backend.cache_max_mb`.
 
-    Ne touche que les fichiers de résultat (pas les `.part`, verrous ni dossiers de travail) et jamais `keep`."""
+    Ne touche que les fichiers de résultat (pas les `.part`, verrous ni dossiers de travail) et jamais `keep`.
+
+    Paramètres :
+        directory : dossier de cache.
+        keep : fichier à ne jamais supprimer (celui qui vient d'être produit).
+
+    Retourne :
+        rien.
+    """
     limit = backend_settings().get('cache_max_mb', DEFAULT_CACHE_MAX_MB) * 1024 * 1024
     entries = []
     for path in directory.rglob('*'):

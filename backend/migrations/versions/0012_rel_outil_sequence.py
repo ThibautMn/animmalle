@@ -13,6 +13,11 @@ depends_on = None
 
 
 def upgrade():
+    """Remplace la relation `rel_anim_outil` par `rel_outil_sequence` (les liens existants ne sont pas repris).
+
+    Retourne :
+        rien.
+    """
     op.drop_index('ix_rel_anim_outil_fk_outil_id', table_name='rel_anim_outil')
     op.drop_index('ix_rel_anim_outil_fk_anim_id', table_name='rel_anim_outil')
     op.drop_table('rel_anim_outil')
@@ -31,6 +36,11 @@ def upgrade():
 
 
 def downgrade():
+    """Recrée `rel_anim_outil` (vide) à la place de `rel_outil_sequence`.
+
+    Retourne :
+        rien (les migrations ne peuvent pas toujours être inversées : voir la levée d'erreur).
+    """
     op.drop_index('ix_rel_outil_sequence_fk_sequence_id', table_name='rel_outil_sequence')
     op.drop_index('ix_rel_outil_sequence_fk_outil_id', table_name='rel_outil_sequence')
     op.drop_table('rel_outil_sequence')

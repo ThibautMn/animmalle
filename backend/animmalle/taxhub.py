@@ -26,11 +26,20 @@ MIN_SEARCH_CHARS = 3  # longueur minimale d'une saisie pour interroger TaxHub
 
 
 def enabled():
+    """Indique si TaxHub est configuré.
+
+    Retourne :
+        True si `taxhub.api_url` est renseignée.
+    """
     return bool(current_app.extensions['settings']['taxhub']['api_url'])
 
 
 def api_url():
-    """Adresse de TaxHub (déjà normalisée par la configuration) ; 503 si TaxHub n'est pas configuré."""
+    """Adresse de TaxHub (déjà normalisée par la configuration).
+
+    Retourne :
+        l'adresse ; erreur 503 si TaxHub n'est pas configuré.
+    """
     if not enabled():
         abort(503, description='TaxHub n’est pas configuré.')
     return current_app.extensions['settings']['taxhub']['api_url']
@@ -40,6 +49,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Une redirection contournerait la liste blanche d'hôtes et le contrôle des adresses : refusée."""
 
     def redirect_request(self, *args, **kwargs):
+        """Refuse de suivre toute redirection.
+
+        Paramètres :
+            *args : arguments de `urllib` (non utilisés).
+            **kwargs : options de `urllib` (non utilisées).
+
+        Retourne :
+            None (pas de nouvelle requête).
+        """
         return None
 
 
@@ -47,6 +65,16 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 
 def _read(url, limit, media=False):
+    """Lit une adresse HTTP avec limite de taille (sans redirection) et, pour un média, contrôle du type de contenu.
+
+    Paramètres :
+        url : adresse à lire.
+        limit : taille maximale acceptée, en octets.
+        media : si vrai, vérifie le type MIME et le renvoie avec le contenu.
+
+    Retourne :
+        le contenu (octets), ou le couple (contenu, type MIME) pour un média ; erreurs 502 ou 422 sinon.
+    """
     request = urllib.request.Request(url, headers={'Accept': '*/*', 'User-Agent': 'animmalle'})
     try:
         with _opener.open(request, timeout=TIMEOUT) as response:
@@ -62,12 +90,27 @@ def _read(url, limit, media=False):
 
 
 def _get(url, limit):
-    """Réponse de l'API TaxHub (adresse de la configuration), sans suivre de redirection."""
+    """Réponse de l'API TaxHub (adresse de la configuration), sans suivre de redirection.
+
+    Paramètres :
+        url : adresse de l'API.
+        limit : taille maximale acceptée, en octets.
+
+    Retourne :
+        le contenu (octets).
+    """
     return _read(url, limit)
 
 
 def _addresses(host):
-    """Adresses IP du nom d'hôte (surchargé par les tests)."""
+    """Adresses IP du nom d'hôte (surchargé par les tests).
+
+    Paramètres :
+        host : nom d'hôte.
+
+    Retourne :
+        l'ensemble des adresses (vide si la résolution échoue).
+    """
     try:
         return {info[4][0] for info in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)}
     except OSError:
@@ -75,12 +118,24 @@ def _addresses(host):
 
 
 def _media_hosts():
-    """Hôtes autorisés pour les médias : celui de `taxhub.api_url` et `taxhub.media_hosts`."""
+    """Hôtes autorisés pour les médias : celui de `taxhub.api_url` et `taxhub.media_hosts`.
+
+    Retourne :
+        l'ensemble des noms d'hôtes.
+    """
     cfg = current_app.extensions['settings']['taxhub']
     return {urlsplit(cfg['api_url']).hostname, *cfg.get('media_hosts', [])}
 
 
 def _media_url_allowed(url):
+    """Indique si l'adresse d'un média est autorisée (http(s), sans identifiants, hôte de la liste blanche).
+
+    Paramètres :
+        url : adresse du média.
+
+    Retourne :
+        True si l'adresse est acceptable.
+    """
     parts = urlsplit(url)
     return parts.scheme in ('http', 'https') and not parts.username and parts.hostname in _media_hosts()
 
@@ -88,7 +143,13 @@ def _media_url_allowed(url):
 def _fetch_media(url, limit):
     """Télécharge un média : hôte de la liste blanche, adresses publiques (sauf `allow_private_network`).
 
-    Renvoie `(contenu, type MIME annoncé)`."""
+    Paramètres :
+        url : adresse du média.
+        limit : taille maximale acceptée, en octets.
+
+    Retourne :
+        le couple (contenu, type MIME annoncé) ; erreur 422 si l'adresse n'est pas autorisée.
+    """
     if not _media_url_allowed(url):
         abort(422, description='Adresse de média non autorisée.')
     if not current_app.extensions['settings']['taxhub']['allow_private_network']:
@@ -99,6 +160,15 @@ def _fetch_media(url, limit):
 
 
 def _json(path, params=None):
+    """Interroge l'API TaxHub et décode la réponse JSON.
+
+    Paramètres :
+        path : chemin relatif de la ressource.
+        params : paramètres de requête (facultatifs).
+
+    Retourne :
+        le document JSON ; erreur 502 si la réponse est invalide.
+    """
     url = f'{api_url()}/{path}' + (f'?{urlencode(params)}' if params else '')
     try:
         return json.loads(_get(url, 10 * 1024 * 1024))
@@ -119,19 +189,41 @@ def _plain(text):
 
     Distinct de `search.fold` (conserve la longueur du texte pour positionner les extraits) : ici les lettres sans
     décomposition ASCII (œ, æ…) sont supprimées et `casefold` développe ß, ce qui ne conviendrait pas aux extraits.
+
+    Paramètres :
+        text : texte à normaliser.
+
+    Retourne :
+        le texte en ASCII minuscule.
     """
     return unicodedata.normalize('NFD', text).encode('ascii', 'ignore').decode().casefold()
 
 
 def _matches(item, term):
-    """Saisie présente dans un nom vernaculaire ou scientifique ; écarte les taxons trouvés par le seul auteur."""
+    """Saisie présente dans un nom vernaculaire ou scientifique ; écarte les taxons trouvés par le seul auteur.
+
+    Paramètres :
+        item : taxon renvoyé par TaxHub.
+        term : saisie normalisée par `_plain`.
+
+    Retourne :
+        True si la saisie figure dans l'un des noms.
+    """
     return term in _plain(item.get('nom_vern') or '') or term in _plain(item.get('lb_nom') or '')
 
 
 def _sort_key(item, term=''):
-    """Classement : nom vernaculaire commençant par la saisie, puis le contenant, puis les autres noms
+    """Clé de classement : nom vernaculaire commençant par la saisie, puis le contenant, puis les autres noms
     vernaculaires, enfin les taxons sans nom vernaculaire (ceux dont le nom scientifique commence par la saisie
-    d'abord). Dans chaque groupe : ordre alphabétique du premier nom vernaculaire, sans casse ni accents."""
+    d'abord). Dans chaque groupe : ordre alphabétique du premier nom vernaculaire, sans casse ni accents.
+
+    Paramètres :
+        item : taxon renvoyé par TaxHub.
+        term : saisie de l'utilisateur.
+
+    Retourne :
+        un tuple (groupe, premier nom vernaculaire, nom scientifique) pour `sort`.
+    """
     term = _plain(term.strip())
     names = [_plain(name.strip()) for name in (item.get('nom_vern') or '').split(',') if name.strip()]
     latin = _plain(item.get('lb_nom') or '')
@@ -143,7 +235,15 @@ def _sort_key(item, term=''):
 
 
 def search_taxa(term):
-    """Résultats mis en cache quelques minutes (par processus) ; les recherches distinctes sont limitées par compte."""
+    """Recherche de taxons, résultats mis en cache quelques minutes (par processus) ; les recherches distinctes sont
+    limitées par compte.
+
+    Paramètres :
+        term : saisie de l'utilisateur.
+
+    Retourne :
+        la liste (50 au plus) de taxons {cd_ref, lb_nom, nom_vern, nom_valide, group2_inpn}.
+    """
     key = _plain(term.strip())
     cached = _search_cache.get(key)
     if cached and cached[0] > time.monotonic():
@@ -157,6 +257,14 @@ def search_taxa(term):
 
 
 def _search(term):
+    """Interroge TaxHub, écarte les taxons trouvés par le seul auteur, déduplique par `cd_ref` et classe.
+
+    Paramètres :
+        term : saisie de l'utilisateur.
+
+    Retourne :
+        la liste (50 au plus) de taxons ; erreur 502 si la réponse est invalide.
+    """
     rows = _json(
         'taxref/allnamebylist',
         {'id_list': ID_LIST_PNC, 'have_media': 'true', 'search_name': term, 'limit': MAX_CANDIDATES},
@@ -179,6 +287,15 @@ def _search(term):
 
 
 def taxon(cd_ref):
+    """Fiche d'un taxon.
+
+    Paramètres :
+        cd_ref : code de référence Taxref.
+
+    Retourne :
+        un dictionnaire {cd_nom, cd_ref, lb_nom, nom_valide, nom_vern, regne, group2_inpn} ; erreur 502 si la
+        réponse est invalide.
+    """
     row = _json(f'taxref/{int(cd_ref)}')
     if not isinstance(row, dict):
         abort(502, description='Réponse TaxHub invalide.')
@@ -188,6 +305,14 @@ def taxon(cd_ref):
 
 
 def media_list(cd_ref):
+    """Médias publiés par TaxHub pour un taxon, limités aux adresses autorisées.
+
+    Paramètres :
+        cd_ref : code de référence Taxref.
+
+    Retourne :
+        une liste de {id_media, titre, auteur, source, licence, id_type, url}.
+    """
     rows = _json(f'tmedias/bycdref/{int(cd_ref)}')
     if not isinstance(rows, list):
         abort(502, description='Réponse TaxHub invalide.')
@@ -212,13 +337,31 @@ class Download:
     """Fichier téléchargé, compatible avec files.store_upload."""
 
     def __init__(self, filename, content):
+        """Encapsule un contenu téléchargé.
+
+        Paramètres :
+            filename : nom du fichier.
+            content : contenu (octets).
+
+        Retourne :
+            rien.
+        """
         self.filename = filename
         self.stream = io.BytesIO(content)
 
 
 def _fetch_listed(cd_ref, id_media, limit):
-    """Média publié par TaxHub pour ce taxon : `(fiche, nom de fichier, contenu, type MIME)`. Aucune URL libre
-    n'est acceptée (hôte de la liste blanche, pas de redirection, type de contenu vérifié)."""
+    """Télécharge un média publié par TaxHub pour ce taxon. Aucune URL libre n'est acceptée (hôte de la liste
+    blanche, pas de redirection, type de contenu vérifié).
+
+    Paramètres :
+        cd_ref : code de référence Taxref.
+        id_media : identifiant du média chez TaxHub.
+        limit : taille maximale acceptée, en octets.
+
+    Retourne :
+        le tuple (fiche du média, nom de fichier, contenu, type MIME) ; erreur 404 si le média n'est pas listé.
+    """
     media = next((item for item in media_list(cd_ref) if item['id_media'] == id_media), None)
     if media is None:
         abort(404, description='Média TaxHub introuvable.')
@@ -232,7 +375,16 @@ def _fetch_listed(cd_ref, id_media, limit):
 
 
 def download_media(cd_ref, id_media, limit):
-    """Télécharge un média TaxHub pour l'importer."""
+    """Télécharge un média TaxHub pour l'importer.
+
+    Paramètres :
+        cd_ref : code de référence Taxref.
+        id_media : identifiant du média chez TaxHub.
+        limit : taille maximale acceptée, en octets.
+
+    Retourne :
+        le couple (fiche du média, `Download` compatible avec `files.store_upload`).
+    """
     media, name, content, _ = _fetch_listed(cd_ref, id_media, limit)
     return media, Download(name, content)
 
@@ -242,7 +394,16 @@ PREVIEW_TYPES = re.compile(r'image/(png|jpeg|gif|webp)|audio/[\w.+-]+|video/[\w.
 
 
 def preview_media(cd_ref, id_media, limit):
-    """Contenu d'aperçu d'un média TaxHub, relayé par l'API : `(contenu, type MIME)`."""
+    """Contenu d'aperçu d'un média TaxHub, relayé par l'API.
+
+    Paramètres :
+        cd_ref : code de référence Taxref.
+        id_media : identifiant du média chez TaxHub.
+        limit : taille maximale acceptée, en octets.
+
+    Retourne :
+        le couple (contenu, type MIME) ; erreur 422 si le format n'est pas prévisualisable.
+    """
     _, _, content, kind = _fetch_listed(cd_ref, id_media, limit)
     if not PREVIEW_TYPES.fullmatch(kind):
         abort(422, description='Aperçu indisponible pour ce format.')

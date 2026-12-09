@@ -13,6 +13,11 @@ depends_on = None
 
 
 def upgrade():
+    """Ajoute la position d'affichage des termes du thésaurus et l'initialise.
+
+    Retourne :
+        rien.
+    """
     op.add_column('thesaurus', sa.Column('position', sa.Integer(), server_default=sa.text('0'), nullable=False))
     # Ordre initial = ordre alphabétique actuel, au sein de chaque référence.
     op.execute(
@@ -23,4 +28,9 @@ def upgrade():
 
 
 def downgrade():
+    """Supprime la position d'affichage des termes du thésaurus.
+
+    Retourne :
+        rien.
+    """
     op.drop_column('thesaurus', 'position')

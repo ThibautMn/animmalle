@@ -11,7 +11,10 @@ from base import ApiTestCase, sample
 
 
 class FichiersApiTests(ApiTestCase):
+    """Tests de l'API des fichiers : envoi, vignettes, aperçus et conversions."""
+
     def test_upload_too_large_has_french_message(self):
+        """Un envoi trop volumineux est refusé avec un message en français."""
         self.login('admin')
         self.app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024
         response = self.mutate(
@@ -24,11 +27,13 @@ class FichiersApiTests(ApiTestCase):
         self.assertIn('limite : 1 Mo', response.json['error']['message'])
 
     def test_files_config_lists_allowed_extensions(self):
+        """La configuration des fichiers liste les extensions autorisées."""
         response = self.client.get('/api/files/config')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json['allowed_extensions'], sorted(self.settings['backend']['allowed_extensions']))
 
     def test_material_thumbnail(self):
+        """Vignette JPEG d'une image téléversée."""
         from PIL import Image
 
         picture = io.BytesIO()
@@ -73,6 +78,7 @@ class FichiersApiTests(ApiTestCase):
                 self.assertEqual(self.client.get(f'/api/media/{key}/thumbnail').status_code, 422)
 
     def test_presentation_thumbnail(self):
+        """Vignette d'une présentation, via conversion PDF puis image."""
         from PIL import Image
 
         result = self.mutate(
@@ -86,6 +92,15 @@ class FichiersApiTests(ApiTestCase):
         calls = []
 
         def fake_run(command, **kwargs):
+            """Simule `subprocess.run` : LibreOffice produit un PDF, les autres outils une image.
+
+            Paramètres :
+                command : commande qui aurait été exécutée.
+                **kwargs : options de `subprocess.run` (ignorées).
+
+            Retourne :
+                un résultat simulé.
+            """
             calls.append(command[0])
             if command[0].endswith(('libreoffice', 'soffice')):
                 Image.new('RGB', (10, 10)).save(
@@ -104,6 +119,7 @@ class FichiersApiTests(ApiTestCase):
         self.assertEqual(len(calls), 2)  # LibreOffice puis pdftoppm, une seule fois (cache)
 
     def test_audio_preview_conversion(self):
+        """Aperçu audio : conversion en M4A et mise en cache."""
         result = self.mutate(
             'post',
             '/api/media',
@@ -115,6 +131,15 @@ class FichiersApiTests(ApiTestCase):
             with patch('subprocess.Popen') as popen:
 
                 def convert(command, **kwargs):
+                    """Simule le transcodage audio : vérifie l'option `-vn` et écrit un fichier M4A factice.
+
+                    Paramètres :
+                        command : commande de transcodage.
+                        **kwargs : options de `Popen` (ignorées).
+
+                    Retourne :
+                        un processus simulé terminé avec succès.
+                    """
                     self.assertIn('-vn', command[2])
                     Path(command[-1]).write_bytes(b'm4a converti')
                     return MagicMock(wait=MagicMock(return_value=0))
@@ -127,6 +152,7 @@ class FichiersApiTests(ApiTestCase):
                 response.close()
 
     def test_video_preview_conversion(self):
+        """Aperçu vidéo : conversion en MP4 et mise en cache."""
         result = self.mutate(
             'post',
             '/api/media',
@@ -140,6 +166,15 @@ class FichiersApiTests(ApiTestCase):
             with patch('subprocess.Popen') as popen:
 
                 def convert(command, **kwargs):
+                    """Simule le transcodage vidéo : écrit un fichier MP4 factice.
+
+                    Paramètres :
+                        command : commande de transcodage.
+                        **kwargs : options de `Popen` (ignorées).
+
+                    Retourne :
+                        un processus simulé terminé avec succès.
+                    """
                     Path(command[-1]).write_bytes(b'mp4 converti')
                     return MagicMock(wait=MagicMock(return_value=0))
 
@@ -160,6 +195,7 @@ class FichiersApiTests(ApiTestCase):
                 self.assertEqual(self.client.get(f'/api/media/{key}/preview').status_code, 503)
 
     def test_material_preview(self):
+        """Aperçu d'un document bureautique converti en PDF."""
         result = self.mutate(
             'post',
             '/api/media',
@@ -181,6 +217,15 @@ class FichiersApiTests(ApiTestCase):
             with patch('subprocess.run') as convert:
 
                 def produce(command, **kwargs):
+                    """Simule LibreOffice : écrit un PDF factice dans le dossier de sortie demandé.
+
+                    Paramètres :
+                        command : commande LibreOffice.
+                        **kwargs : options de `subprocess.run` (ignorées).
+
+                    Retourne :
+                        rien.
+                    """
                     output = Path(command[command.index('--outdir') + 1])
                     (output / (Path(command[-1]).stem + '.pdf')).write_bytes(b'%PDF converted')
 
@@ -194,6 +239,7 @@ class FichiersApiTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/media/999999/preview').status_code, 404)
 
     def test_material_relations_and_invalid_upload(self):
+        """Relations d'un média avec les séquences et refus d'un envoi invalide."""
         result = self.mutate('post', '/api/media', self.material_data())
         key = result.json['id']
         data = self.animation_data()

@@ -13,10 +13,27 @@ CSP_FILE = (
 
 
 def register_response_headers(app, settings):
+    """Ajoute à chaque réponse les en-têtes CORS (origine du frontend uniquement), de cache, de sécurité et la CSP.
+
+    Paramètres :
+        app : application Flask où enregistrer le hook `after_request`.
+        settings : configuration chargée ; `public.frontend_url` donne l'origine autorisée.
+
+    Retourne :
+        rien.
+    """
     frontend_origin = settings['public']['frontend_url'].rstrip('/')
 
     @app.after_request
     def headers(response):
+        """Complète la réponse : CORS si l'origine est celle du frontend, `no-store`, `nosniff`, référent et CSP.
+
+        Paramètres :
+            response : réponse Flask en cours d'émission.
+
+        Retourne :
+            la même réponse, enrichie des en-têtes.
+        """
         origin = request.headers.get('Origin')
         if origin == frontend_origin:
             response.headers['Access-Control-Allow-Origin'] = origin

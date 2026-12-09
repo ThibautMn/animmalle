@@ -36,16 +36,30 @@ class InvalidOidcAuth(Exception):
 
 
 def settings():
+    """Section `auth.oidc` de la configuration.
+
+    Retourne :
+        le dictionnaire de configuration OpenID validé.
+    """
     return current_app.extensions['settings']['auth']['oidc']
 
 
 def is_enabled():
+    """Indique si la connexion OpenID est configurée.
+
+    Retourne :
+        True si l'adresse de découverte et l'identifiant client sont renseignés.
+    """
     cfg = settings()
     return bool(cfg['discovery_url'] and cfg['client_id'])
 
 
 def only_oidc():
-    """Connexion par le fournisseur uniquement ; sans effet si OIDC est désactivé."""
+    """Connexion par le fournisseur uniquement ; sans effet si OIDC est désactivé.
+
+    Retourne :
+        True si le formulaire local est désactivé au profit d'OpenID.
+    """
     return is_enabled() and settings()['only_oidc_connexion']
 
 
@@ -53,6 +67,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Une redirection ferait partir le secret client ou le code vers une adresse non vérifiée."""
 
     def redirect_request(self, *args, **kwargs):
+        """Refuse de suivre toute redirection.
+
+        Paramètres :
+            *args : arguments de `urllib` (non utilisés).
+            **kwargs : options de `urllib` (non utilisées).
+
+        Retourne :
+            None (pas de nouvelle requête).
+        """
         return None
 
 
@@ -60,6 +83,17 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 
 def _http_json(req):
+    """Exécute une requête HTTP et décode la réponse JSON (sans suivre de redirection).
+
+    Paramètres :
+        req : adresse (texte) ou objet `Request` urllib.
+
+    Retourne :
+        le document JSON (dictionnaire).
+
+    Lève :
+        ValueError si la réponse n'est pas un objet JSON ; erreurs réseau de `urllib` sinon.
+    """
     with _opener.open(req, timeout=TIMEOUT) as response:
         document = json.loads(response.read().decode('utf-8'))
     if not isinstance(document, dict):
@@ -68,12 +102,28 @@ def _http_json(req):
 
 
 def _origin(url):
+    """Origine d'une adresse.
+
+    Paramètres :
+        url : adresse HTTP(S).
+
+    Retourne :
+        le couple (schéma, hôte:port en minuscules).
+    """
     parts = urllib.parse.urlsplit(url)
     return parts.scheme, parts.netloc.lower()
 
 
 def _secure(url, cfg):
-    """https obligatoire ; http seulement vers localhost si `allow_http` (développement)."""
+    """https obligatoire ; http seulement vers localhost si `allow_http` (développement).
+
+    Paramètres :
+        url : adresse à tester.
+        cfg : configuration OpenID.
+
+    Retourne :
+        True si l'adresse est acceptable.
+    """
     if not isinstance(url, str):
         return False
     parts = urllib.parse.urlsplit(url)
@@ -85,7 +135,14 @@ def _secure(url, cfg):
 
 
 def expected_issuer(cfg):
-    """Émetteur attendu : `auth.oidc.issuer` s'il est déclaré, sinon l'adresse de découverte sans son suffixe."""
+    """Émetteur attendu : `auth.oidc.issuer` s'il est déclaré, sinon l'adresse de découverte sans son suffixe.
+
+    Paramètres :
+        cfg : configuration OpenID.
+
+    Retourne :
+        l'adresse de l'émetteur, sans « / » final.
+    """
     if cfg.get('issuer'):
         return cfg['issuer'].rstrip('/')
     url = cfg['discovery_url'].split('?')[0]
@@ -93,7 +150,18 @@ def expected_issuer(cfg):
 
 
 def check_discovery(document, cfg):
-    """Refuse un document dont l'émetteur ou un point d'accès sort du cadre configuré (ValueError)."""
+    """Vérifie qu'un document de découverte reste dans le cadre configuré (émetteur et origines des points d'accès).
+
+    Paramètres :
+        document : document de découverte décodé.
+        cfg : configuration OpenID.
+
+    Retourne :
+        le même document.
+
+    Lève :
+        ValueError si l'émetteur ou un point d'accès est refusé.
+    """
     issuer = document.get('issuer')
     if not isinstance(issuer, str) or issuer.rstrip('/') != expected_issuer(cfg):
         raise ValueError('Émetteur OpenID inattendu.')
@@ -106,7 +174,14 @@ def check_discovery(document, cfg):
 
 
 def discovery():
-    """Document de découverte vérifié, relu au plus toutes les heures (par processus et par URL)."""
+    """Document de découverte vérifié, relu au plus toutes les heures (par processus et par URL).
+
+    Retourne :
+        le document de découverte (dictionnaire).
+
+    Lève :
+        ValueError si l'adresse ou le document est refusé.
+    """
     cfg = settings()
     url = cfg['discovery_url']
     cached = _discovery.get(url)
@@ -120,6 +195,14 @@ def discovery():
 
 
 def _b64_json(part):
+    """Décode un segment base64url contenant du JSON (partie d'un jeton).
+
+    Paramètres :
+        part : segment encodé.
+
+    Retourne :
+        l'objet JSON décodé.
+    """
     return json.loads(base64.urlsafe_b64decode(part + '=' * (-len(part) % 4)))
 
 
@@ -127,7 +210,19 @@ def check_id_token(id_token, cfg, userinfo):
     """Contrôle `iss`, `aud`, `exp` et `sub` d'un id_token reçu directement du point d'accès jeton (TLS).
 
     La signature n'est pas vérifiée (OIDC Core 3.1.3.7 l'autorise dans ce cas) : le jeton ne sert qu'à recouper
-    les informations du userinfo, qui restent la source du compte."""
+    les informations du userinfo, qui restent la source du compte.
+
+    Paramètres :
+        id_token : jeton d'identité reçu.
+        cfg : configuration OpenID.
+        userinfo : informations de l'utilisateur, dont `sub` doit correspondre.
+
+    Retourne :
+        rien.
+
+    Lève :
+        InvalidOidcAuth si le jeton est illisible ou incohérent.
+    """
     try:
         claims = _b64_json(id_token.split('.')[1])
     except (AttributeError, IndexError, ValueError):
@@ -147,7 +242,16 @@ def check_id_token(id_token, cfg, userinfo):
 
 
 def authorize_url(state, code_challenge, silent=False):
-    """`silent` : prompt=none, le fournisseur ne montre aucune page et renvoie un code ou une erreur."""
+    """Construit l'adresse d'autorisation du fournisseur (flux « authorization code » avec PKCE).
+
+    Paramètres :
+        state : valeur anti-falsification renvoyée telle quelle par le fournisseur.
+        code_challenge : empreinte PKCE du `code_verifier`.
+        silent : prompt=none, le fournisseur ne montre aucune page et renvoie un code ou une erreur.
+
+    Retourne :
+        l'adresse vers laquelle rediriger le navigateur.
+    """
     cfg = settings()
     params = {
         'response_type': 'code',
@@ -164,7 +268,11 @@ def authorize_url(state, code_challenge, silent=False):
 
 
 def authorization_origin():
-    """Origine (schéma://hôte) du point d'autorisation vérifié ; None si désactivé ou indisponible."""
+    """Origine (schéma://hôte) du point d'autorisation vérifié.
+
+    Retourne :
+        l'origine, ou None si OpenID est désactivé ou le fournisseur indisponible.
+    """
     if not is_enabled():
         return None
     try:
@@ -175,7 +283,18 @@ def authorization_origin():
 
 
 def exchange_code(code, code_verifier):
-    """Échange le code contre un jeton puis renvoie les claims userinfo."""
+    """Échange le code d'autorisation contre un jeton, puis lit les informations de l'utilisateur.
+
+    Paramètres :
+        code : code reçu du fournisseur.
+        code_verifier : secret PKCE correspondant au `code_challenge` de départ.
+
+    Retourne :
+        les claims du point d'accès userinfo (dictionnaire).
+
+    Lève :
+        InvalidOidcAuth si le fournisseur refuse le code ou répond de façon incomplète.
+    """
     cfg = settings()
     disc = discovery()
     form = {
@@ -217,6 +336,13 @@ def exchange_code(code, code_verifier):
 
 
 def login_from_claims(claims):
-    """Login du compte : claim `auth.oidc.login_claim`, sans repli sur une autre (jamais l'e-mail)."""
+    """Login du compte : claim `auth.oidc.login_claim`, sans repli sur une autre (jamais l'e-mail).
+
+    Paramètres :
+        claims : informations renvoyées par userinfo.
+
+    Retourne :
+        le login, ou chaîne vide s'il est absent.
+    """
     login = claims.get(settings()['login_claim']) or ''
     return login.strip() if isinstance(login, str) else ''

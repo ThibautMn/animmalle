@@ -22,11 +22,21 @@ from .search import searchable
 
 
 def search_column(*names):
-    """Colonne générée (stockée) du texte replié des colonnes `names`, pour la recherche ; jamais chargée d'office."""
+    """Colonne générée (stockée) du texte replié des colonnes `names`, pour la recherche ; jamais chargée d'office.
+
+    Paramètres :
+        *names : noms des colonnes dont le contenu est concaténé et replié (sans accents ni majuscules).
+
+    Retourne :
+        la colonne SQLAlchemy calculée par la base (`Computed`, persistée, différée).
+    """
     return mapped_column(Text, Computed(searchable(*names), persisted=True), deferred=True)
 
 
 class Base(DeclarativeBase):
+    """Base déclarative de tous les modèles ; impose une convention de nommage stable des contraintes et index
+    (utile à Alembic)."""
+
     metadata = MetaData(
         naming_convention={
             'pk': 'pk_%(table_name)s',
@@ -38,6 +48,8 @@ class Base(DeclarativeBase):
 
 
 class Thesaurus(Base):
+    """Terme du thésaurus (durées, modalités, approches, types de séquence, étiquettes…), regroupé par `reference`."""
+
     __tablename__ = 'thesaurus'
     __table_args__ = (UniqueConstraint('label'),)
 
@@ -50,6 +62,8 @@ class Thesaurus(Base):
 
 
 class Animation(Base):
+    """Fiche d'animation : titre, auteur, textes, durée, séquences, étiquettes et commentaires."""
+
     __tablename__ = 'animation'
     __table_args__ = (
         Index(
@@ -93,6 +107,8 @@ class Animation(Base):
 
 
 class Sequence(Base):
+    """Séquence d'une animation : modalité, approche, type, durée, matériel (médias) et outils facilitateurs."""
+
     __tablename__ = 'sequence'
     __table_args__ = (
         Index(
@@ -175,6 +191,8 @@ class OutilFacilitateur(Base):
 
 
 class Commentaire(Base):
+    """Commentaire laissé sur une animation, avec le nom de son auteur et, si connu, son compte."""
+
     __tablename__ = 'commentaire'
 
     id = mapped_column(Integer, primary_key=True)
@@ -187,6 +205,8 @@ class Commentaire(Base):
 
 
 class RelAnimSequence(Base):
+    """Relation animation ↔ séquence (l'identifiant de la relation fixe l'ordre des séquences)."""
+
     __tablename__ = 'rel_anim_sequence'
     __table_args__ = (UniqueConstraint('fk_anim_id', 'fk_sequence_id', name='uq_rel_anim_sequence_pair'),)
 
@@ -198,6 +218,8 @@ class RelAnimSequence(Base):
 
 
 class RelAnimTag(Base):
+    """Relation animation ↔ étiquette du thésaurus."""
+
     __tablename__ = 'rel_anim_tag'
     __table_args__ = (UniqueConstraint('fk_anim_id', 'fk_thes_id', name='uq_rel_anim_tag_pair'),)
 
@@ -209,6 +231,8 @@ class RelAnimTag(Base):
 
 
 class RelMediaSequence(Base):
+    """Relation média ↔ séquence (matériel utilisé par la séquence)."""
+
     __tablename__ = 'rel_media_sequence'
     __table_args__ = (UniqueConstraint('fk_media_id', 'fk_sequence_id', name='uq_rel_media_sequence_pair'),)
 
@@ -220,6 +244,8 @@ class RelMediaSequence(Base):
 
 
 class RelMediaThematique(Base):
+    """Relation média ↔ thématique du thésaurus."""
+
     __tablename__ = 'rel_media_thematique'
     __table_args__ = (UniqueConstraint('fk_media_id', 'fk_thes_id', name='uq_rel_media_thematique_pair'),)
 

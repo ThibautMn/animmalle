@@ -9,12 +9,32 @@ from .tools import run_tool
 
 
 def office_to_pdf(source, root, timeout):
-    """Convertit un document bureautique en PDF dans `root` avec LibreOffice ; abandonne la requête en cas d'échec."""
+    """Convertit un document bureautique en PDF dans `root` avec LibreOffice ; abandonne la requête en cas d'échec.
+
+    Paramètres :
+        source : fichier à convertir.
+        root : dossier de travail (profil LibreOffice et résultat).
+        timeout : délai maximal, en secondes.
+
+    Retourne :
+        le chemin du PDF produit.
+    """
     return office_convert(source, root, 'pdf', timeout)
 
 
 def office_convert(source, root, extension, timeout):
-    """Convertit un document bureautique au format `extension` dans `root` avec LibreOffice."""
+    """Convertit un document bureautique au format `extension` dans `root` avec LibreOffice (macros désactivées,
+    outil isolé).
+
+    Paramètres :
+        source : fichier à convertir.
+        root : dossier de travail (profil LibreOffice et résultat).
+        extension : format de sortie (ex. `pdf`, `docx`).
+        timeout : délai maximal, en secondes.
+
+    Retourne :
+        le chemin du fichier produit ; erreur 503 si LibreOffice est absent, 422 si la conversion échoue.
+    """
     executable = shutil.which('libreoffice') or shutil.which('soffice')
     if not executable:
         abort(503, description='LibreOffice doit être installé sur le serveur pour cet aperçu.')

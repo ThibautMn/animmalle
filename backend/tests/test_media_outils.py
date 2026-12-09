@@ -14,7 +14,10 @@ from animmalle.models import Thesaurus
 
 
 class MediaOutilsTests(ApiTestCase):
+    """Tests de la médiathèque, des outils facilitateurs et de l'import TaxHub."""
+
     def test_material_file_search_delete_and_export(self):
+        """Fichier, recherche, suppression et export d'un média."""
         response = self.mutate(
             'post',
             '/api/media',
@@ -49,6 +52,7 @@ class MediaOutilsTests(ApiTestCase):
         self.assertTrue(list(Path(self.settings['paths']['uploads']).glob('*.pdf')))
 
     def test_outil_file_can_be_detached(self):
+        """Le fichier d'un outil peut être retiré."""
         data = {'nom': 'Outil', 'fk_type_outil_id': 7, 'variante': '', 'materiel': '', 'fk_type_mat_outil_id': 6}
         response = self.mutate(
             'post',
@@ -66,6 +70,7 @@ class MediaOutilsTests(ApiTestCase):
         self.assertFalse(self.client.get(f'/api/outils/{key}').json['has_file'])
 
     def test_outil_facilitateur_crud_and_separation(self):
+        """Création, lecture, modification et suppression d'un outil, distincts des médias."""
         data = {
             'nom': 'Un outil',
             'fk_type_outil_id': 7,
@@ -98,6 +103,7 @@ class MediaOutilsTests(ApiTestCase):
         self.assertEqual(self.client.get(f'/api/outils/{key}').status_code, 404)
 
     def setUp(self):
+        """Vide le cache de recherche TaxHub et autorise l'hôte de médias de test."""
         super().setUp()
         from animmalle import taxhub
 
@@ -105,6 +111,7 @@ class MediaOutilsTests(ApiTestCase):
         self.client.application.extensions['settings']['taxhub']['media_hosts'] = ['taxhub.test']
 
     def test_taxhub_search_media_and_import(self):
+        """Recherche TaxHub, liste des médias d'un taxon et import dans la médiathèque."""
         from animmalle import taxhub
 
         medias = [
@@ -120,6 +127,15 @@ class MediaOutilsTests(ApiTestCase):
         taxa = [{'cd_ref': 92, 'lb_nom': 'Salamandra salamandra', 'nom_vern': 'Salamandre', 'search_name': 'x'}]
 
         def fake(url, limit):
+            """Simule `taxhub._get` : liste de taxons ou de médias selon l'adresse demandée.
+
+            Paramètres :
+                url : adresse de l'API TaxHub.
+                limit : taille maximale (ignorée).
+
+            Retourne :
+                le JSON de la réponse (octets).
+            """
             if 'allnamebylist' in url:
                 self.assertIn('id_list=50003', url)
                 self.assertIn('have_media=true', url)
@@ -129,6 +145,15 @@ class MediaOutilsTests(ApiTestCase):
             raise AssertionError(url)
 
         def fake_media(url, limit):
+            """Simule `taxhub._fetch_media` : renvoie une petite image JPEG.
+
+            Paramètres :
+                url : adresse du média (vérifiée).
+                limit : taille maximale (ignorée).
+
+            Retourne :
+                le couple (contenu JPEG, `image/jpeg`).
+            """
             self.assertEqual(url, 'https://taxhub.test/static/medias/92%20Salamandre.jpg')
             buffer = io.BytesIO()
             Image.new('RGB', (4, 4)).save(buffer, 'JPEG')
@@ -164,6 +189,7 @@ class MediaOutilsTests(ApiTestCase):
             self.assertEqual(response.json['extension'], 'jpg')
 
     def test_taxhub_search_filters_authors_and_synonyms(self):
+        """La recherche TaxHub écarte les taxons trouvés par l'auteur et regroupe les synonymes."""
         from animmalle import taxhub
 
         # Taxons trouvés par leur seul auteur (« Blainville ») écartés ; synonymes regroupés par cd_ref.
@@ -175,6 +201,15 @@ class MediaOutilsTests(ApiTestCase):
         calls = []
 
         def fake(url, limit):
+            """Simule `taxhub._get` : enregistre l'appel et renvoie des taxons.
+
+            Paramètres :
+                url : adresse de l'API TaxHub.
+                limit : taille maximale (ignorée).
+
+            Retourne :
+                le JSON des taxons (octets).
+            """
             calls.append(url)
             self.assertIn(f'limit={taxhub.MAX_CANDIDATES}', url)
             return json.dumps(taxa).encode()
@@ -185,6 +220,7 @@ class MediaOutilsTests(ApiTestCase):
         self.assertEqual(len(calls), 1)
 
     def test_taxhub_sort_by_vernacular_name(self):
+        """Classement des taxons par nom vernaculaire."""
         from animmalle import taxhub
 
         items = [
@@ -200,7 +236,7 @@ class MediaOutilsTests(ApiTestCase):
         self.assertEqual([item['lb_nom'] for item in ranked], ['C', 'E', 'D', 'A', 'B', 'Vulpina sp', 'Zus'])
 
     def test_media_list_order_tags_sort_and_exclusions(self):
-        """Fige l'ordre des médias : pertinence des tags puis nom, tri explicite, exclusions."""
+        """Liste des médias : ordre, thématiques, tri et exclusions."""
         with self.db() as db:
             db.add_all(
                 [
@@ -220,6 +256,14 @@ class MediaOutilsTests(ApiTestCase):
             self.assertEqual(response.status_code, 201, response.json)
 
         def listed(path):
+            """Interroge la liste des médias avec des paramètres de requête.
+
+            Paramètres :
+                path : chaîne de requête (sans le « ? »).
+
+            Retourne :
+                la liste des couples (nom, nombre de thématiques trouvées).
+            """
             items = self.client.get('/api/media?' + path).json['items']
             return [(row['nom'], row['pertinence']['matched']) for row in items]
 
@@ -247,6 +291,7 @@ class MediaOutilsTests(ApiTestCase):
         self.assertIsInstance(neighbors['next'], int)
 
     def test_taxhub_disabled_answers_503(self):
+        """TaxHub désactivé : les routes répondent 503."""
         self.client.application.extensions['settings']['taxhub'] = {'api_url': ''}
         self.login('alice')
         self.assertFalse(self.client.get('/api/files/config').json['taxhub_enabled'])
@@ -262,9 +307,10 @@ class MediaOutilsTests(ApiTestCase):
 
 
 class TaxhubSecurityTest(ApiTestCase):
-    """Chantier 8 : liste blanche d'hôtes, adresses publiques, pas de redirection, type de contenu, débit."""
+    """Tests de sécurité du client TaxHub (hôtes, adresses privées, redirections, types de contenu)."""
 
     def setUp(self):
+        """Prépare une configuration TaxHub de test et vide le cache de recherche."""
         super().setUp()
         from animmalle import taxhub
 
@@ -275,17 +321,42 @@ class TaxhubSecurityTest(ApiTestCase):
         self.login('admin')
 
     def run_in_app(self, function):
+        """Exécute une fonction dans un contexte de requête.
+
+        Paramètres :
+            function : fonction sans argument.
+
+        Retourne :
+            le résultat de la fonction.
+        """
         with self.client.application.test_request_context():
             return function()
 
     def rows(self, url):
+        """Liste TaxHub d'un média pour une adresse donnée.
+
+        Paramètres :
+            url : adresse du média.
+
+        Retourne :
+            une liste d'un élément {id_media, titre, id_type, media_url}.
+        """
         return [{'id_media': 5, 'titre': 'T', 'id_type': 2, 'media_url': url}]
 
     def media_ids(self, url):
+        """Identifiants des médias acceptés par l'API pour une adresse de média.
+
+        Paramètres :
+            url : adresse du média renvoyée par TaxHub.
+
+        Retourne :
+            la liste des identifiants de médias conservés.
+        """
         with patch.object(self.taxhub, '_get', lambda *_: json.dumps(self.rows(url)).encode()):
             return [m['id_media'] for m in self.client.get('/api/taxhub/taxa/92/media').json['items']]
 
     def test_media_host_whitelist(self):
+        """Seuls les hôtes de la liste blanche sont acceptés pour les médias."""
         self.assertEqual(self.media_ids('https://medias.test/a.jpg'), [5])
         self.assertEqual(self.media_ids('https://api.taxhub.test/a.jpg'), [5])
         self.assertEqual(self.media_ids('http://127.0.0.1/a.jpg'), [])
@@ -294,11 +365,13 @@ class TaxhubSecurityTest(ApiTestCase):
         self.assertEqual(self.media_ids('ftp://medias.test/a.jpg'), [])
 
     def test_import_from_other_host_is_refused(self):
+        """L'import depuis un autre hôte est refusé."""
         with patch.object(self.taxhub, '_get', lambda *_: json.dumps(self.rows('https://autre.test/a.jpg')).encode()):
             response = self.mutate('post', '/api/taxhub/import', {'cd_ref': 92, 'id_media': 5, 'fk_type_mat_id': 6})
         self.assertEqual(response.status_code, 404)
 
     def test_private_addresses_are_refused_after_resolution(self):
+        """Les adresses privées, après résolution du nom, sont refusées."""
         for address in ('127.0.0.1', '10.0.0.5', '169.254.169.254', '::1', 'fe80::1'):
             with patch.object(self.taxhub, '_addresses', lambda host, a=address: {a}):
                 with self.assertRaises(Exception) as caught:
@@ -310,21 +383,25 @@ class TaxhubSecurityTest(ApiTestCase):
             self.assertEqual(caught.exception.code, 422)
 
     def test_private_network_can_be_allowed(self):
+        """Le réseau privé peut être autorisé par la configuration."""
         self.cfg['allow_private_network'] = True
         with (
             patch.object(self.taxhub, '_addresses', lambda host: {'10.0.0.5'}),
             patch.object(self.taxhub, '_read', lambda url, limit, media=False: (b'ok', 'image/jpeg')),
         ):
-            self.assertEqual(self.run_in_app(lambda: self.taxhub._fetch_media('https://medias.test/a.jpg', 10)),
+            self.assertEqual(
+                self.run_in_app(lambda: self.taxhub._fetch_media('https://medias.test/a.jpg', 10)),
                 (b'ok', 'image/jpeg'),
             )
 
     def test_redirects_are_never_followed(self):
+        """Les redirections ne sont jamais suivies."""
         handler = next(h for h in self.taxhub._opener.handlers if isinstance(h, self.taxhub._NoRedirect))
         self.assertIsNone(handler.redirect_request(None, None, 302, 'Found', {}, 'http://127.0.0.1/'))
         self.assertFalse(any(type(h) is urllib.request.HTTPRedirectHandler for h in self.taxhub._opener.handlers))
 
     def test_content_type_is_checked(self):
+        """Le type de contenu des médias est vérifié."""
         for content_type, status in (('image/jpeg', None), ('application/pdf', None), ('text/html', 422)):
             response = MagicMock()
             response.headers.get_content_type.return_value = content_type
@@ -340,6 +417,7 @@ class TaxhubSecurityTest(ApiTestCase):
                     self.assertEqual(caught.exception.code, status)
 
     def test_preview_is_relayed_with_safe_types(self):
+        """L'aperçu est relayé uniquement pour des types sûrs."""
         rows = self.rows('https://medias.test/a.bin')
         for kind, status in (('image/jpeg', 200), ('application/pdf', 200), ('image/svg+xml', 422), ('audio/ogg', 200)):
             with (
@@ -357,9 +435,19 @@ class TaxhubSecurityTest(ApiTestCase):
             self.assertEqual(self.client.get('/api/taxhub/taxa/92/media/x/preview').status_code, 404)
 
     def test_search_is_cached_and_throttled(self):
+        """La recherche est mise en cache et limitée par compte."""
         calls = []
 
         def fake(url, limit):
+            """Simule `taxhub._get` : enregistre l'adresse appelée.
+
+            Paramètres :
+                url : adresse de l'API TaxHub.
+                limit : taille maximale (ignorée).
+
+            Retourne :
+                une liste JSON vide (octets).
+            """
             calls.append(url)
             return b'[]'
 
@@ -375,6 +463,7 @@ class TaxhubSecurityTest(ApiTestCase):
         self.assertIn('Retry-After', response.headers)
 
     def test_config_validation(self):
+        """La validation de la section `taxhub` refuse les valeurs invalides."""
         from animmalle import config
 
         for bad in ({'media_hosts': 'x'}, {'media_hosts': ['a/b']}, {'allow_private_network': 'oui'}):

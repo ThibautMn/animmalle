@@ -91,12 +91,29 @@ EMOJIS = {
 
 
 class _Inliner(HTMLParser):
+    """Réécrit un HTML nettoyé avec des styles en ligne et des émojis à la place des icônes, pour les messageries."""
+
     def __init__(self):
+        """Initialise les fragments produits et le compteur de cellules ouvertes.
+
+        Retourne :
+            rien.
+        """
         super().__init__()
         self.parts = []
         self.cells = 0
 
     def handle_starttag(self, tag, attrs):
+        """Écrit une balise ouvrante avec son style en ligne (icône remplacée par un émoji, guillemet pour les
+        citations).
+
+        Paramètres :
+            tag : nom de la balise.
+            attrs : liste de couples (attribut, valeur).
+
+        Retourne :
+            rien.
+        """
         attrs = dict(attrs)
         # Après nettoyage, la classe d'un <i> est forcément celle d'une icône : « pi pi-nom ».
         if tag == 'i' and attrs.get('class'):
@@ -118,6 +135,14 @@ class _Inliner(HTMLParser):
             self.parts.append(QUOTE.format('left', '“'))
 
     def handle_endtag(self, tag):
+        """Écrit une balise fermante (rien pour les balises vides).
+
+        Paramètres :
+            tag : nom de la balise.
+
+        Retourne :
+            rien.
+        """
         if tag in VOID:
             return
         if tag in ('th', 'td'):
@@ -127,11 +152,26 @@ class _Inliner(HTMLParser):
         self.parts.append(f'</{tag}>')
 
     def handle_data(self, data):
+        """Écrit du texte, échappé.
+
+        Paramètres :
+            data : texte rencontré.
+
+        Retourne :
+            rien.
+        """
         self.parts.append(escape(data, quote=False))
 
 
 def render(value):
-    """HTML sûr et autonome d'une description, saisie dans l'éditeur riche ou en texte brut."""
+    """HTML sûr et autonome d'une description, saisie dans l'éditeur riche ou en texte brut.
+
+    Paramètres :
+        value : description (HTML ou texte brut), éventuellement vide.
+
+    Retourne :
+        le HTML à styles en ligne, chaîne vide si la description est vide.
+    """
     if not value:
         return ''
     if not HTML_TAG.search(value):

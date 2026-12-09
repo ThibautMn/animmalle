@@ -13,6 +13,11 @@ depends_on = None
 
 
 def upgrade():
+    """Crée la table des compteurs de limitation de débit.
+
+    Retourne :
+        rien.
+    """
     op.create_table('tentative_connexion',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('cle', sa.String(length=80), nullable=False),
@@ -23,5 +28,10 @@ def upgrade():
 
 
 def downgrade():
+    """Supprime la table des compteurs de limitation de débit.
+
+    Retourne :
+        rien.
+    """
     op.drop_index('ix_tentative_connexion_cle_date', table_name='tentative_connexion')
     op.drop_table('tentative_connexion')

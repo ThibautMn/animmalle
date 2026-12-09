@@ -22,7 +22,10 @@ BACKEND = Path(__file__).resolve().parents[1]
 
 
 class SchemaTests(unittest.TestCase):
+    """Tests du schéma : modèles, migrations figées et configuration YAML."""
+
     def test_relationships_and_historical_nullability(self):
+        """Relations des modèles et colonnes nullables héritées de l'historique."""
         configure_mappers()
         self.assertEqual(len(Base.metadata.tables), 16)
         self.assertTrue(OutilFacilitateur.__table__.c.difficulte_id.nullable)
@@ -34,6 +37,7 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(str(Animation.__table__.c.date_modif.server_default.arg), 'CURRENT_DATE')
 
     def test_frozen_migration_matches_models(self):
+        """Les migrations rejouées donnent le même schéma que les modèles."""
         spec = importlib.util.spec_from_file_location('initial', BACKEND / 'migrations/versions/0001_initial.py')
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
@@ -41,6 +45,16 @@ class SchemaTests(unittest.TestCase):
         indexes = []
 
         def create_table(name, *items, **kwargs):
+            """Remplace `op.create_table` : crée la table dans des métadonnées de comparaison.
+
+            Paramètres :
+                name : nom de la table.
+                *items : colonnes et contraintes.
+                **kwargs : options de `Table`.
+
+            Retourne :
+                rien.
+            """
             Table(name, metadata, *items, **kwargs)
 
         with (
@@ -77,7 +91,15 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(expected, {(str(a[0]), a[1], tuple(a[2])) for a in indexes})
 
     def apply_duration_migration(self, metadata, indexes):
-        """Rejoue la migration 0004 sur le schéma gelé de 0001 pour le comparer aux modèles."""
+        """Rejoue la migration 0004 sur le schéma gelé de 0001 pour le comparer aux modèles.
+
+        Paramètres :
+            metadata : métadonnées de comparaison, modifiées en place.
+            indexes : liste des index à comparer, modifiée en place.
+
+        Retourne :
+            rien.
+        """
         spec = importlib.util.spec_from_file_location(
             'duree', BACKEND / 'migrations/versions/0004_duree_sequence_minutes.py'
         )
@@ -86,15 +108,53 @@ class SchemaTests(unittest.TestCase):
         table = metadata.tables['sequence']
 
         def alter_column(_table, name, **kwargs):
+            """Remplace `op.alter_column` : applique la nullabilité aux métadonnées de comparaison.
+
+            Paramètres :
+                _table : nom de la table (non utilisé).
+                name : nom de la colonne.
+                **kwargs : options, dont `nullable`.
+
+            Retourne :
+                rien.
+            """
             table.c[name].nullable = kwargs['nullable']
 
         def drop_index(name, **kwargs):
+            """Remplace `op.drop_index` : retire l'index de la liste de comparaison.
+
+            Paramètres :
+                name : nom de l'index.
+                **kwargs : options (ignorées).
+
+            Retourne :
+                rien.
+            """
             indexes[:] = [item for item in indexes if str(item[0]) != name]
 
         def drop_constraint(name, *args, **kwargs):
+            """Remplace `op.drop_constraint` : retire la contrainte nommée de la table.
+
+            Paramètres :
+                name : nom de la contrainte.
+                *args : arguments de `op.drop_constraint` (ignorés).
+                **kwargs : options (ignorées).
+
+            Retourne :
+                rien.
+            """
             table.constraints.discard(next(c for c in table.constraints if c.name == name))
 
         def drop_column(_table, name):
+            """Remplace `op.drop_column` : retire la colonne de la table.
+
+            Paramètres :
+                _table : nom de la table (non utilisé).
+                name : nom de la colonne.
+
+            Retourne :
+                rien.
+            """
             table._columns.remove(table.c[name])
 
         with (
@@ -109,7 +169,14 @@ class SchemaTests(unittest.TestCase):
             migration.upgrade()
 
     def apply_position_migration(self, metadata):
-        """Rejoue la migration 0007 (position des termes du thésaurus)."""
+        """Rejoue la migration 0007 (position des termes du thésaurus).
+
+        Paramètres :
+            metadata : métadonnées de comparaison, modifiées en place.
+
+        Retourne :
+            rien.
+        """
         spec = importlib.util.spec_from_file_location(
             'position', BACKEND / 'migrations/versions/0007_position_thesaurus.py'
         )
@@ -123,7 +190,15 @@ class SchemaTests(unittest.TestCase):
             migration.upgrade()
 
     def apply_media_migration(self, metadata, indexes):
-        """Rejoue la migration 0008 (séparation de mat_peda en media et outil_facilitateur)."""
+        """Rejoue la migration 0008 (séparation de mat_peda en media et outil_facilitateur).
+
+        Paramètres :
+            metadata : métadonnées de comparaison, modifiées en place.
+            indexes : liste des index à comparer, modifiée en place.
+
+        Retourne :
+            rien.
+        """
         spec = importlib.util.spec_from_file_location(
             'media', BACKEND / 'migrations/versions/0008_separation_media_outil.py'
         )
@@ -131,9 +206,27 @@ class SchemaTests(unittest.TestCase):
         spec.loader.exec_module(migration)
 
         def create_table(name, *items, **kwargs):
+            """Remplace `op.create_table` : crée la table dans des métadonnées de comparaison.
+
+            Paramètres :
+                name : nom de la table.
+                *items : colonnes et contraintes.
+                **kwargs : options de `Table`.
+
+            Retourne :
+                rien.
+            """
             Table(name, metadata, *items, **kwargs)
 
         def drop_table(name):
+            """Remplace `op.drop_table` : retire la table et ses index des éléments de comparaison.
+
+            Paramètres :
+                name : nom de la table.
+
+            Retourne :
+                rien.
+            """
             metadata.remove(metadata.tables[name])
             indexes[:] = [item for item in indexes if item[1] != name]
 
@@ -147,7 +240,15 @@ class SchemaTests(unittest.TestCase):
             migration.upgrade()
 
     def apply_search_migration(self, metadata, indexes):
-        """Rejoue la migration 0013 (colonnes générées `recherche`) : leur SQL doit être celui des modèles."""
+        """Rejoue la migration 0013 (colonnes générées `recherche`) : leur SQL doit être celui des modèles.
+
+        Paramètres :
+            metadata : métadonnées de comparaison, modifiées en place.
+            indexes : liste des index à comparer, modifiée en place.
+
+        Retourne :
+            rien.
+        """
         spec = importlib.util.spec_from_file_location(
             'recherche', BACKEND / 'migrations/versions/0013_index_recherche_replie.py'
         )
@@ -164,13 +265,34 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual((migration.ACCENTED, migration.PLAIN), (search._ACCENTED, search._PLAIN))
 
     def apply_author_migration(self, metadata, indexes):
-        """Rejoue la migration 0017 (compte auteur) ; `utilisateur` (table applicative) n'est qu'une référence."""
+        """Rejoue la migration 0017 (compte auteur) ; `utilisateur` (table applicative) n'est qu'une référence.
+
+        Paramètres :
+            metadata : métadonnées de comparaison, modifiées en place.
+            indexes : liste des index à comparer, modifiée en place.
+
+        Retourne :
+            rien.
+        """
         spec = importlib.util.spec_from_file_location('auteur', BACKEND / 'migrations/versions/0017_auteur_compte.py')
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         Table('utilisateur', metadata, Column('id', Integer, primary_key=True))
 
         def create_foreign_key(name, table, referent, local, remote, **kwargs):
+            """Remplace `op.create_foreign_key` : ajoute la clé étrangère à la table de comparaison.
+
+            Paramètres :
+                name : nom de la contrainte.
+                table : table qui porte la clé.
+                referent : table référencée.
+                local : colonnes locales.
+                remote : colonnes référencées.
+                **kwargs : options de la contrainte (ex. `ondelete`).
+
+            Retourne :
+                rien.
+            """
             metadata.tables[table].append_constraint(
                 ForeignKeyConstraint(local, [f'{referent}.{column}' for column in remote], name=name, **kwargs)
             )
@@ -198,6 +320,7 @@ class SchemaTests(unittest.TestCase):
         engine.dispose()
 
     def test_offline_upgrade_and_downgrade_without_configuration(self):
+        """Les migrations hors ligne n'exigent ni configuration ni connexion."""
         output = io.StringIO()
         config = Config(str(BACKEND / 'alembic.ini'), output_buffer=output)
         with patch('animmalle.config.load_database_url', side_effect=AssertionError('Connexion interdite')):
@@ -213,6 +336,7 @@ class SchemaTests(unittest.TestCase):
         self.assertLess(sql.index('DROP TABLE commentaire'), sql.index('DROP TABLE animation'))
 
     def test_yaml_validation_and_secret_encoding(self):
+        """Validation du YAML et encodage des secrets dans l'URL de connexion."""
         self.assertEqual(CONFIG_PATH, BACKEND.parent / 'installation/config_principal.yaml')
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'config.yaml'
@@ -236,9 +360,18 @@ if __name__ == '__main__':
 
 
 class SchemasEntreesTest(unittest.TestCase):
-    """Corps JSON à petit contrat : messages et clés d'erreur historiques."""
+    """Tests des schémas d'entrée à petit contrat."""
 
     def erreurs(self, schema, data):
+        """Charge des données invalides et renvoie les messages d'erreur.
+
+        Paramètres :
+            schema : schéma Marshmallow.
+            data : données à charger.
+
+        Retourne :
+            les messages d'erreur par champ (échoue si aucune erreur n'est levée).
+        """
         from marshmallow import ValidationError
 
         with self.assertRaises(ValidationError) as ctx:
@@ -246,6 +379,7 @@ class SchemasEntreesTest(unittest.TestCase):
         return ctx.exception.messages
 
     def test_position_banniere(self):
+        """Position de bannière : entier de 0 à 100 requis."""
         from animmalle.schemas import BannerPositionSchema
 
         attendu = {'position': ['Entier entre 0 et 100 requis.']}
@@ -255,6 +389,7 @@ class SchemasEntreesTest(unittest.TestCase):
         self.assertEqual(BannerPositionSchema().load({'position': 0, 'autre': 1}), {'position': 0})
 
     def test_direction(self):
+        """Direction de déplacement : `up` ou `down`."""
         from animmalle.schemas import TagMoveSchema
 
         attendu = {'direction': ['Valeur attendue : up ou down.']}
@@ -264,6 +399,7 @@ class SchemasEntreesTest(unittest.TestCase):
         self.assertEqual(TagMoveSchema().load({'direction': 'up'}), {'direction': 'up'})
 
     def test_import_taxhub(self):
+        """Import TaxHub : `cd_ref` et `id_media` entiers."""
         from animmalle.schemas import TaxhubImportSchema
 
         attendu = {'id_media': ['cd_ref et id_media requis.']}
@@ -272,6 +408,7 @@ class SchemasEntreesTest(unittest.TestCase):
         self.assertEqual(TaxhubImportSchema().load({'cd_ref': 1, 'id_media': 2}), {'cd_ref': 1, 'id_media': 2})
 
     def test_callback_oidc(self):
+        """Retour OpenID : code et vérificateur PKCE valides."""
         from animmalle.schemas import OidcCallbackSchema
 
         bon = 'v' * 43

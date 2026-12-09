@@ -12,6 +12,16 @@ from .headers import register_response_headers
 
 
 def create_app(config_path=CONFIG_PATH, *, engine=None):
+    """Fabrique de l'application Flask : configuration, base, gestionnaires d'erreurs, en-têtes, fichiers,
+    authentification et routes.
+
+    Paramètres :
+        config_path : chemin du YAML central de configuration (par défaut `CONFIG_PATH`).
+        engine : moteur SQLAlchemy déjà créé (tests) ; s'il est absent, il est construit depuis le YAML.
+
+    Retourne :
+        l'application Flask prête à servir.
+    """
     settings = load_settings(config_path)
     app = Flask(__name__, static_folder=None)
     cfg = settings['backend']

@@ -25,9 +25,14 @@ NAME_COLUMNS = ((Animation, 'auteurs'), (Commentaire, 'auteur'))
 
 
 def attach_legacy_authors(db, *, apply=False):
-    """Retourne {'rattaches': {table: lignes}, 'sans_compte': [noms], 'ambigus': [noms]}.
+    """Rattache les animations et commentaires historiques au compte portant exactement le nom de leur auteur.
 
-    Le commit reste à l'appelant.
+    Paramètres :
+        db : session SQLAlchemy ; le commit reste à l'appelant.
+        apply : si vrai, écrit les rattachements ; sinon simple simulation.
+
+    Retourne :
+        {'rattaches': {table : lignes}, 'sans_compte': [noms], 'ambigus': [noms]}.
     """
     owners = {}
     for name, count in db.execute(select(Utilisateur.nom, func.count()).group_by(Utilisateur.nom)):
@@ -59,6 +64,14 @@ def attach_legacy_authors(db, *, apply=False):
 
 
 def main(argv=None):
+    """Point d'entrée en ligne de commande : simulation par défaut, `--apply` pour écrire après sauvegarde.
+
+    Paramètres :
+        argv : arguments de la ligne de commande (par défaut `sys.argv`).
+
+    Retourne :
+        le code de sortie (0).
+    """
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--apply', action='store_true', help='écrire les rattachements (sinon simulation)')
     parser.add_argument('--config', default=str(CONFIG_PATH))

@@ -6,7 +6,10 @@ from base import ApiTestCase
 
 
 class ThesaurusTests(ApiTestCase):
+    """Tests de l'API du thésaurus et des pictogrammes."""
+
     def test_thesaurus_reserved_to_thesaurus_groups(self):
+        """La modification du thésaurus est réservée aux groupes autorisés."""
         auth = self.client.application.extensions['settings']['auth']
         auth['admin_groups'] = ['admin', 'autre']
         auth['thesaurus_groups'] = ['admin']
@@ -24,6 +27,7 @@ class ThesaurusTests(ApiTestCase):
         self.assertEqual(self.mutate('post', '/api/thesaurus', data).status_code, 201)
 
     def test_thesaurus_duplicates_references_and_delete(self):
+        """Doublons, références invalides et suppression des termes."""
         self.assertEqual(
             self.mutate('post', '/api/thesaurus', {'label': 'Tag', 'reference': 'ref.thematiques'}).status_code, 403
         )
@@ -38,9 +42,19 @@ class ThesaurusTests(ApiTestCase):
         self.assertEqual(self.mutate('delete', '/api/thesaurus/1').status_code, 409)
 
     def test_thesaurus_tool_type_code_generated(self):
+        """Le code d'un type d'outil est généré à partir de son libellé."""
         self.login('admin')
 
         def create(label, reference='ref.type_outil'):
+            """Crée un terme par l'API.
+
+            Paramètres :
+                label : libellé du terme.
+                reference : catégorie du terme.
+
+            Retourne :
+                le code généré.
+            """
             response = self.mutate('post', '/api/thesaurus', {'label': label, 'reference': reference})
             self.assertEqual(response.status_code, 201, response.json)
             return response.json['code']
@@ -51,12 +65,18 @@ class ThesaurusTests(ApiTestCase):
         self.assertEqual(create('Forêt', 'ref.thematiques'), '')
 
     def test_thesaurus_move_changes_display_order(self):
+        """Le déplacement d'un terme change l'ordre d'affichage."""
         self.login('admin')
         first = self.mutate('post', '/api/thesaurus', {'label': 'B', 'reference': 'ref.thematiques'}).json
         second = self.mutate('post', '/api/thesaurus', {'label': 'A', 'reference': 'ref.thematiques'}).json
         self.assertEqual(second['position'], first['position'] + 1)
 
         def order():
+            """Ordre d'affichage des termes « A » et « B » de la catégorie des thématiques.
+
+            Retourne :
+                la liste des libellés dans l'ordre de l'API.
+            """
             items = self.client.get('/api/thesaurus?reference=ref.thematiques').json['items']
             return [item['label'] for item in items if item['label'] in ('A', 'B')]
 
@@ -72,9 +92,19 @@ class ThesaurusTests(ApiTestCase):
         self.assertEqual(self.mutate('put', f'/api/thesaurus/{second["id"]}/move', {'direction': 'x'}).status_code, 422)
 
     def test_pictogram_upload_replace_rename_delete(self):
+        """Envoi, remplacement, renommage et suppression d'un pictogramme."""
         png = b'\x89PNG\r\n\x1a\n' + b'0' * 20
 
         def send(data, name='a.png'):
+            """Envoie un pictogramme pour le terme 5.
+
+            Paramètres :
+                data : contenu du fichier (octets).
+                name : nom du fichier.
+
+            Retourne :
+                la réponse de l'API.
+            """
             return self.mutate(
                 'put',
                 '/api/thesaurus/5/pictogram',
@@ -143,6 +173,7 @@ class ThesaurusTests(ApiTestCase):
         )
 
     def test_thesaurus_update_label(self):
+        """Renommage d'un terme."""
         path = '/api/thesaurus/1'
         self.assertEqual(self.mutate('put', path, {'label': 'Renommé'}).status_code, 403)
         self.login('admin')
@@ -159,6 +190,7 @@ class ThesaurusTests(ApiTestCase):
         self.assertEqual(self.mutate('put', path, {'label': 'Autre entrée'}).status_code, 409)
 
     def test_thesaurus_label_cannot_hit_system_images_or_break_paths(self):
+        """Un libellé ne peut ni viser une image système ni sortir du dossier."""
         self.login('admin')
         for label in ('favicon', 'FAVICON', 'user_logo', '.caché', 'a/b', 'a\\b', 'nul\x00', 'tab\t'):
             response = self.mutate('post', '/api/thesaurus', {'label': label, 'reference': 'ref.thematiques'})

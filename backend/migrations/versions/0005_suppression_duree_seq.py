@@ -16,10 +16,20 @@ CONDITION = "(reference = 'ref.duree_seq' OR code = 'ref.duree_seq')"
 
 def upgrade():
     # Par précaution, retirer les éventuelles associations avant les valeurs elles-mêmes.
+    """Supprime les termes de la famille `ref.duree_seq` du thésaurus ainsi que leurs associations.
+
+    Retourne :
+        rien.
+    """
     for table in ('rel_anim_tag', 'rel_mat_peda_thematique'):
         op.execute(f'DELETE FROM {table} WHERE fk_thes_id IN (SELECT id FROM thesaurus WHERE {CONDITION})')
     op.execute(f'DELETE FROM thesaurus WHERE {CONDITION}')
 
 
 def downgrade():
+    """Non supportée : lève NotImplementedError, les termes supprimés ne sont pas restaurés.
+
+    Retourne :
+        rien (les migrations ne peuvent pas toujours être inversées : voir la levée d'erreur).
+    """
     raise NotImplementedError('Les valeurs supprimées du thésaurus ne sont pas restaurées.')

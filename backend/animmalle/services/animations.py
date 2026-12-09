@@ -23,6 +23,14 @@ from .droits import edit_animation
 
 
 def orphan_sequence(key):
+    """Supprime une séquence (et ses liens médias/outils) si plus aucune animation ne l'utilise.
+
+    Paramètres :
+        key : identifiant de la séquence.
+
+    Retourne :
+        rien.
+    """
     if not g.db.scalar(select(RelAnimSequence.id).where(RelAnimSequence.fk_sequence_id == key)):
         g.db.execute(delete(RelMediaSequence).where(RelMediaSequence.fk_sequence_id == key))
         g.db.execute(delete(RelOutilSequence).where(RelOutilSequence.fk_sequence_id == key))
@@ -30,6 +38,16 @@ def orphan_sequence(key):
 
 
 def _check_status_rights(data, item):
+    """Vérifie que l'utilisateur a le droit de poser le statut demandé (validation et archivage réservés aux
+    administrateurs).
+
+    Paramètres :
+        data : données validées de l'animation (clé `statut`).
+        item : animation existante, ou None à la création.
+
+    Retourne :
+        rien ; erreur 403 si le statut n'est pas permis.
+    """
     if data['statut'] == Statut.VALIDEE and not g.is_admin:
         abort(403, description='Seul un administrateur peut valider une animation.')
     # « Archivée » est posé par un administrateur ; l'auteur peut seulement le conserver.
@@ -38,7 +56,19 @@ def _check_status_rights(data, item):
 
 
 def _validate_animation_refs(data, sequences, item):
-    """Toutes les vérifications avant la première écriture ; renvoie les séquences de l'animation et celles soumises."""
+    """Toutes les vérifications avant la première écriture : références du thésaurus, médias, outils, séquences.
+
+    Paramètres :
+        data : données validées de l'animation.
+        sequences : séquences soumises.
+        item : animation existante, ou None à la création.
+
+    Retourne :
+        le couple (identifiants des séquences actuelles, identifiants des séquences soumises).
+
+    Lève :
+        ValidationError si une référence est absente, une séquence dupliquée ou partagée avec une autre animation.
+    """
     reference(data['fk_duree_id'], [REF_DUREE])
     for key in data['tags']:
         reference(key)
@@ -74,6 +104,15 @@ def _validate_animation_refs(data, sequences, item):
 
 def _write_sequences(item, sequences):
     # L'ordre est porté par les identifiants des relations, comme dans l'historique.
+    """Réécrit les séquences d'une animation, avec leurs médias et outils, dans l'ordre soumis.
+
+    Paramètres :
+        item : animation concernée.
+        sequences : séquences validées (modifiées en place : `materiel`, `outils` et `id` sont retirés).
+
+    Retourne :
+        rien.
+    """
     g.db.execute(delete(RelAnimSequence).where(RelAnimSequence.fk_anim_id == item.id))
     for seq in sequences:
         materials = seq.pop('materiel')
@@ -90,6 +129,16 @@ def _write_sequences(item, sequences):
 
 
 def save_animation(data, item=None):
+    """Crée ou met à jour une animation avec ses étiquettes et ses séquences ; supprime les séquences devenues
+    orphelines.
+
+    Paramètres :
+        data : données validées (champs, `tags`, `sequences`), consommées par la fonction.
+        item : animation à modifier, ou None pour en créer une attribuée au compte connecté.
+
+    Retourne :
+        l'animation enregistrée (sans commit : la route valide la transaction).
+    """
     if item is not None:
         edit_animation(item)
     _check_status_rights(data, item)
@@ -116,6 +165,14 @@ def save_animation(data, item=None):
 
 
 def delete_animation(item):
+    """Supprime une animation, ses relations, ses commentaires et ses séquences devenues orphelines.
+
+    Paramètres :
+        item : animation à supprimer (droits d'édition vérifiés ici).
+
+    Retourne :
+        rien.
+    """
     edit_animation(item)
     ids = list(g.db.scalars(select(RelAnimSequence.fk_sequence_id).where(RelAnimSequence.fk_anim_id == item.id)))
     for model in (RelAnimTag, RelAnimSequence):
@@ -127,13 +184,28 @@ def delete_animation(item):
 
 
 def validate_animation(item):
-    """Passe l'animation à « Validée » (droit administrateur vérifié par la route)."""
+    """Passe l'animation à « Validée » (droit administrateur vérifié par la route).
+
+    Paramètres :
+        item : animation à valider.
+
+    Retourne :
+        rien.
+    """
     item.statut = Statut.VALIDEE
     touch(item)
 
 
 def change_author(item, account):
-    """Attribue l'animation à un compte existant (rattachement et nom affiché)."""
+    """Attribue l'animation à un compte existant (rattachement et nom affiché).
+
+    Paramètres :
+        item : animation concernée.
+        account : nouveau compte auteur.
+
+    Retourne :
+        rien.
+    """
     item.fk_auteur_id = account.id
     item.auteurs = account.nom
     touch(item)

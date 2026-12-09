@@ -13,6 +13,11 @@ depends_on = None
 
 
 def upgrade():
+    """Crée la relation animation ↔ outil facilitateur (remplacée ensuite par 0012).
+
+    Retourne :
+        rien.
+    """
     op.create_table(
         'rel_anim_outil',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -28,6 +33,11 @@ def upgrade():
 
 
 def downgrade():
+    """Supprime la relation animation ↔ outil facilitateur.
+
+    Retourne :
+        rien.
+    """
     op.drop_index('ix_rel_anim_outil_fk_outil_id', table_name='rel_anim_outil')
     op.drop_index('ix_rel_anim_outil_fk_anim_id', table_name='rel_anim_outil')
     op.drop_table('rel_anim_outil')

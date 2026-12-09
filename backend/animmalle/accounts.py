@@ -27,18 +27,33 @@ ALREADY_USED = 'Un compte utilise déjà cette adresse.'
 
 
 def now():
-    """Date UTC sans fuseau, comme les colonnes DateTime."""
+    """Date et heure UTC sans fuseau, comme les colonnes DateTime.
+
+    Retourne :
+        un `datetime` naïf en UTC.
+    """
     return datetime.now(UTC).replace(tzinfo=None)
 
 
 def normalize_email(value):
-    """Adresse en minuscules, ou None si elle n'est pas valide."""
+    """Normalise une adresse électronique.
+
+    Paramètres :
+        value : adresse saisie (toute valeur non textuelle est refusée).
+
+    Retourne :
+        l'adresse en minuscules, ou None si elle n'est pas valide.
+    """
     value = value.strip().lower() if isinstance(value, str) else ''
     return value if len(value) <= 254 and RE_EMAIL.match(value) else None
 
 
 def admin_emails():
-    """Adresses de tous les comptes administrateurs (désignés ici ou par l'annuaire)."""
+    """Adresses de tous les comptes administrateurs (désignés ici ou par l'annuaire).
+
+    Retourne :
+        la liste triée des adresses renseignées.
+    """
     return list(
         g.db.scalars(
             select(Utilisateur.email)
@@ -49,7 +64,14 @@ def admin_emails():
 
 
 def author_emails(animation):
-    """Adresses de l'auteur d'une animation : son compte, sinon (ligne historique) les comptes de ce nom."""
+    """Adresses de l'auteur d'une animation : son compte, sinon (ligne historique) les comptes de ce nom.
+
+    Paramètres :
+        animation : animation dont on cherche l'auteur.
+
+    Retourne :
+        la liste des adresses (éventuellement vide).
+    """
     if animation.fk_auteur_id is not None:
         account = g.db.get(Utilisateur, animation.fk_auteur_id)
         return [account.email] if account is not None and account.email else []
@@ -57,7 +79,17 @@ def author_emails(animation):
 
 
 def author_account(data):
-    """Compte désigné par `AuthorSchema` ; refuse un nom inconnu ou porté par plusieurs comptes."""
+    """Compte désigné par `AuthorSchema` ; refuse un nom inconnu ou porté par plusieurs comptes.
+
+    Paramètres :
+        data : données validées contenant `utilisateur_id` ou `auteurs` (nom).
+
+    Retourne :
+        le compte `Utilisateur` désigné.
+
+    Lève :
+        ValidationError si le compte est introuvable ou ambigu.
+    """
     if 'utilisateur_id' in data:
         account = g.db.get(Utilisateur, data['utilisateur_id'])
         if account is None:
@@ -78,7 +110,14 @@ def author_account(data):
 
 
 def emails_by_name(nom):
-    """Adresses des comptes portant ce nom, par lequel les animations sont attribuées."""
+    """Adresses des comptes portant ce nom, par lequel les animations sont attribuées.
+
+    Paramètres :
+        nom : nom d'affichage recherché.
+
+    Retourne :
+        la liste triée des adresses renseignées.
+    """
     return list(
         g.db.scalars(
             select(Utilisateur.email)
@@ -89,10 +128,26 @@ def emails_by_name(nom):
 
 
 def by_email(email):
+    """Cherche un compte par adresse électronique.
+
+    Paramètres :
+        email : adresse déjà normalisée.
+
+    Retourne :
+        le compte `Utilisateur`, ou None.
+    """
     return g.db.scalar(select(Utilisateur).where(Utilisateur.email == email))
 
 
 def external_by_email(value):
+    """Cherche un compte extérieur par adresse électronique.
+
+    Paramètres :
+        value : adresse saisie (normalisée ici).
+
+    Retourne :
+        le compte extérieur, ou None si l'adresse est invalide ou inconnue.
+    """
     email = normalize_email(value)
     return (
         g.db.scalar(select(Utilisateur).where(Utilisateur.origine == 'externe', Utilisateur.email == email))
@@ -102,11 +157,30 @@ def external_by_email(value):
 
 
 def effective_role(account):
+    """Rôle réellement appliqué : administrateur si l'annuaire l'impose, sinon le rôle enregistré.
+
+    Paramètres :
+        account : compte `Utilisateur`.
+
+    Retourne :
+        `administrateur`, `animateur` ou `visiteur`.
+    """
     return ADMIN if account.admin_annuaire else account.role
 
 
 def sync_directory(login, info):
-    """Crée ou met à jour le compte d'une personne authentifiée par l'annuaire ; animateur à la création."""
+    """Crée ou met à jour le compte d'une personne authentifiée par l'annuaire ; animateur à la création.
+
+    Fusionne un éventuel compte extérieur de même adresse, applique le droit administrateur des groupes et
+    rattache les lignes historiques.
+
+    Paramètres :
+        login : identifiant saisi à la connexion.
+        info : identité issue de l'annuaire {name, groups[, email]}.
+
+    Retourne :
+        le compte `Utilisateur` à jour (transaction validée).
+    """
     identifiant = login.strip().lower()[:254]
     email = normalize_email(info.get('email'))
     account = g.db.scalar(
@@ -152,6 +226,12 @@ def attach_legacy_rows(account):
 
     Appelé à chaque connexion par l'annuaire : sans effet s'il ne reste rien à rattacher. Aucune ligne n'est
     rattachée si un autre compte porte le même nom (homonyme), pour ne pas donner les droits au mauvais compte.
+
+    Paramètres :
+        account : compte à qui rattacher les lignes.
+
+    Retourne :
+        rien ; le commit reste à l'appelant.
     """
     if g.db.scalar(select(Utilisateur.id).where(Utilisateur.nom == account.nom, Utilisateur.id != account.id)):
         return
@@ -164,6 +244,15 @@ def attach_legacy_rows(account):
 
 
 def check_external(account, password):
+    """Vérifie le mot de passe d'un compte extérieur et note la date de connexion en cas de succès.
+
+    Paramètres :
+        account : compte extérieur.
+        password : mot de passe saisi.
+
+    Retourne :
+        True si le mot de passe est correct, False sinon (y compris compte sans mot de passe).
+    """
     if not account.mot_de_passe or not check_password_hash(account.mot_de_passe, password):
         return False
     account.derniere_connexion = now()
@@ -172,6 +261,14 @@ def check_external(account, password):
 
 
 def account_dict(account):
+    """Représentation d'un compte pour la liste d'administration.
+
+    Paramètres :
+        account : compte `Utilisateur`.
+
+    Retourne :
+        un dictionnaire sérialisable (identité, rôle effectif, origine, état d'activation, dernière connexion).
+    """
     external = account.origine == 'externe'
     return {
         'id': account.id,
@@ -190,7 +287,15 @@ def account_dict(account):
 
 
 def email_problem(email, account=None):
-    """Motif de refus d'une adresse pour un compte extérieur (`account` : compte modifié), sinon None."""
+    """Motif de refus d'une adresse pour un compte extérieur.
+
+    Paramètres :
+        email : adresse normalisée.
+        account : compte en cours de modification (son adresse actuelle n'est pas un conflit), ou None.
+
+    Retourne :
+        le message de refus (adresse déjà utilisée ou présente dans l'annuaire), sinon None.
+    """
     holder = by_email(email)
     if holder is not None and (account is None or holder.id != account.id):
         return IN_DIRECTORY if holder.origine == 'annuaire' else ALREADY_USED
@@ -200,7 +305,18 @@ def email_problem(email, account=None):
 
 
 def check_identity(data, account=None):
-    """Valide l'adresse et le nom d'un compte extérieur et renvoie les valeurs normalisées."""
+    """Valide l'adresse et le nom d'un compte extérieur et renvoie les valeurs normalisées.
+
+    Paramètres :
+        data : données validées contenant `email` et `nom`.
+        account : compte modifié (None pour une création).
+
+    Retourne :
+        le couple (nom, adresse) normalisés.
+
+    Lève :
+        ValidationError si l'adresse ou le nom est invalide ou déjà pris.
+    """
     email = normalize_email(data['email'])
     if not email:
         raise ValidationError({'email': ['Adresse mail invalide.']})
@@ -225,6 +341,13 @@ def rename(account, nom):
 
     Les lignes rattachées suivent toujours ; les lignes historiques (sans compte) ne suivent que si aucun
     autre compte ne porte l'ancien nom.
+
+    Paramètres :
+        account : compte à renommer.
+        nom : nouveau nom.
+
+    Retourne :
+        rien ; le commit reste à l'appelant.
     """
     old = account.nom
     account.nom = nom
@@ -239,7 +362,14 @@ def rename(account, nom):
 
 
 def has_legacy_rows(nom):
-    """Des animations ou commentaires non rattachés à un compte portent-ils ce nom ?"""
+    """Indique si des animations ou commentaires non rattachés à un compte portent ce nom.
+
+    Paramètres :
+        nom : nom d'auteur recherché.
+
+    Retourne :
+        True s'il reste au moins une ligne historique de ce nom.
+    """
     return bool(
         g.db.scalar(select(exists().where(Animation.fk_auteur_id.is_(None), Animation.auteurs == nom)))
         or g.db.scalar(select(exists().where(Commentaire.fk_auteur_id.is_(None), Commentaire.auteur == nom)))
@@ -248,7 +378,15 @@ def has_legacy_rows(nom):
 
 def refuse_homonym(identifiant, nom):
     """Refuse la connexion d'un compte de l'annuaire dont le nom, qui désigne encore des lignes historiques,
-    est porté par un autre compte : les droits sur ces lignes iraient au premier connecté."""
+    est porté par un autre compte : les droits sur ces lignes iraient au premier connecté.
+
+    Paramètres :
+        identifiant : identifiant de l'annuaire de la personne qui se connecte.
+        nom : nom d'affichage de cette personne.
+
+    Retourne :
+        rien ; lève une erreur 403 en cas d'homonymie.
+    """
     other = g.db.scalar(
         select(Utilisateur.id).where(
             Utilisateur.nom == nom,
@@ -263,7 +401,16 @@ def refuse_homonym(identifiant, nom):
 
 
 def send_password_link(account, invitation=False, background=False):
-    """Génère un nouveau lien à usage unique, l'enregistre puis l'envoie ; renvoie l'état de l'envoi."""
+    """Génère un nouveau lien à usage unique, l'enregistre puis l'envoie par courriel.
+
+    Paramètres :
+        account : compte extérieur destinataire.
+        invitation : True pour un message d'invitation (validité plus longue), False pour une réinitialisation.
+        background : envoie en arrière-plan, pour que la durée de la réponse ne révèle pas l'existence du compte.
+
+    Retourne :
+        l'état de l'envoi renvoyé par le module de notifications ; erreur 409 si le compte vient de l'annuaire.
+    """
     if account.origine != 'externe':
         abort(409, description='Le mot de passe de ce compte est géré par l’annuaire.')
     hours = INVITATION_HOURS if invitation else RESET_HOURS
@@ -293,11 +440,27 @@ def send_password_link(account, invitation=False, background=False):
 
 
 def token_hash(token):
+    """Empreinte d'un jeton (seule l'empreinte est stockée en base).
+
+    Paramètres :
+        token : jeton transmis à l'utilisateur.
+
+    Retourne :
+        l'empreinte SHA-256 en hexadécimal.
+    """
     return hashlib.sha256(token.encode('utf-8')).hexdigest()
 
 
 def set_password(token, password):
-    """Consomme un lien valide et enregistre le mot de passe ; False si le lien est inconnu ou expiré."""
+    """Consomme un lien valide et enregistre le mot de passe ; les sessions ouvertes sont invalidées.
+
+    Paramètres :
+        token : jeton reçu par courriel.
+        password : nouveau mot de passe en clair.
+
+    Retourne :
+        True si le lien était valable, False s'il est inconnu ou expiré.
+    """
     changed = g.db.execute(
         update(Utilisateur)
         .where(

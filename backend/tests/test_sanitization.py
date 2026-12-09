@@ -15,8 +15,14 @@ INTERDITS = ('<script', 'onerror', 'javascript:', '<img', 'position')
 
 
 class SanitizationTests(ApiTestCase):
+    """Tests du nettoyage du contenu riche stocké ou saisi."""
+
     def seed(self):
-        """Lignes insérées directement en base, comme une restauration du dump historique."""
+        """Insère directement en base des contenus dangereux, comme une restauration du dump historique.
+
+        Retourne :
+            rien.
+        """
         with self.db() as db:
             db.add(
                 Animation(
@@ -55,12 +61,21 @@ class SanitizationTests(ApiTestCase):
             db.commit()
 
     def assertClean(self, payload):
+        """Vérifie qu'une réponse ne contient aucun vecteur d'attaque mais garde le texte légitime.
+
+        Paramètres :
+            payload : contenu de la réponse (converti en texte).
+
+        Retourne :
+            rien.
+        """
         text = str(payload)
         for vector in INTERDITS:
             self.assertNotIn(vector, text)
         self.assertIn('Bonjour', text)
 
     def test_stored_content_is_sanitized_on_output(self):
+        """Un contenu stocké dangereux est nettoyé à la sortie de toutes les routes."""
         self.seed()
         self.assertClean(self.client.get('/api/animations/hist1').json)
         self.assertClean(self.client.get('/api/sequences').json)
@@ -68,6 +83,7 @@ class SanitizationTests(ApiTestCase):
         self.assertClean(self.client.get('/api/outils/900').json)
 
     def test_plain_text_is_unchanged_and_sanitizing_is_idempotent(self):
+        """Le texte brut est inchangé et le nettoyage est idempotent."""
         plain = 'a < b & c\n\nsecond <img src=x> paragraphe'
         self.assertEqual(sanitize_rich(plain), plain)
         self.assertEqual(sanitize_rich(''), '')
@@ -77,6 +93,7 @@ class SanitizationTests(ApiTestCase):
         self.assertEqual(sanitize_rich(clean), clean)
 
     def test_cleanup_command_is_dry_run_by_default(self):
+        """La commande de nettoyage est une simulation par défaut."""
         self.seed()
         with self.db() as db:
             expected = {'animation': 1, 'sequence': 1, 'media': 1, 'outil_facilitateur': 1}

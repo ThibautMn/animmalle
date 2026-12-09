@@ -12,6 +12,15 @@ DUMP_PATH = Path(__file__).resolve().parents[2] / 'installation/dump_bdd/bdd.dum
 
 
 def read_dump(path=DUMP_PATH):
+    """Lit les tables d'un dump SQL MariaDB (CREATE TABLE et INSERT) sans exécuter de SQL.
+
+    Paramètres :
+        path : chemin du dump.
+
+    Retourne :
+        un dictionnaire {table : liste de lignes (dictionnaires colonne → valeur)} ; lève ValueError si le format
+        n'est pas pris en charge.
+    """
     sql = Path(path).read_text(encoding='utf-8')
     schemas = {
         match[1]: re.findall(r'^  `([^`]+)`', match[2], re.M)
@@ -70,6 +79,15 @@ def read_dump(path=DUMP_PATH):
 
 
 def audit(path=DUMP_PATH):
+    """Affiche des agrégats du dump (lignes, identifiants, NULL, orphelins, doublons de liaison, statuts).
+
+    Paramètres :
+        path : chemin du dump.
+
+    Retourne :
+        les tables lues (voir `read_dump`) ; lève ValueError si une référence est orpheline ou un couple de liaison
+        dupliqué.
+    """
     tables = read_dump(path)
     for name, rows in tables.items():
         nulls = (
@@ -107,6 +125,14 @@ def audit(path=DUMP_PATH):
 
 def validate_models(tables):
     # Import facultatif : exécuter avec PYTHONPATH=backend et les dépendances installées.
+    """Vérifie que les lignes du dump sont compatibles avec les modèles (tables, colonnes, NULL, longueurs, dates).
+
+    Paramètres :
+        tables : tables lues par `read_dump`.
+
+    Retourne :
+        rien ; lève ValueError en cas d'incompatibilité.
+    """
     from sqlalchemy import Date, String
 
     from animmalle.models import APPLICATION_TABLES, Base

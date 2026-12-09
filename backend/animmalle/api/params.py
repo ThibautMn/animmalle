@@ -21,7 +21,16 @@ class TaggedQuery:
 
 
 def track(kind, resource=None, key=None):
-    """Enregistre un événement d'usage ; un échec ne doit jamais bloquer la requête."""
+    """Enregistre un événement d'usage ; un échec ne doit jamais bloquer la requête.
+
+    Paramètres :
+        kind : type d'événement (connexion, consultation, téléchargement).
+        resource : type de ressource concernée, ou None.
+        key : identifiant de la ressource, ou None.
+
+    Retourne :
+        rien.
+    """
     try:
         g.db.add(EvenementUsage(type=kind, ressource=resource, ressource_id=None if key is None else str(key)))
         g.db.commit()
@@ -31,16 +40,42 @@ def track(kind, resource=None, key=None):
 
 
 def payload(schema):
+    """Lit et valide le corps JSON de la requête.
+
+    Paramètres :
+        schema : schéma Marshmallow de validation.
+
+    Retourne :
+        les données validées ; une `ValidationError` devient une réponse 422.
+    """
     return schema.load(request.get_json())
 
 
 def lenient_payload(schema):
-    """Corps JSON absent, illisible ou non objet : traité comme `{}` (les champs manquants sont alors signalés)."""
+    """Corps JSON absent, illisible ou non objet : traité comme `{}` (les champs manquants sont alors signalés).
+
+    Paramètres :
+        schema : schéma Marshmallow de validation.
+
+    Retourne :
+        les données validées.
+    """
     data = request.get_json(silent=True)
     return schema.load(data if isinstance(data, dict) else {})
 
 
 def integer_arg(name, default, minimum=1, maximum=1000000):
+    """Paramètre de requête entier borné.
+
+    Paramètres :
+        name : nom du paramètre.
+        default : valeur par défaut si le paramètre est absent.
+        minimum : borne minimale incluse.
+        maximum : borne maximale incluse.
+
+    Retourne :
+        l'entier ; `ValidationError` si la valeur n'est pas un entier ou sort des bornes.
+    """
     value = request.args.get(name, str(default))
     try:
         number = int(value)
@@ -52,7 +87,11 @@ def integer_arg(name, default, minimum=1, maximum=1000000):
 
 
 def sort_args():
-    """Tri demandé par `tri` (nom|date) et `ordre` (asc|desc) ; None sans tri explicite."""
+    """Tri demandé par `tri` (nom|date) et `ordre` (asc|desc).
+
+    Retourne :
+        le couple (mode, décroissant), ou None sans tri explicite ; `ValidationError` si une valeur est invalide.
+    """
     mode = request.args.get('tri')
     if mode is None:
         return None
@@ -65,7 +104,16 @@ def sort_args():
 
 
 def apply_sort(query, model, name_column):
-    """Remplace l'ordre de la requête selon `tri`/`ordre` (date = date de dernière modification)."""
+    """Remplace l'ordre de la requête selon `tri`/`ordre` (date = date de dernière modification).
+
+    Paramètres :
+        query : requête SQLAlchemy.
+        model : modèle de la table triée.
+        name_column : colonne du nom, utilisée pour le tri par nom et en second critère.
+
+    Retourne :
+        la requête, réordonnée si un tri est demandé.
+    """
     choice = sort_args()
     if choice is None:
         return query
@@ -76,6 +124,14 @@ def apply_sort(query, model, name_column):
 
 
 def id_args(name):
+    """Identifiants entiers positifs d'un paramètre de requête répété.
+
+    Paramètres :
+        name : nom du paramètre.
+
+    Retourne :
+        l'ensemble des identifiants ; `ValidationError` si une valeur est invalide.
+    """
     result = []
     for value in request.args.getlist(name):
         try:
@@ -89,23 +145,60 @@ def id_args(name):
 
 
 def page_args(default_size, max_size):
-    """Page et taille de page demandées (`page`, `page_size`)."""
+    """Page et taille de page demandées (`page`, `page_size`).
+
+    Paramètres :
+        default_size : taille de page par défaut.
+        max_size : taille de page maximale.
+
+    Retourne :
+        le couple (page, taille).
+    """
     return integer_arg('page', 1), integer_arg('page_size', default_size, maximum=max_size)
 
 
 def count_rows(query):
+    """Nombre de lignes d'une requête, sans tenir compte de son ordre.
+
+    Paramètres :
+        query : requête SQLAlchemy.
+
+    Retourne :
+        le nombre de lignes.
+    """
     return g.db.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
 
 
 def paginate_query(query, dump, default_size=50, max_size=200):
-    """Page demandée d'une requête SQL ; `dump` sérialise chaque ligne de la page."""
+    """Page demandée d'une requête SQL.
+
+    Paramètres :
+        query : requête SQLAlchemy.
+        dump : fonction qui sérialise chaque ligne de la page.
+        default_size : taille de page par défaut.
+        max_size : taille de page maximale.
+
+    Retourne :
+        {'items', 'total', 'page', 'page_size'}.
+    """
     page, size = page_args(default_size, max_size)
     rows = g.db.execute(query.offset((page - 1) * size).limit(size)).all()
     return {'items': [dump(row) for row in rows], 'total': count_rows(query), 'page': page, 'page_size': size}
 
 
 def filter_reference(query, column, include_arg, exclude_arg, filtered=True):
-    """Filtre « inclus / exclus » d'une colonne de référence ; l'exclusion conserve les lignes où elle est NULL."""
+    """Filtre « inclus / exclus » d'une colonne de référence ; l'exclusion conserve les lignes où elle est NULL.
+
+    Paramètres :
+        query : requête SQLAlchemy.
+        column : colonne de référence filtrée.
+        include_arg : paramètre de requête des valeurs à inclure.
+        exclude_arg : paramètre de requête des valeurs à exclure.
+        filtered : si faux, la requête est rendue telle quelle.
+
+    Retourne :
+        la requête filtrée.
+    """
     if not filtered:
         return query
     included = id_args(include_arg)
@@ -121,6 +214,12 @@ def statut_args(name):
     """Statuts du paramètre `name` (`statut` ou `non_statut`) ; ensemble vide si absent.
 
     Une valeur non entière donne « Entier requis. », un entier qui n'est pas un statut « Valeur hors limites. ».
+
+    Paramètres :
+        name : nom du paramètre.
+
+    Retourne :
+        l'ensemble des statuts demandés.
     """
     try:
         values = {int(value) for value in request.args.getlist(name)}
@@ -132,7 +231,16 @@ def statut_args(name):
 
 
 def neighbors(rows, key, brief=lambda row: row[0]):
-    """Voisins de `key` dans `rows` (tuples dont le premier élément est l'identifiant) ; `brief` met en forme."""
+    """Voisins de `key` dans `rows`.
+
+    Paramètres :
+        rows : tuples dont le premier élément est l'identifiant, dans l'ordre d'affichage.
+        key : identifiant recherché.
+        brief : fonction qui met en forme un voisin (identifiant nu par défaut).
+
+    Retourne :
+        {'found', 'position', 'total', 'previous', 'next'}.
+    """
     position = next((index for index, row in enumerate(rows) if row[0] == key), None)
     if position is None:
         return {'found': False, 'previous': None, 'next': None, 'position': None, 'total': len(rows)}
@@ -146,7 +254,14 @@ def neighbors(rows, key, brief=lambda row: row[0]):
 
 
 def multipart_data(schema):
-    """Corps JSON, ou multipart avec le champ `data` (JSON) et un fichier optionnel `file`."""
+    """Corps JSON, ou multipart avec le champ `data` (JSON) et un fichier optionnel `file`.
+
+    Paramètres :
+        schema : schéma Marshmallow de validation.
+
+    Retourne :
+        les données validées ; `ValidationError` si `data` n'est pas un objet JSON.
+    """
     if request.mimetype == 'multipart/form-data':
         try:
             data = json.loads(request.form.get('data', ''))
@@ -157,6 +272,14 @@ def multipart_data(schema):
 
 
 def upload_file(item):
+    """Enregistre le fichier multipart `file` d'un média ou d'un outil.
+
+    Paramètres :
+        item : média ou outil à compléter.
+
+    Retourne :
+        l'élément mis à jour ; erreur 422 si le champ `file` est absent.
+    """
     file = request.files.get('file')
     if not file:
         abort(422, description='Champ multipart file requis.')

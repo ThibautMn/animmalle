@@ -12,10 +12,26 @@ from .storage import atomic_write, paths
 
 
 def render(content):
+    """Convertit le Markdown d'une page en HTML nettoyé.
+
+    Paramètres :
+        content : texte Markdown.
+
+    Retourne :
+        le HTML sûr.
+    """
     return nh3.clean(markdown.markdown(content), link_rel='noopener noreferrer')
 
 
 def page_directory(name):
+    """Dossier d'une page, après validation de son nom (aucun chemin n'échappe au dossier des pages).
+
+    Paramètres :
+        name : nom de la page (lettres, chiffres, `_` et `-`).
+
+    Retourne :
+        le chemin du dossier ; erreur 404 si le nom est invalide.
+    """
     if not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', name):
         abort(404)
     root = paths()['pages']
@@ -26,6 +42,14 @@ def page_directory(name):
 
 
 def read_page(name):
+    """Lit la version courante d'une page.
+
+    Paramètres :
+        name : nom de la page.
+
+    Retourne :
+        {'name', 'contenu' (Markdown), 'html'} ; erreur 404 si la page n'existe pas.
+    """
     directory = page_directory(name)
     source = directory / 'current.md'
     if source.is_file() and source.resolve().is_relative_to(directory):
@@ -35,6 +59,15 @@ def read_page(name):
 
 
 def write_page(name, content):
+    """Enregistre une page ; l'ancienne version est conservée comme révision datée.
+
+    Paramètres :
+        name : nom de la page.
+        content : nouveau contenu Markdown.
+
+    Retourne :
+        la page enregistrée (voir `read_page`).
+    """
     directory = page_directory(name)
     directory.mkdir(parents=True, exist_ok=True)
     try:

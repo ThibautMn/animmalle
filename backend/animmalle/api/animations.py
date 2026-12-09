@@ -44,7 +44,15 @@ bp = Blueprint('animations', __name__)
 
 
 def animation_content_matches(pattern):
-    """Le motif figure dans les informations générales, une séquence, un outil ou un média de l'animation."""
+    """Condition SQL : le motif figure dans les informations générales, une séquence, un outil ou un média de
+    l'animation.
+
+    Paramètres :
+        pattern : motif produit par `search.like_pattern`.
+
+    Retourne :
+        une expression SQLAlchemy utilisable dans un `where` sur `Animation`.
+    """
     in_sequence = (
         select(RelAnimSequence.id)
         .join(Sequence, Sequence.id == RelAnimSequence.fk_sequence_id)
@@ -68,7 +76,14 @@ def animation_content_matches(pattern):
 
 
 def tags_by_animation(ids):
-    """Identifiants des tags de chacune des animations `ids`, dans l'ordre d'enregistrement."""
+    """Identifiants des tags de chacune des animations, dans l'ordre d'enregistrement.
+
+    Paramètres :
+        ids : identifiants d'animations.
+
+    Retourne :
+        un dictionnaire {identifiant d'animation : liste d'identifiants de tags}.
+    """
     result = {key: [] for key in ids}
     if ids:
         for anim_id, tag_id in g.db.execute(
@@ -83,10 +98,15 @@ def tags_by_animation(ids):
 def animation_query(deep=False, filtered=True):
     """Requête filtrée de la liste, partagée avec la navigation précédente/suivante.
 
-    Retourne `TaggedQuery` : lignes (animation, `matched`), `matched` valant 0 sans tags demandés.
+    Lit les paramètres de la requête HTTP (`auteur`, `statut`, `non_statut`, `q`, `duree_min`, `duree_max`, `tag`,
+    `non_tag`, tri).
 
-    `deep` étend la recherche texte à tout le contenu (séquences, outils et médias rattachés) ;
-    `filtered=False` ne conserve que la recherche texte et la visibilité (compteurs de la recherche générale).
+    Paramètres :
+        deep : étend la recherche texte à tout le contenu (séquences, outils et médias rattachés).
+        filtered : si faux, ne conserve que la recherche texte et la visibilité (compteurs de la recherche générale).
+
+    Retourne :
+        un `TaggedQuery` : lignes (animation, `matched`), `matched` valant 0 sans tags demandés.
     """
     query = (
         select(Animation)
@@ -159,6 +179,14 @@ def animation_query(deep=False, filtered=True):
 
 @bp.get('/animations')
 def animations():
+    """Liste paginée des animations visibles, avec tags, durée totale, pertinence et bornes de durée.
+
+    Paramètres (requête) :
+        page, page_size : pagination ; filtres de `animation_query`.
+
+    Retourne :
+        {'items', 'total', 'page', 'page_size', 'duree_min', 'duree_max'}.
+    """
     listed = animation_query()
     page, size = page_args(50, 200)
     total = count_rows(listed.query)
@@ -218,7 +246,12 @@ def animations():
 
 @bp.get('/home')
 def home():
-    """Encarts de la page d'accueil : derniers commentaires et animations, animations à valider (admins)."""
+    """Encarts de la page d'accueil : dernière animation, derniers commentaires, animations à valider (admins) ou
+    les siennes.
+
+    Retourne :
+        {'latest', 'comments', 'to_validate', 'mine'} (la clé non applicable vaut None).
+    """
     visible = svc.visible_animations()
     recent = (Animation.date_modif.desc().nulls_last(), Animation.titre)
     latest = (
@@ -274,6 +307,9 @@ def sequences_list():
 
     Filtres : `type` (partie), `approche`, `modalite` (identifiants, OU au sein d'un filtre)
     et `q` répété (ET) sur le titre, les textes et les libellés de référence.
+
+    Retourne :
+        {'items', 'total', 'page', 'page_size'} ; les séquences identiques ne sont listées qu'une fois.
     """
     type_alias, approach_alias, modality_alias = (aliased(Thesaurus) for _ in range(3))
     query = (
@@ -340,13 +376,28 @@ def sequences_list():
 
 @bp.get('/animations/<key>/neighbors')
 def animation_neighbors(key):
-    """Animations voisines de `key` dans la liste filtrée (mêmes paramètres que /animations)."""
+    """Animations voisines de `key` dans la liste filtrée (mêmes paramètres que /animations).
+
+    Paramètres :
+        key : identifiant de l'animation (dans l'URL).
+
+    Retourne :
+        les voisins précédent et suivant ({id, titre}).
+    """
     query = animation_query().query.with_only_columns(Animation.id, Animation.titre)
     return neighbors(g.db.execute(query).all(), key, lambda row: {'id': row[0], 'titre': row[1]})
 
 
 @bp.get('/animations/<key>')
 def animation(key):
+    """Fiche complète d'une animation lisible par l'utilisateur ; la consultation est comptée.
+
+    Paramètres :
+        key : identifiant de l'animation (dans l'URL).
+
+    Retourne :
+        l'animation sérialisée.
+    """
     item = svc.read_animation(key)
     result = svc.animation_dict(item)
     track(EVENT_CONSULTATION, RESSOURCE_ANIMATION, item.id)
@@ -354,13 +405,27 @@ def animation(key):
 
 
 def notify_pending(item):
-    """Après enregistrement : prévient les administrateurs si l'animation est « À valider »."""
+    """Après enregistrement : prévient les administrateurs si l'animation est « À valider ».
+
+    Paramètres :
+        item : animation enregistrée.
+
+    Retourne :
+        rien.
+    """
     if item.statut == Statut.A_VALIDER:
         notifications.animation_pending(acc.admin_emails(), item.id, item.titre, item.auteurs, item.description)
 
 
 @bp.post('/animations')
 def create_animation():
+    """Crée une animation attribuée au compte connecté.
+
+    Corps JSON : voir `AnimationSchema`.
+
+    Retourne :
+        l'animation créée, code 201.
+    """
     item = svc.save_animation(payload(AnimationSchema()))
     result = svc.animation_dict(item)
     g.db.commit()
@@ -370,6 +435,16 @@ def create_animation():
 
 @bp.put('/animations/<key>')
 def update_animation(key):
+    """Modifie une animation ; prévient les administrateurs lors du passage de « Brouillon » à « À valider ».
+
+    Paramètres :
+        key : identifiant de l'animation (dans l'URL).
+
+    Corps JSON : voir `AnimationSchema`.
+
+    Retourne :
+        l'animation mise à jour.
+    """
     item = svc.get(Animation, key)
     previous = item.statut
     item = svc.save_animation(payload(AnimationSchema()), item)
@@ -383,6 +458,14 @@ def update_animation(key):
 
 @bp.delete('/animations/<key>')
 def remove_animation(key):
+    """Supprime une animation.
+
+    Paramètres :
+        key : identifiant de l'animation (dans l'URL).
+
+    Retourne :
+        une réponse vide, code 204.
+    """
     svc.delete_animation(svc.get(Animation, key))
     g.db.commit()
     return '', 204
@@ -390,6 +473,14 @@ def remove_animation(key):
 
 @bp.post('/animations/<key>/validate')
 def validate_animation(key):
+    """Valide une animation (administrateurs uniquement).
+
+    Paramètres :
+        key : identifiant de l'animation (dans l'URL).
+
+    Retourne :
+        l'animation validée.
+    """
     require_admin()
     item = svc.get(Animation, key)
     svc.validate_animation(item)
@@ -399,6 +490,16 @@ def validate_animation(key):
 
 @bp.put('/animations/<key>/author')
 def change_author(key):
+    """Attribue l'animation à un autre compte (administrateurs uniquement).
+
+    Paramètres :
+        key : identifiant de l'animation (dans l'URL).
+
+    Corps JSON : `utilisateur_id` ou `auteurs` (nom exact).
+
+    Retourne :
+        l'animation mise à jour.
+    """
     require_admin()
     data = payload(AuthorSchema())
     item = svc.get(Animation, key)
@@ -409,6 +510,14 @@ def change_author(key):
 
 @bp.get('/animations/<key>/comments')
 def comments(key):
+    """Commentaires d'une animation, du plus ancien au plus récent.
+
+    Paramètres :
+        key : identifiant de l'animation (dans l'URL).
+
+    Retourne :
+        {'items': commentaires}.
+    """
     svc.read_animation(key)
     return {
         'items': CommentSchema(many=True).dump(
@@ -421,6 +530,16 @@ def comments(key):
 
 @bp.post('/animations/<key>/comments')
 def add_comment(key):
+    """Ajoute un commentaire ; le créateur de l'animation en est prévenu, sauf s'il en est l'auteur.
+
+    Paramètres :
+        key : identifiant de l'animation (dans l'URL).
+
+    Corps JSON : commentaire.
+
+    Retourne :
+        le commentaire créé, code 201.
+    """
     animation = svc.read_animation(key)
     item = svc.add_comment(animation, payload(CommentSchema()))
     g.db.commit()
@@ -435,13 +554,29 @@ def add_comment(key):
 
 @bp.delete('/animations/<key>/comments/<int:comment_id>')
 def remove_comment(key, comment_id):
+    """Supprime un commentaire (son auteur ou un administrateur).
+
+    Paramètres :
+        key : identifiant de l'animation (dans l'URL).
+        comment_id : identifiant du commentaire (dans l'URL).
+
+    Retourne :
+        une réponse vide, code 204.
+    """
     svc.remove_comment(key, comment_id)
     g.db.commit()
     return '', 204
 
 
 def known_authors(prefix):
-    """Auteurs connus dont le nom commence par `prefix` (sans accents ni casse), sans exposer l'annuaire complet."""
+    """Auteurs connus dont le nom commence par `prefix` (sans accents ni casse), sans exposer l'annuaire complet.
+
+    Paramètres :
+        prefix : début du nom saisi.
+
+    Retourne :
+        la liste (100 au plus) des noms d'auteurs d'animations visibles.
+    """
     prefix = finder.fold(prefix)
     names = g.db.scalars(
         select(Animation.auteurs).where(svc.visible_animations()).distinct().order_by(Animation.auteurs)
@@ -451,11 +586,28 @@ def known_authors(prefix):
 
 @bp.get('/authors')
 def authors():
+    """Autocomplétion des auteurs d'animations.
+
+    Paramètres (requête) :
+        q : début du nom.
+
+    Retourne :
+        {'items': noms}.
+    """
     return {'items': known_authors(request.args.get('q', ''))}
 
 
 @bp.get('/users')
 def users():
+    """Autocomplétion des personnes à qui attribuer une fiche (administrateurs uniquement) : annuaire ou auteurs
+    connus, plus comptes extérieurs.
+
+    Paramètres (requête) :
+        q : début du nom (2 à 100 caractères).
+
+    Retourne :
+        {'items': noms triés, 'source': `directory` ou `authors`}.
+    """
     require_admin()
     prefix = request.args.get('q', '').strip()
     if not 2 <= len(prefix) <= 100:
@@ -476,6 +628,14 @@ def users():
 
 @bp.get('/animations/<key>/download')
 def export_animation(key):
+    """Télécharge la fiche d'une animation (Word ou PDF).
+
+    Paramètres :
+        key : identifiant de l'animation (dans l'URL).
+
+    Retourne :
+        le fichier généré, envoyé comme pièce jointe.
+    """
     item = svc.read_animation(key)
     return send_kit(
         item, kit.animation_fiche(item), item.titre, 'animation', RESSOURCE_ANIMATION, formats=('docx', 'pdf')

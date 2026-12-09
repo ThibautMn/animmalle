@@ -26,13 +26,32 @@ class OdtBuilder:
     """
 
     def __init__(self):
+        """Initialise la liste des images embarquées et le compteur de tableaux.
+
+        Retourne :
+            rien.
+        """
         self.entries = {}  # chemin de l'archive -> (octets, type MIME)
         self._ids = count(1)
 
     def next_id(self):
+        """Numéro suivant pour nommer un tableau (`Bloc1`, `Outil2`…).
+
+        Retourne :
+            un entier croissant à partir de 1.
+        """
         return next(self._ids)
 
     def frame(self, path, size='0.55cm'):
+        """Image carrée embarquée (pictogramme PNG), placée dans le texte.
+
+        Paramètres :
+            path : fichier PNG.
+            size : côté de l'image, avec son unité.
+
+        Retourne :
+            le fragment XML du cadre, ou chaîne vide si le fichier est illisible.
+        """
         name = f'Pictures/p{hashlib.sha1(path.name.encode()).hexdigest()[:12]}.png'
         try:
             self.entries.setdefault(name, (path.read_bytes(), 'image/png'))
@@ -44,6 +63,14 @@ class OdtBuilder:
         """Haut de la bande d'une séquence : pastille numérotée puis nom de la partie, écrit de bas en haut.
 
         Dessiné en image pour un rendu identique dans Writer, Word et le PDF.
+
+        Paramètres :
+            number : numéro de la séquence.
+            label : nom de la partie (type de séquence).
+            color : couleur de la séquence.
+
+        Retourne :
+            le fragment XML du cadre.
         """
         data = rail_image(number, label, color)
         name = f'Pictures/r{hashlib.sha1(data).hexdigest()[:12]}.png'
@@ -53,7 +80,15 @@ class OdtBuilder:
         )
 
     def thumbnail(self, data, width_cm=4.0):
-        """Vignette JPEG (octets) recadrée au format 4:3 exact : toutes ont la même hauteur."""
+        """Vignette JPEG recadrée au format 4:3 exact : toutes ont la même hauteur.
+
+        Paramètres :
+            data : image JPEG (octets).
+            width_cm : largeur d'affichage, en centimètres.
+
+        Retourne :
+            le fragment XML du cadre.
+        """
         with Image.open(io.BytesIO(data)) as picture:
             picture = picture.convert('RGB')
             width, height = picture.size
@@ -73,6 +108,18 @@ class OdtBuilder:
 
     @staticmethod
     def _frame(name, width, height, title='', style='Image'):
+        """Fragment XML d'un cadre image placé dans le texte.
+
+        Paramètres :
+            name : chemin de l'image dans l'archive.
+            width : largeur, avec son unité.
+            height : hauteur, avec son unité.
+            title : texte alternatif.
+            style : nom du style de cadre.
+
+        Retourne :
+            le fragment XML.
+        """
         return (
             f'<draw:frame draw:style-name="{style}" text:anchor-type="as-char" '
             f'svg:width="{width}" svg:height="{height}">'
@@ -84,6 +131,14 @@ class OdtBuilder:
 
 @cache
 def bold_font(size):
+    """Police grasse disponible sur le système (repli sur la police par défaut de Pillow).
+
+    Paramètres :
+        size : taille en pixels.
+
+    Retourne :
+        la police (mise en cache).
+    """
     for name in ('LiberationSans-Bold.ttf', 'DejaVuSans-Bold.ttf', 'Arial Bold.ttf'):
         try:
             return ImageFont.truetype(name, size)
@@ -93,7 +148,16 @@ def bold_font(size):
 
 
 def rail_image(number, label, color):
-    """PNG de la bande, à 300 points par pouce multipliés par 2 pour lisser la pastille."""
+    """PNG de la bande d'une séquence, à 300 points par pouce multipliés par 2 pour lisser la pastille.
+
+    Paramètres :
+        number : numéro de la séquence.
+        label : nom de la partie, écrit en majuscules à la verticale.
+        color : couleur de la séquence.
+
+    Retourne :
+        le contenu du PNG (octets).
+    """
     scale = 2
     unit = 300 / 2.54 * scale  # pixels par centimètre
     width, height = round(RAIL_WIDTH * unit), round(RAIL_HEIGHT * unit)
@@ -135,7 +199,14 @@ def rail_image(number, label, color):
 
 
 def audio_tile(extension):
-    """Tuile violette avec note de musique, comme celle de la fiche à l'écran (4:3)."""
+    """Tuile violette avec note de musique, comme celle de la fiche à l'écran (4:3).
+
+    Paramètres :
+        extension : extension du fichier, écrite sous la note.
+
+    Retourne :
+        le contenu du JPEG (octets).
+    """
     scale, width, height = 4, 480, 360
     image = Image.new('RGB', (width * scale, height * scale), '#6b4fa0')
     draw = ImageDraw.Draw(image)
@@ -143,6 +214,15 @@ def audio_tile(extension):
     left, top = (width * scale - 24 * unit) / 2, (height * scale - 24 * unit) / 2 - 18 * scale
 
     def point(x, y):
+        """Convertit une coordonnée de l'icône (grille de 24 unités) en pixels.
+
+        Paramètres :
+            x : abscisse dans la grille.
+            y : ordonnée dans la grille.
+
+        Retourne :
+            le couple (x, y) en pixels.
+        """
         return (left + x * unit, top + y * unit)
 
     stroke = round(1.7 * unit)
@@ -160,7 +240,15 @@ def audio_tile(extension):
 
 
 def thumbnail_bytes(media, source):
-    """Vignette du média ; tuile « note » pour les sons ; None si le format ne s'y prête pas."""
+    """Vignette du média ; tuile « note » pour les sons ; pastille « lecture » pour les vidéos.
+
+    Paramètres :
+        media : média ou outil.
+        source : fichier d'origine.
+
+    Retourne :
+        le contenu JPEG (octets), ou None si le format ne s'y prête pas.
+    """
     if source.suffix.lower() in AUDIO_EXTENSIONS:
         return audio_tile(source.suffix)
     try:
@@ -176,7 +264,14 @@ def thumbnail_bytes(media, source):
 
 
 def with_play_badge(data):
-    """Pastille « lecture » au centre, comme sur les vignettes vidéo de la fiche."""
+    """Ajoute une pastille « lecture » au centre, comme sur les vignettes vidéo de la fiche.
+
+    Paramètres :
+        data : vignette JPEG (octets).
+
+    Retourne :
+        la vignette modifiée (octets JPEG).
+    """
     scale = 4
     with Image.open(io.BytesIO(data)) as source:
         base = source.convert('RGB')

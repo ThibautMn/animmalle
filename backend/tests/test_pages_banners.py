@@ -11,7 +11,10 @@ from animmalle.config import load_settings
 
 
 class PagesBannersTests(ApiTestCase):
+    """Tests des pages Markdown et des bannières."""
+
     def test_banners_admin_crud_and_random(self):
+        """Gestion des bannières par un administrateur et tirage aléatoire."""
         from PIL import Image
 
         buffer = io.BytesIO()
@@ -44,6 +47,7 @@ class PagesBannersTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/banners').json, {'items': []})
 
     def test_pages_revisions_and_sanitization(self):
+        """Révisions des pages et nettoyage du HTML produit."""
         directory = Path(self.settings['paths']['pages']) / 'notice'
         directory.mkdir(parents=True)
         (directory / 'current.md').write_text('Ancienne notice')
@@ -63,7 +67,17 @@ class PagesBannersTests(ApiTestCase):
         self.assertEqual(self.client.get('/api/pages/bad.name').status_code, 404)
 
     def test_banners_and_taxhub_settings(self):
+        """Validation des réglages des bannières et de TaxHub."""
+
         def load(**change):
+            """Charge la configuration après modification de sections.
+
+            Paramètres :
+                **change : sections à fusionner dans la configuration (ex. `paths={...}`).
+
+            Retourne :
+                la configuration validée.
+            """
             settings = copy.deepcopy(self.settings)
             for section, values in change.items():
                 settings.setdefault(section, {}).update(values)

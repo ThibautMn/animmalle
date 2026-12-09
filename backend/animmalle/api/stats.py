@@ -25,7 +25,15 @@ DEBUT_STATISTIQUES = date(2022, 5, 1)
 
 
 def usage_stats(dates):
-    """Connexions mensuelles et classements des animations et outils les plus consultés/téléchargés."""
+    """Connexions mensuelles et classements des animations et outils les plus consultés/téléchargés.
+
+    Paramètres :
+        dates : premiers jours des mois affichés, du plus ancien au plus récent.
+
+    Retourne :
+        un dictionnaire : `connexions` (une valeur par date) et `top_<ressource>_<consultes|telecharges>` (10
+        éléments au plus).
+    """
     month = month_start(EvenementUsage.date)
     rows = g.db.execute(select(month, func.count()).where(EvenementUsage.type == EVENT_CONNEXION).group_by(month))
     per_month = {str(row[0])[:7]: row[1] for row in rows}
@@ -53,13 +61,26 @@ def usage_stats(dates):
 
 
 def cumulative(modified, dates):
-    """Nombre d'éléments modifiés au plus tard à chacune des `dates` (dates de modification inconnues ignorées)."""
+    """Nombre d'éléments modifiés au plus tard à chacune des `dates` (dates de modification inconnues ignorées).
+
+    Paramètres :
+        modified : dates de dernière modification (None ignorées).
+        dates : dates de référence, triées.
+
+    Retourne :
+        une liste d'entiers, un par date.
+    """
     ordered = sorted(day for day in modified if day is not None)
     return [bisect_right(ordered, day) for day in dates]
 
 
 @bp.get('/stats')
 def stats():
+    """Statistiques d'évolution (animations, médias, outils) et d'usage depuis `DEBUT_STATISTIQUES`.
+
+    Retourne :
+        un dictionnaire de séries alignées sur `dates` (voir `usage_stats` pour les classements).
+    """
     dates = []
     day = date.today()
     while day > DEBUT_STATISTIQUES:

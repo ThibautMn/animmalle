@@ -19,12 +19,25 @@ IS_TOOL = "EXISTS (SELECT 1 FROM thesaurus t WHERE t.id = mat_peda.fk_type_mat_i
 
 
 def recalage(table):
+    """Recale la séquence d'identifiants d'une table sur son plus grand identifiant (après insertion avec identifiants imposés).
+
+    Paramètres :
+        table : nom de la table.
+
+    Retourne :
+        rien.
+    """
     op.execute(
         f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), COALESCE((SELECT MAX(id) FROM {table}), 1), "
         f"(SELECT COUNT(*) > 0 FROM {table}))")
 
 
 def upgrade():
+    """Sépare `mat_peda` en `media` et `outil_facilitateur` en conservant les identifiants, reporte les relations puis supprime `mat_peda` et ses relations.
+
+    Retourne :
+        rien.
+    """
     op.create_table('media',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('fk_type_mat_id', sa.Integer(), nullable=False),
@@ -104,4 +117,9 @@ def upgrade():
 
 
 def downgrade():
+    """Non supportée : lève NotImplementedError, la fusion en `mat_peda` n'est pas restaurée.
+
+    Retourne :
+        rien (les migrations ne peuvent pas toujours être inversées : voir la levée d'erreur).
+    """
     raise NotImplementedError('La fusion en mat_peda (colonnes supprimées de media) n\'est pas restaurée.')

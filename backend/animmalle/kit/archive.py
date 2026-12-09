@@ -15,13 +15,30 @@ from .odf import build_odt
 
 
 def safe_name(value, fallback):
-    """Nom de fichier lisible : on garde le titre, on retire seulement les caractères interdits."""
+    """Nom de fichier lisible : on garde le titre, on retire seulement les caractères interdits.
+
+    Paramètres :
+        value : titre d'origine.
+        fallback : nom utilisé si rien d'exploitable ne subsiste.
+
+    Retourne :
+        le nom nettoyé (120 caractères au plus).
+    """
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', ' ', str(value or '')).strip(' .')
     name = re.sub(r'\s+', ' ', name)
     return name[:120].strip(' .') or fallback
 
 
 def unique_name(name, taken):
+    """Rend un nom de fichier unique dans l'archive (suffixe « (2) », « (3) »… sans tenir compte de la casse).
+
+    Paramètres :
+        name : nom souhaité.
+        taken : ensemble des noms déjà pris, en minuscules (mis à jour).
+
+    Retourne :
+        le nom retenu.
+    """
     stem, dot, extension = name.rpartition('.')
     if not dot:
         stem, extension = name, ''
@@ -34,7 +51,16 @@ def unique_name(name, taken):
 
 
 def convert_odt(odt_bytes, extension, timeout=60):
-    """Même document au format `extension` (pdf, docx) via LibreOffice ; None si la conversion est impossible."""
+    """Convertit un ODT au format `extension` (pdf, docx) via LibreOffice.
+
+    Paramètres :
+        odt_bytes : contenu du document ODT.
+        extension : format de sortie.
+        timeout : délai maximal, en secondes.
+
+    Retourne :
+        le contenu converti (octets), ou None si la conversion est impossible.
+    """
     try:
         with tempfile.TemporaryDirectory(prefix='kit_') as tmp:
             root = Path(tmp)
@@ -47,7 +73,15 @@ def convert_odt(odt_bytes, extension, timeout=60):
 
 
 def _collect_media(fiche, register):
-    """Médias des séquences (et de la fiche d'un média ou d'un outil) : ajoute leur légende et leur vignette."""
+    """Médias des séquences (et de la fiche d'un média ou d'un outil) : ajoute leur légende et leur vignette.
+
+    Paramètres :
+        fiche : description de la fiche, complétée en place (`medias`).
+        register : fonction qui inscrit un fichier dans le ZIP et renvoie son nom.
+
+    Retourne :
+        rien.
+    """
     groups = [(seq['materiel'], seq['medias']) for seq in fiche['sequences']]
     if fiche.get('materiel'):
         fiche['medias'] = []
@@ -69,7 +103,15 @@ def _collect_media(fiche, register):
 
 
 def _collect_tool_files(fiche, register):
-    """Fichiers des outils facilitateurs des séquences : nom dans le ZIP et vignette de l'encart."""
+    """Fichiers des outils facilitateurs des séquences : nom dans le ZIP et vignette de l'encart.
+
+    Paramètres :
+        fiche : description de la fiche, complétée en place (`fichier`, `thumb` de chaque encart).
+        register : fonction qui inscrit un fichier dans le ZIP et renvoie son nom.
+
+    Retourne :
+        rien.
+    """
     for seq in fiche['sequences']:
         for card in seq.get('outils', []):
             outil = card['outil']
@@ -88,7 +130,15 @@ def export_kit(fiche, formats=('pdf',)):
 
     L'archive est construite dans un fichier temporaire (en mémoire jusqu'à 8 Mio) ; sa taille est plafonnée par
     `backend.max_export_mb`. Les vignettes sont facultatives : elles n'utilisent que la moitié du budget de temps
-    de la requête, le reste étant réservé aux conversions PDF/DOCX."""
+    de la requête, le reste étant réservé aux conversions PDF/DOCX.
+
+    Paramètres :
+        fiche : description de la fiche (voir `fiches.py`).
+        formats : formats de conversion ajoutés à l'ODT (`pdf`, `docx`).
+
+    Retourne :
+        le fichier temporaire de l'archive, positionné au début ; erreur 422 si le kit dépasse la limite.
+    """
     builder = OdtBuilder()
     taken = set()
     media_entries = []
@@ -97,7 +147,15 @@ def export_kit(fiche, formats=('pdf',)):
     total = 0
 
     def register(source, name):
-        """Nom du fichier dans le ZIP ; un contenu identique n'est ajouté qu'une fois."""
+        """Inscrit un fichier dans le ZIP ; un contenu identique n'est ajouté qu'une fois.
+
+        Paramètres :
+            source : fichier à ajouter.
+            name : nom souhaité (sans extension).
+
+        Retourne :
+            le nom du fichier dans l'archive.
+        """
         nonlocal total
         with source.open('rb') as stream:
             digest = hashlib.file_digest(stream, 'sha1').hexdigest()
@@ -130,6 +188,19 @@ def export_kit(fiche, formats=('pdf',)):
 
 
 def _write_archive(archive_io, base, odt, formats, taken, media_entries):
+    """Écrit l'archive : ODT, conversions puis médias (dans `medias/`).
+
+    Paramètres :
+        archive_io : fichier de destination.
+        base : nom de base de la fiche.
+        odt : contenu du document ODT.
+        formats : formats de conversion à ajouter.
+        taken : noms déjà utilisés dans l'archive.
+        media_entries : couples (fichier source, nom dans l'archive).
+
+    Retourne :
+        rien.
+    """
     with ZipFile(archive_io, 'w', compression=ZIP_DEFLATED) as archive:
         archive.writestr(unique_name(base + '.odt', taken), odt)
         for extension in formats:

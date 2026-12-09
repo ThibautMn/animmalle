@@ -7,7 +7,14 @@ from .styles import sequence_color
 
 
 def animation_fiche(item):
-    """Données de la fiche animation dans le même ordre et avec les mêmes libellés que l'écran."""
+    """Données de la fiche animation dans le même ordre et avec les mêmes libellés que l'écran.
+
+    Paramètres :
+        item : animation (séquences, étiquettes et références chargées).
+
+    Retourne :
+        un dictionnaire lu par `odf.build_odt` : titre, méta, faits, groupes d'étiquettes, blocs de texte et séquences.
+    """
     duration = item.fk_duree.label if item.fk_duree else ''
     minutes = sum(seq.duree_minutes for seq in item.sequences if isinstance(seq.duree_minutes, int))
     sequences_label = str(len(item.sequences))
@@ -72,10 +79,26 @@ GROUP_LABELS = {REF_THEMATIQUES: 'Thématiques', REF_SAISON: 'Saison', REF_PUBLI
 
 
 def group_label(reference):
+    """Libellé d'un groupe d'étiquettes.
+
+    Paramètres :
+        reference : catégorie du thésaurus.
+
+    Retourne :
+        le libellé affiché, ou la catégorie elle-même si elle n'a pas de libellé dédié.
+    """
     return GROUP_LABELS.get(reference, reference)
 
 
 def media_fiche(item):
+    """Données de la fiche d'un média, au même format que `animation_fiche`.
+
+    Paramètres :
+        item : média.
+
+    Retourne :
+        un dictionnaire lu par `odf.build_odt`.
+    """
     return {
         'titre': item.nom,
         'meta': f'modifié le {item.date_modif}' if item.date_modif else '',
@@ -95,7 +118,14 @@ OUTIL_BLOCKS = (
 
 
 def outil_card(item):
-    """Encart d'un outil facilitateur placé dans une séquence ; `outil` sert à retrouver son fichier."""
+    """Encart d'un outil facilitateur placé dans une séquence ; `outil` sert à retrouver son fichier.
+
+    Paramètres :
+        item : outil facilitateur.
+
+    Retourne :
+        un dictionnaire (titre, méta, badges, blocs, vignette et nom de fichier à compléter).
+    """
     return {
         'outil': item,
         'titre': item.nom,
@@ -111,6 +141,14 @@ def outil_card(item):
 
 
 def outil_fiche(item):
+    """Données de la fiche d'un outil facilitateur, au même format que `animation_fiche`.
+
+    Paramètres :
+        item : outil facilitateur.
+
+    Retourne :
+        un dictionnaire lu par `odf.build_odt`.
+    """
     facts = [
         (label, getattr(item, name).label)
         for label, name in (('Type', 'fk_type_outil'), ('Difficulté', 'difficulte'), ('Catégorie', 'fk_type_mat_outil'))
@@ -132,6 +170,14 @@ def outil_fiche(item):
 
 
 def format_minutes(minutes):
+    """Durée lisible.
+
+    Paramètres :
+        minutes : nombre de minutes.
+
+    Retourne :
+        par exemple « 45 min », « 1 h 30 », « 2 h » ; chaîne vide si la durée est absente ou nulle.
+    """
     if not isinstance(minutes, int) or minutes <= 0:
         return ''
     if minutes < 60:

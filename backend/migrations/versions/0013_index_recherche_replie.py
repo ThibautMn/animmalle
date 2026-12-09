@@ -48,16 +48,37 @@ RAW_INDEXES = [
 
 
 def folded_expression(columns):
-    """SQL PostgreSQL de `searchable(*columns)`."""
+    """SQL PostgreSQL de `searchable(*columns)` : texte des colonnes concaténé, minuscule et sans accents.
+
+    Paramètres :
+        columns : noms des colonnes à concaténer.
+
+    Retourne :
+        l'expression SQL (texte).
+    """
     text = " || ' ' || ".join(f"coalesce({column}, '')" for column in columns)
     return f"lower(translate({text}, '{ACCENTED}', '{PLAIN}'))"
 
 
 def index_name(table, column):
+    """Nom de l'index trigramme d'une colonne de recherche.
+
+    Paramètres :
+        table : nom de la table.
+        column : nom de la colonne.
+
+    Retourne :
+        le nom de l'index (`ix_<table>_<colonne>_trgm`).
+    """
     return f'ix_{table}_{column}_trgm'
 
 
 def upgrade():
+    """Ajoute les colonnes générées de texte replié et leurs index trigramme, puis supprime les index des colonnes brutes.
+
+    Retourne :
+        rien.
+    """
     op.execute('CREATE EXTENSION IF NOT EXISTS pg_trgm')
     for (table, column), columns in SEARCH_COLUMNS.items():
         op.add_column(table, sa.Column(column, sa.Text(), sa.Computed(sa.text(folded_expression(columns)), persisted=True),
@@ -69,6 +90,11 @@ def upgrade():
 
 
 def downgrade():
+    """Recrée les index des colonnes brutes puis supprime les colonnes générées de texte replié.
+
+    Retourne :
+        rien.
+    """
     for name, table, column in RAW_INDEXES:
         op.execute(f'CREATE INDEX {name} ON {table} USING gin ({column} gin_trgm_ops)')
     for (table, column) in SEARCH_COLUMNS:
