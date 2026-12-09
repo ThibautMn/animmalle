@@ -210,6 +210,8 @@ class MediaOutilsTests(ApiTestCase):
             Retourne :
                 le JSON des taxons (octets).
             """
+            if 'bycdref' in url:
+                return json.dumps([{'id_media': 1, 'media_url': 'https://taxhub.test/a.jpg'}]).encode()
             calls.append(url)
             self.assertIn(f'limit={taxhub.MAX_CANDIDATES}', url)
             return json.dumps(taxa).encode()
@@ -218,6 +220,35 @@ class MediaOutilsTests(ApiTestCase):
             items = self.client.get('/api/taxhub/taxa?q=blai').json['items']
         self.assertEqual([item['cd_ref'] for item in items], [60636])
         self.assertEqual(len(calls), 1)
+
+    def test_taxhub_search_hides_taxa_without_importable_media(self):
+        """Un taxon dont aucun média n'a un hôte autorisé n'est pas proposé."""
+        from animmalle import taxhub
+
+        taxa = [
+            {'cd_ref': 1, 'lb_nom': 'Pipistrellus nathusii', 'nom_vern': 'Pipistrelle de Nathusius'},
+            {'cd_ref': 2, 'lb_nom': 'Pipistrellus pipistrellus', 'nom_vern': 'Pipistrelle commune'},
+        ]
+
+        def fake(url, limit):
+            """Simule `taxhub._get` : le taxon 1 n'a qu'un média sur un hôte non autorisé.
+
+            Paramètres :
+                url : adresse de l'API TaxHub.
+                limit : taille maximale (ignorée).
+
+            Retourne :
+                le JSON de la réponse (octets).
+            """
+            if 'bycdref/1' in url:
+                return json.dumps([{'id_media': 1, 'media_url': 'https://autre.example/a.jpg'}]).encode()
+            if 'bycdref/2' in url:
+                return json.dumps([{'id_media': 2, 'media_url': 'https://taxhub.test/b.jpg'}]).encode()
+            return json.dumps(taxa).encode()
+
+        with patch.object(taxhub, '_get', fake):
+            items = self.client.get('/api/taxhub/taxa?q=pipi').json['items']
+        self.assertEqual([item['cd_ref'] for item in items], [2])
 
     def test_taxhub_sort_by_vernacular_name(self):
         """Classement des taxons par nom vernaculaire."""

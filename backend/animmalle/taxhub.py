@@ -8,6 +8,7 @@ import socket
 import time
 import unicodedata
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import PurePosixPath
 from urllib.error import URLError
 from urllib.parse import quote, unquote, urlencode, urlsplit
@@ -283,7 +284,32 @@ def _search(term):
     seen = set()
     candidates = [item for item in candidates if item['cd_ref'] not in seen and not seen.add(item['cd_ref'])]
     candidates.sort(key=lambda item: _sort_key(item, term))
-    return candidates[:MAX_RESULTS]
+    return _with_media(candidates[:MAX_RESULTS])
+
+
+def _with_media(items):
+    """Ne garde que les taxons ayant au moins un média importable : TaxHub compte aussi les médias dont l'hôte n'est
+    pas autorisé (`taxhub.media_hosts`), qui n'apparaîtraient pas dans la médiathèque. Une erreur transitoire de
+    TaxHub ne masque pas le taxon.
+
+    Paramètres :
+        items : taxons à vérifier.
+
+    Retourne :
+        les taxons conservés, dans le même ordre.
+    """
+    app = current_app._get_current_object()
+
+    def has_media(item):
+        with app.app_context():
+            try:
+                return bool(media_list(item['cd_ref']))
+            except Exception:
+                return True
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        keep = list(pool.map(has_media, items))
+    return [item for item, ok in zip(items, keep, strict=True) if ok]
 
 
 def taxon(cd_ref):
