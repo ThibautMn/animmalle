@@ -82,20 +82,27 @@ async function fetchMedia(media) {
 // Numéro de la sélection de taxon en cours ; il invalide les chargements de vignettes précédents.
 let generation = 0
 /**
- * Charge les vignettes des images par groupes de 4, et s'arrête si un autre taxon a été choisi entre-temps.
+ * Charge les vignettes (images, puis vidéos) par groupes de 4, et s'arrête si un autre taxon a été choisi entre-temps.
  *
  * @param {Array} list - Médias du taxon.
  * @param {number} mine - Génération de la recherche qui a lancé le chargement.
  * @returns {Promise<void>} Rien ; `thumbs` se remplit.
  */
 async function loadThumbnails(list, mine) {
-  const images = list.filter((media) => kind(media) === 'image')
+  // Les images d'abord : les vidéos sont plus lourdes à télécharger.
+  const images = [
+    ...list.filter((media) => kind(media) === 'image'),
+    ...list.filter((media) => kind(media) === 'video')
+  ]
   for (let i = 0; i < images.length; i += 4) {
     await Promise.all(
       images.slice(i, i + 4).map(async (media) => {
         try {
           const { blob, type } = await fetchMedia(media)
-          if (generation === mine && type.startsWith('image/'))
+          if (
+            generation === mine &&
+            (type.startsWith('image/') || type.startsWith('video/'))
+          )
             thumbs.set(media.id_media, blob)
         } catch {}
       })
@@ -311,6 +318,16 @@ async function pick(media) {
                 v-else-if="kind(media) === 'video'"
                 class="video-thumbnail thumbnail-video"
               >
+                <!-- Première image de la vidéo, lue depuis le média relayé par l'API. -->
+                <video
+                  v-if="thumbs.urls[media.id_media]"
+                  :src="`${thumbs.urls[media.id_media]}#t=0.1`"
+                  :aria-label="media.titre"
+                  preload="metadata"
+                  muted
+                  playsinline
+                  tabindex="-1"
+                />
                 <span class="play-badge" aria-hidden="true" />
               </span>
               <span v-else :class="['file-tile', `file-tile--${kind(media)}`]">
