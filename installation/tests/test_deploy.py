@@ -9,13 +9,16 @@ spec.loader.exec_module(deploy)
 
 
 class DeployTests(unittest.TestCase):
+    """Rendu Nginx et systemd, sans sudo, service, réseau ni base."""
     def config(self):
+        """Fournit une configuration de déploiement minimale (adresses distinctes, relais TLS amont). Sortie : dictionnaire modifiable par chaque test."""
         return {'public': {'frontend_url': 'https://app.example.org', 'api_url': 'https://api.example.org'},
                 'nuxt': {'port': 3000}, 'gunicorn': {'bind': '127.0.0.1:8000'},
                 'nginx': {'listen': '127.0.0.1:8080', 'upstream_tls': True},
                 'backend': {'max_upload_mb': 64, 'secret_key': 'SECRET'}, 'postgresql': {'password': 'SECRET'}}
 
     def test_routing_and_headers_without_secrets(self):
+        """Routage, en-têtes transmis et limitation de débit sont générés, sans aucun secret dans la sortie."""
         output = deploy.render(self.config(), root=Path('/srv/animmalle'), node='/usr/bin/node', user='app')
         nginx = output['animmalle.conf']
         self.assertIn('location /api/', nginx)
@@ -29,6 +32,7 @@ class DeployTests(unittest.TestCase):
         self.assertIn('NITRO_HOST=127.0.0.1', output['animmalle-frontend.service'])
 
     def test_rejects_public_upstream_and_injection(self):
+        """Adresses d'écoute invalides et tentatives d'injection dans les URL sont refusées."""
         for value in ('0.0.0.0:8080', '127.0.0.1:8080;bad', '127.0.0.1:99999'):
             config = self.config()
             config['nginx']['listen'] = value
@@ -40,6 +44,7 @@ class DeployTests(unittest.TestCase):
             deploy.render(config, node='/usr/bin/node', user='app')
 
     def test_seed_banners_only_when_empty(self):
+        """Les bannières initiales ne sont copiées que si le dossier cible est vide ou absent."""
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -54,6 +59,7 @@ class DeployTests(unittest.TestCase):
             self.assertFalse((root / 'banners/a.jpg').exists())
 
     def test_direct_tls_requires_certificates(self):
+        """Nginx terminant TLS exige les chemins de certificat."""
         config = self.config()
         config['nginx'] = {'listen': '0.0.0.0:443', 'upstream_tls': False}
         with self.assertRaises(ValueError):
@@ -64,6 +70,7 @@ class DeployTests(unittest.TestCase):
         self.assertIn('X-Forwarded-Proto $scheme;', output['animmalle.conf'])
 
     def test_remote_upstream_requires_allowed_addresses(self):
+        """Un relais amont distant exige une liste d'adresses valides, appliquée avec deny all."""
         config = self.config()
         config['nginx']['listen'] = '0.0.0.0:80'
         with self.assertRaises(ValueError):
@@ -82,6 +89,7 @@ class DeployTests(unittest.TestCase):
         self.assertIn('proxy_set_header X-Forwarded-Proto https;', nginx)
 
     def test_security_headers(self):
+        """Les en-têtes de sécurité (HSTS, CSP, cadres, cache) sont posés selon le schéma et l'hôte."""
         nginx = deploy.render(self.config(), node='/usr/bin/node', user='app')['animmalle.conf']
         self.assertEqual(nginx.count('server_tokens off;'), 2)
         self.assertIn('add_header X-Frame-Options DENY always;', nginx)
@@ -103,6 +111,7 @@ class DeployTests(unittest.TestCase):
         self.assertIn('X-Frame-Options SAMEORIGIN', nginx)  # l'aperçu PDF de l'API est encadré par le frontend
 
     def test_csp_enforce_hashes_and_taxhub(self):
+        """Le mode enforce, les empreintes de scripts et l'absence d'origine TaxHub dans la CSP sont respectés ; valeurs invalides refusées."""
         config = self.config()
         digest = 'sha256-' + 'A' * 43 + '='
         config['nginx'].update({'csp_mode': 'enforce', 'csp_script_hashes': [digest]})
@@ -122,6 +131,7 @@ class DeployTests(unittest.TestCase):
                 deploy.render(broken, node='/usr/bin/node', user='app')
 
     def test_csp_check_detects_inline_scripts_and_headers(self):
+        """check_csp détecte les en-têtes absents et les scripts en ligne non déclarés."""
         html = '<script>window.__NUXT__={}</script><script type="importmap">{"imports":{}}</script><script type="application/json">[1]</script><script src="/a.js"></script>'
         hashes = deploy.inline_script_hashes(html)
         self.assertEqual(len(hashes), 2)
@@ -137,6 +147,7 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def test_served_hashes_are_added_without_duplicates(self):
+        """Les empreintes des scripts de Nuxt sont ajoutées une seule fois et reprises dans Nginx."""
         html = '<script>window.__NUXT__={buildId:"a"}</script><script type="importmap">{"imports":{}}</script>'
         manual = 'sha256-' + 'A' * 43 + '='
         config = self.config()
@@ -150,10 +161,12 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(deploy.check_csp(config, html, 'x: y')[1], [])
 
     def test_local_upstream_has_no_access_filter(self):
+        """Un relais local n'ajoute aucun filtre d'accès."""
         nginx = deploy.render(self.config(), node='/usr/bin/node', user='app')['animmalle.conf']
         self.assertNotIn('deny all', nginx)
 
     def test_same_host_single_server_block(self):
+        """Même nom d'hôte pour frontend et API : un seul bloc serveur, /api/ avant /."""
         config = self.config()
         config['public']['api_url'] = config['public']['frontend_url']
         nginx = deploy.render(config, node='/usr/bin/node', user='app')['animmalle.conf']
@@ -164,20 +177,24 @@ class DeployTests(unittest.TestCase):
 
 
 class DeployValidationTests(unittest.TestCase):
+    """Refus des paramètres de déploiement invalides."""
     config = DeployTests.config
     def test_nginx_port_distinct_from_services(self):
+        """Nginx ne peut pas écouter sur le port de Nuxt ou de Gunicorn."""
         config = self.config()
         config['nginx']['listen'] = '127.0.0.1:3000'
         with self.assertRaises(ValueError):
             deploy.render(config, node='/usr/bin/node', user='app')
 
     def test_upstream_tls_must_be_boolean(self):
+        """nginx.upstream_tls doit être un booléen."""
         config = self.config()
         config['nginx']['upstream_tls'] = 'yes'
         with self.assertRaises(ValueError):
             deploy.render(config, node='/usr/bin/node', user='app')
 
     def test_node_path_comes_from_environment(self):
+        """Le chemin de Node de l'unité systemd est celui fourni, pas celui du PATH."""
         unit = deploy.render(self.config(), root=Path('/srv/a'), node='/home/app/.nvm/versions/node/v24.15.0/bin/node',
                              user='app')['animmalle-frontend.service']
         self.assertIn('ExecStart=/home/app/.nvm/versions/node/v24.15.0/bin/node /srv/a/frontend', unit)

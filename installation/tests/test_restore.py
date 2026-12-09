@@ -12,16 +12,19 @@ from restore import (ADDED, HISTORICAL, RENAMED, SOURCE_ONLY, SOURCE_TABLES, con
 
 
 class ConversionTests(unittest.TestCase):
+    """Lecture, conversion et validation du dump historique, sans exécuter de SQL."""
     def test_escapes_unicode_null_and_empty(self):
+        """L'analyse des valeurs gère accents, échappements, NULL et chaînes vides."""
         self.assertEqual(values(r"(1,'été; -- /* texte */','l\'outil','a\\b','x\ny','',NULL), (2,'l''outil')"),
                          [[1, 'été; -- /* texte */', "l'outil", 'a\\b', 'x\ny', '', None], [2, "l'outil"]])
 
     def test_comments_and_quoted_semicolon(self):
+        """Le découpage ignore les commentaires et les points-virgules dans les chaînes."""
         self.assertEqual(list(statements("-- commentaire\n/*!40101 SET NAMES utf8 */; INSERT INTO `x` VALUES ('a; b');")),
                          ["INSERT INTO `x` VALUES ('a; b')"])
 
     def test_dump_without_generated_columns_is_accepted(self):
-        """L'ancien dump n'a pas les colonnes `recherche`, calculées par PostgreSQL."""
+        """Un dump sans les colonnes générées (`recherche`, calculées par PostgreSQL) est accepté ; mat_peda devient media."""
         source = ''
         for name in sorted(SOURCE_TABLES):
             columns = SOURCE_ONLY.get(name) or [
@@ -40,12 +43,14 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual([row['id'] for row in tables['media']], [1])
 
     def test_target_revision_is_the_latest_migration(self):
+        """La révision cible de l'import correspond à la dernière migration présente."""
         heads = head_revisions()
         self.assertEqual(len(heads), 1)
         versions = Path(__file__).resolve().parents[2] / 'backend' / 'migrations' / 'versions'
         self.assertTrue(any(heads[0] in path.read_text(encoding='utf-8') for path in versions.glob('*.py')))
 
     def test_invalid_inputs_are_rejected(self):
+        """Les valeurs et instructions SQL non prises en charge ou incomplètes sont refusées."""
         for source in ["(1, NOW())", "('incomplet)", '(1),', '(0xFF)', '(1) DELETE']:
             with self.subTest(source=source), self.assertRaises(ValueError):
                 values(source)
@@ -54,6 +59,7 @@ class ConversionTests(unittest.TestCase):
                 list(statements(source))
 
     def test_mat_peda_is_split_into_media_and_tools(self):
+        """mat_peda est séparée en médias et outils ; une liaison sur un outil est refusée."""
         row = dict(nom='n', description='', url='', localisation='', variante='', difficulte_id=None,
                    materiel='', date_modif=None, fk_type_mat_outil_id=None)
         tables = {'thesaurus': [dict(id=1, reference='ref.type_mat'), dict(id=2, reference='ref.type_outil')],
@@ -76,6 +82,7 @@ class ConversionTests(unittest.TestCase):
             convert_materials(tables, {})
 
     def test_duplicate_and_orphan_rejected(self):
+        """Une clé dupliquée ou une référence orpheline fait échouer la validation."""
         from animmalle.models import Base
         tables = {name: [] for name in Base.metadata.tables}
         tables['thesaurus'] = [dict(id=1, label='a', code='', reference='', position=0)] * 2

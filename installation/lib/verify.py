@@ -22,13 +22,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 def database_url():
+    """Lit l'URL de connexion PostgreSQL dans le YAML central.
+
+    Paramètre : aucun.
+    Sortie : URL SQLAlchemy (hôte, port, utilisateur, mot de passe, base).
+    """
     from animmalle.config import CONFIG_PATH, load_database_url
 
     return load_database_url(CONFIG_PATH)
 
 
 def migration_state(url):
-    """(état, révisions de la base, révisions du code)."""
+    """Compare la révision Alembic de la base à celle des migrations du code.
+
+    Paramètre : url, URL SQLAlchemy de connexion.
+    Sortie : tuple (état, révisions de la base, révisions du code) ; état vaut « ok » (à jour), « behind » (en retard),
+    « empty » (aucune table), « unmanaged » (tables sans alembic_version) ou « unreachable » (connexion impossible).
+    """
     from restore import head_revisions
     from sqlalchemy import create_engine, inspect, text
     from sqlalchemy.exc import OperationalError
@@ -51,6 +61,12 @@ def migration_state(url):
 
 
 def print_migrations():
+    """Affiche l'état des migrations et les paramètres non secrets de connexion, pour install.sh.
+
+    Paramètre : aucun.
+    Sortie : aucune valeur ; écrit des lignes CLE=valeur (MIGRATION_STATE, MIGRATION_CURRENT, MIGRATION_HEAD,
+    DB_HOST, DB_PORT, DB_USER, DB_NAME) sur la sortie standard, jamais le mot de passe.
+    """
     url = database_url()
     state, current, heads = migration_state(url)
     facts = {
@@ -67,7 +83,12 @@ def print_migrations():
 
 
 def backup(target):
-    """pg_dump vers `target` ; le mot de passe passe par PGPASSWORD, jamais par la ligne de commande."""
+    """Sauvegarde la base avec pg_dump (format custom) ; le mot de passe passe par PGPASSWORD, jamais par la ligne de commande.
+
+    Paramètre : target, chemin du fichier à créer (permissions 600) ; il ne doit pas déjà exister.
+    Sortie : aucune valeur ; affiche BACKUP_FILE=chemin. Lève ValueError si pg_dump est introuvable ou échoue
+    (le fichier partiel est alors supprimé).
+    """
     url = database_url()
     if not shutil.which('pg_dump'):
         raise ValueError('pg_dump est introuvable (paquet postgresql-client).')
@@ -88,6 +109,12 @@ def backup(target):
 
 
 def data(apply_cleanup):
+    """Contrôle les données historiques : champs riches à nettoyer et auteurs à rattacher à un compte.
+
+    Paramètre : apply_cleanup, booléen ; si vrai, assainit d'abord les champs riches (non destructif) et valide.
+    Sortie : aucune valeur ; écrit DATA=skipped si le schéma n'est pas à jour, sinon CLEANUP_APPLIED (si demandé),
+    CLEANUP_PENDING, AUTEURS_PENDING, AUTEURS_SANS_COMPTE et AUTEURS_AMBIGUS au format CLE=valeur.
+    """
     from animmalle.auteurs import attach_legacy_authors
     from animmalle.cleanup import clean_stored_rich
     from sqlalchemy import create_engine
@@ -116,6 +143,12 @@ def data(apply_cleanup):
 
 
 def main(argv):
+    """Point d'entrée : aiguille vers la commande demandée.
+
+    Paramètre : argv, arguments de la ligne de commande : « migrations », « backup CHEMIN » ou
+    « data [--apply-cleanup] ».
+    Sortie : aucune valeur ; lève ValueError (message d'utilisation) si la commande est inconnue.
+    """
     if argv == ['migrations']:
         print_migrations()
     elif len(argv) == 2 and argv[0] == 'backup':

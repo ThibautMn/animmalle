@@ -18,11 +18,21 @@ LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1'}
 
 
 def is_local(url):
-    """PostgreSQL local, quel que soit le port : administré via le compte système postgres."""
+    """Indique si PostgreSQL tourne sur cette machine (administré via le compte système postgres, quel que soit le port).
+
+    Paramètre : url, URL SQLAlchemy de connexion (attribut host).
+    Sortie : True si l'hôte est localhost, 127.0.0.1 ou ::1, sinon False.
+    """
     return url.host in LOCAL_HOSTS
 
 
 def check_file(path):
+    """Vérifie que le YAML de configuration existe et que ses permissions protègent les secrets.
+
+    Paramètre : path, chemin (Path) de config_principal.yaml.
+    Sortie : aucune ; lève ValueError si le fichier est absent, appartient à un autre compte
+    ou est lisible par le groupe ou les autres (seuls 600 ou 400 sont acceptés).
+    """
     if not path.is_file():
         raise ValueError('Créer installation/config_principal.yaml depuis config_principal.example.yaml, puis chmod 600.')
     info = path.stat()
@@ -31,6 +41,12 @@ def check_file(path):
 
 
 def check_database(path):
+    """Valide la section postgresql du YAML (via le backend) et refuse les valeurs d'exemple ou les bases système.
+
+    Paramètre : path, chemin (Path) de config_principal.yaml.
+    Sortie : l'URL SQLAlchemy de connexion ; lève ValueError si le mot de passe est encore « REMPLACER »
+    ou si la base visée est postgres, template0 ou template1.
+    """
     from animmalle.config import load_database_url
 
     url = load_database_url(path)
@@ -42,7 +58,12 @@ def check_database(path):
 
 
 def load_deploy_config(path):
-    """Paramètres validés par le backend, complétés des sections nginx et nuxt."""
+    """Charge la configuration complète nécessaire au déploiement.
+
+    Paramètre : path, chemin (Path) de config_principal.yaml.
+    Sortie : dictionnaire des paramètres validés par le backend, complété des sections brutes nginx et nuxt ;
+    lève ValueError si l'une de ces deux sections manque ou n'est pas un dictionnaire.
+    """
     import yaml
     from animmalle.config import load_settings
 
@@ -56,7 +77,13 @@ def load_deploy_config(path):
 
 
 def missing_keys(example, actual, prefix=''):
-    """Clés (chemin pointé) de l'exemple absentes du YAML réel ; les listes et valeurs libres ne sont pas comparées."""
+    """Repère les clés de l'exemple de configuration absentes du YAML réel.
+
+    Paramètres : example, dictionnaire de l'exemple ; actual, dictionnaire du YAML réel ;
+    prefix, préfixe du chemin pointé (usage interne de la récursion).
+    Sortie : liste de chemins pointés (ex. « backend.sandbox ») ; seuls les sous-dictionnaires sont
+    comparés récursivement, les listes et valeurs libres ne le sont pas.
+    """
     missing = []
     for key, value in example.items():
         path = f'{prefix}{key}'
@@ -68,7 +95,12 @@ def missing_keys(example, actual, prefix=''):
 
 
 def advice(path):
-    """Recommandations de sécurité issues des chantiers, sans effet sur la validité du YAML."""
+    """Établit les recommandations de sécurité issues des chantiers (sans effet sur la validité du YAML).
+
+    Paramètre : path, chemin (Path) de config_principal.yaml.
+    Sortie : liste de phrases en français (clés absentes, sandbox, proxy.x_for, cookie_secure, CSP, OIDC) ;
+    liste vide si la configuration suit toutes les recommandations.
+    """
     import yaml
 
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
@@ -94,6 +126,13 @@ def advice(path):
 
 
 def main(argv):
+    """Point d'entrée : exécute le contrôle demandé.
+
+    Paramètre : argv, liste d'un seul mot : « database » (YAML et connexion), « full » (idem, plus le rendu
+    Nginx/systemd) ou « advice » (recommandations).
+    Sortie : affiche PG_LOCAL=0|1 et PG_PORT=… (database, full) ou une recommandation par ligne (advice) ;
+    lève ValueError si l'argument ou la configuration est invalide.
+    """
     from animmalle.config import CONFIG_PATH
 
     if argv not in (['database'], ['full'], ['advice']):

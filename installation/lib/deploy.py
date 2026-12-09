@@ -25,6 +25,12 @@ RATE_LIMIT_ZONE = 'limit_req_zone $binary_remote_addr zone=animmalle_auth:10m ra
 
 
 def origins(config):
+    """Valide les adresses publiques du frontend et de l'API.
+
+    Paramètre : config, configuration complète (section public : frontend_url et api_url).
+    Sortie : tuple (frontend, api) de résultats urlsplit ; lève ValueError si une adresse n'est pas une origine
+    http(s)://nom sans port, chemin ni paramètre, ou si les deux schémas diffèrent.
+    """
     front = urlsplit(config['public']['frontend_url'])
     api = urlsplit(config['public']['api_url'])
     for url in (front, api):
@@ -36,6 +42,12 @@ def origins(config):
 
 
 def nginx_listen(config):
+    """Valide l'adresse d'écoute de Nginx.
+
+    Paramètre : config, configuration complète (nginx.listen, « 127.0.0.1:8080 » par défaut).
+    Sortie : la chaîne « adresse:port » ; lève ValueError si l'adresse n'est pas 127.0.0.1 ou 0.0.0.0 ou si le
+    port sort de 1 à 65535.
+    """
     cfg = config['nginx']
     listen = cfg.get('listen', '127.0.0.1:8080')
     if not isinstance(listen, str) or not re.fullmatch(r'(?:127\.0\.0\.1|0\.0\.0\.0):[0-9]{1,5}', listen) or not 1 <= int(listen.rsplit(':', 1)[1]) <= 65535:
@@ -47,7 +59,15 @@ PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=()'
 
 
 def content_security_policy(config, front, api, same_host):
-    """Politique CSP des pages du frontend ; les origines viennent exclusivement de la configuration validée."""
+    """Construit la politique CSP (Content-Security-Policy) des pages du frontend.
+
+    Les origines viennent exclusivement de la configuration validée.
+    Paramètres : config, configuration complète (nginx.csp_mode et nginx.csp_script_hashes) ; front et api,
+    adresses publiques (résultats urlsplit) ; same_host, vrai si frontend et API partagent le même nom DNS
+    (non utilisé actuellement dans la construction de la politique).
+    Sortie : tuple (nom de l'en-tête, valeur) ; le nom est Content-Security-Policy en mode enforce,
+    Content-Security-Policy-Report-Only en mode report-only. Lève ValueError si le mode ou les empreintes sont invalides.
+    """
     cfg = config['nginx']
     hashes = cfg.get('csp_script_hashes', [])
     if not isinstance(hashes, list) or not all(isinstance(h, str) and re.fullmatch(r'sha256-[A-Za-z0-9+/]{43}=', h) for h in hashes):
@@ -76,6 +96,14 @@ def content_security_policy(config, front, api, same_host):
 
 
 def render(config, root=ROOT, node=None, user=None):
+    """Produit, sans rien écrire ni appliquer, la configuration Nginx et les unités systemd.
+
+    Valide au passage ports, adresses, TLS, relais amont et caractères des chemins.
+    Paramètres : config, configuration complète (public, nginx, nuxt, gunicorn, backend) ; root, racine du dépôt ;
+    node, chemin de l'exécutable Node (celui du PATH par défaut) ; user, compte du service (compte courant par défaut).
+    Sortie : dictionnaire nom de fichier -> contenu (animmalle.conf, animmalle-backend.service,
+    animmalle-frontend.service) ; lève ValueError si un paramètre est invalide ou si Node est introuvable.
+    """
     node = node or shutil.which('node')
     user = user or getpass.getuser()
     if not node:
@@ -182,6 +210,12 @@ def render(config, root=ROOT, node=None, user=None):
         blocks.append(header + '\n'.join(parts) + '\n}')
 
     def unit(description, working, command, environment=''):
+        """Génère le texte d'une unité systemd durcie.
+
+        Paramètres : description, libellé de l'unité ; working, sous-dossier du dépôt servant de répertoire de travail ;
+        command, ligne ExecStart ; environment, lignes « Environment=… » facultatives.
+        Sortie : contenu de l'unité (chaîne).
+        """
         return f'''[Unit]
 Description={description}
 After=network.target
@@ -208,7 +242,11 @@ WantedBy=multi-user.target
 
 
 def command(*args, show_output=False):
-    """Exécute une commande système ; l'étape en échec est nommée (les arguments ne contiennent aucun secret)."""
+    """Exécute une commande système et lève une erreur nommant l'étape en échec (les arguments ne contiennent aucun secret).
+
+    Paramètres : args, programme et ses arguments ; show_output, si vrai, joint la sortie de la commande au message d'erreur.
+    Sortie : la sortie (standard et erreur mêlées) de la commande ; lève RuntimeError si le code de retour est non nul.
+    """
     result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if result.returncode:
         detail = f'\n{result.stdout.strip()}' if show_output and result.stdout.strip() else ''
@@ -217,6 +255,12 @@ def command(*args, show_output=False):
 
 
 def http_status(url, resolve=None, insecure=False):
+    """Interroge une adresse HTTP avec curl et renvoie le code de statut.
+
+    Paramètres : url, adresse à appeler ; resolve, association « hôte:port:adresse » imposée à curl (facultatif) ;
+    insecure, si vrai, n'impose pas la validité du certificat TLS (vérification locale d'un certificat de production).
+    Sortie : code HTTP (entier), ou 0 si la requête échoue.
+    """
     args = ['curl', '-sS', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '10']
     if resolve:
         args += ['--resolve', resolve]
@@ -227,7 +271,12 @@ def http_status(url, resolve=None, insecure=False):
 
 
 def fetch(url, resolve=None, insecure=False, headers_only=False):
-    """Corps (ou en-têtes) d'une réponse HTTP ; chaîne vide en cas d'échec."""
+    """Récupère le corps ou les en-têtes d'une réponse HTTP avec curl.
+
+    Paramètres : url, adresse à appeler ; resolve et insecure, comme pour http_status ;
+    headers_only, si vrai, renvoie les en-têtes au lieu du corps.
+    Sortie : le texte demandé, ou une chaîne vide en cas d'échec.
+    """
     args = ['curl', '-sS', '--max-time', '10']
     args += ['-D', '-', '-o', '/dev/null'] if headers_only else []
     if resolve:
@@ -239,7 +288,11 @@ def fetch(url, resolve=None, insecure=False, headers_only=False):
 
 
 def inline_script_hashes(html):
-    """Empreintes CSP des scripts en ligne exécutables (les blocs de données JSON ne sont pas soumis à la CSP)."""
+    """Calcule les empreintes CSP des scripts en ligne exécutables (les blocs de données JSON ne sont pas soumis à la CSP).
+
+    Paramètre : html, texte d'une page HTML.
+    Sortie : liste d'empreintes « sha256-… » (base64), dans l'ordre d'apparition, doublons compris.
+    """
     found = []
     for attributes, body in re.findall(r'<script([^>]*)>(.*?)</script>', html, re.S):
         if 'src=' in attributes or 'application/json' in attributes or not body.strip():
@@ -252,7 +305,10 @@ def add_served_hashes(config, html):
     """Ajoute à la CSP les empreintes des scripts en ligne servis par Nuxt (build du dépôt, donc de confiance).
 
     Ils varient à chaque build (nom du fichier d'entrée dans l'importmap, identifiant de build) : une liste
-    saisie à la main serait périmée au build suivant. Retourne les empreintes ajoutées.
+    saisie à la main serait périmée au build suivant.
+
+    Paramètres : config, configuration complète, modifiée sur place (nginx.csp_script_hashes) ; html, page servie par Nuxt.
+    Sortie : liste des empreintes nouvellement ajoutées (vide si tout était déjà déclaré).
     """
     cfg = config['nginx']
     declared = list(cfg.get('csp_script_hashes') or [])
@@ -262,7 +318,13 @@ def add_served_hashes(config, html):
 
 
 def check_csp(config, html, headers):
-    """Retourne (erreurs, avertissements) : en-têtes réellement servis et empreintes des scripts en ligne."""
+    """Contrôle les en-têtes de sécurité réellement servis et les empreintes des scripts en ligne.
+
+    Paramètres : config, configuration complète (nginx.csp_mode, nginx.csp_script_hashes) ; html, page servie par Nuxt ;
+    headers, en-têtes de la réponse de Nginx (texte brut).
+    Sortie : tuple (erreurs, avertissements), deux listes de phrases ; une empreinte manquante est une erreur
+    en mode enforce et un simple avertissement en report-only.
+    """
     cfg = config['nginx']
     mode = cfg.get('csp_mode', 'report-only')
     name = 'content-security-policy' if mode == 'enforce' else 'content-security-policy-report-only'
@@ -281,6 +343,12 @@ def check_csp(config, html, headers):
 
 
 def wait_for(description, check, timeout=60):
+    """Attend qu'une condition soit remplie, en la testant toutes les 2 secondes.
+
+    Paramètres : description, libellé affiché ; check, fonction sans argument renvoyant une valeur vraie quand
+    la condition est remplie ; timeout, durée maximale d'attente en secondes.
+    Sortie : aucune valeur (affiche « OK ») ; lève RuntimeError si le délai est dépassé.
+    """
     deadline = time.monotonic() + timeout
     while True:
         status = check()
@@ -293,10 +361,16 @@ def wait_for(description, check, timeout=60):
 
 
 def verify(config):
-    """Vérifie réellement les services et le routage Nginx après déploiement."""
+    """Vérifie réellement les services, le routage Nginx et les en-têtes de sécurité après déploiement.
+
+    Paramètre : config, configuration complète (gunicorn.bind, nuxt.port, public, nginx).
+    Sortie : aucune valeur (affiche chaque contrôle réussi) ; lève RuntimeError si un service ne démarre pas,
+    si une adresse ne répond pas correctement ou si la politique CSP est incohérente.
+    """
     print('Vérification du déploiement :')
     for service in SERVICES:
         def active(service=service):
+            """Indique si l'unité systemd du service est active (booléen)."""
             return subprocess.run(['systemctl', 'is-active', '--quiet', service]).returncode == 0
         try:
             wait_for(f'service {service} actif', active, timeout=30)
@@ -327,6 +401,11 @@ def verify(config):
 
 
 def warn_default_site(config):
+    """Avertit si le site Nginx « default » reste actif alors que Nginx écoute sur toutes les interfaces.
+
+    Paramètre : config, configuration complète (nginx.listen).
+    Sortie : aucune valeur ; affiche un avertissement le cas échéant.
+    """
     listen = nginx_listen(config)
     default = Path('/etc/nginx/sites-enabled/default')
     if listen.startswith('0.0.0.0:') and default.exists():
@@ -335,6 +414,11 @@ def warn_default_site(config):
 
 
 def install_units(target):
+    """Copie les unités systemd générées dans /etc/systemd/system (sudo), en gardant une copie « .previous » des anciennes.
+
+    Paramètre : target, dossier (Path) contenant les fichiers .service générés.
+    Sortie : aucune valeur ; lève RuntimeError si une copie échoue.
+    """
     for name in (f'{s}.service' for s in SERVICES):
         destination = Path('/etc/systemd/system') / name
         if destination.exists():
@@ -343,7 +427,12 @@ def install_units(target):
 
 
 def install_nginx(target):
-    """Sauvegarde, remplace et valide ; restaure la configuration précédente si nginx -t échoue."""
+    """Installe la configuration Nginx générée : sauvegarde l'existante, la remplace puis la valide (nginx -t).
+
+    Si la validation échoue, la configuration précédente est restaurée (ou le fichier supprimé s'il est nouveau).
+    Paramètre : target, dossier (Path) contenant animmalle.conf.
+    Sortie : aucune valeur ; lève RuntimeError si nginx -t échoue (la restauration est faite avant l'erreur).
+    """
     backup = NGINX_SITE.with_name(NGINX_SITE.name + '.previous')
     existed = NGINX_SITE.exists()
     if existed:
@@ -360,7 +449,11 @@ def install_nginx(target):
 
 
 def seed_banners(config, root=ROOT):
-    """Copie le jeu initial de bannières vers paths.banners seulement si ce dossier est absent ou vide."""
+    """Copie le jeu initial de bannières vers paths.banners, seulement si ce dossier est absent ou vide.
+
+    Paramètres : config, configuration complète (paths.banners, Path) ; root, racine du dépôt.
+    Sortie : True si la copie a eu lieu, False sinon ; lève ValueError si paths.banners existe sans être un dossier.
+    """
     source = root / 'installation/bannieres_initiales'
     target = config['paths']['banners']
     if os.path.lexists(target) and not target.is_dir():
@@ -372,6 +465,13 @@ def seed_banners(config, root=ROOT):
 
 
 def main():
+    """Point d'entrée : prépare ou applique le déploiement selon l'argument de la ligne de commande.
+
+    « prepare » écrit les fichiers dans installation/generated sans modifier le système ; « apply » installe Nginx et
+    systemd, redémarre les services, ajoute les empreintes CSP de Nuxt puis vérifie le routage.
+    Paramètre : aucun (lit sys.argv et la variable d'environnement ANIMMALLE_NODE).
+    Sortie : aucune valeur ; lève ValueError ou RuntimeError si un prérequis manque ou si une étape échoue.
+    """
     if sys.argv[1:] not in (['prepare'], ['apply']):
         raise ValueError('Utilisation : deploy.py prepare|apply')
     sys.path.insert(0, str(ROOT / 'backend'))

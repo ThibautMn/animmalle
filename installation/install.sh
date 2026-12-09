@@ -26,9 +26,21 @@ KEEPALIVE_PID=''
 TEE_PID=''
 SYSTEM_PACKAGES=(python3 python3-venv ffmpeg poppler-utils libreoffice-writer fonts-liberation curl ca-certificates nginx iproute2 bubblewrap postgresql-client)
 
+# Affiche un message d'étape préfixé par « ==> ».
+# Paramètres : tous les mots du message.
+# Sortie : texte sur la sortie standard.
 say() { printf '==> %s\n' "$*"; }
+# Affiche un avertissement non bloquant.
+# Paramètres : tous les mots du message.
+# Sortie : texte « Attention : … » sur la sortie d'erreur.
 warn() { printf 'Attention : %s\n' "$*" >&2; }
+# Arrête l'installation avec un message d'erreur nommant la phase en cours.
+# Paramètres : tous les mots du message.
+# Sortie : texte sur la sortie d'erreur, puis sortie avec le code 1.
 fail() { printf 'ERREUR [%s] : %s\n' "${PHASE:-install}" "$*" >&2; exit 1; }
+# Rapporte une commande en échec (piège ERR) : phase, commande, code et ligne de install.sh.
+# Paramètres : $1 numéro de ligne, $2 commande en échec (fournis par le piège).
+# Sortie : message sur la sortie d'erreur, puis sortie avec le code de la commande.
 on_error() {
   local status=$? line=$1 command=$2
   printf 'ERREUR [%s] : la commande « %s » a échoué (code %s, install.sh ligne %s).\n' \
@@ -38,6 +50,9 @@ on_error() {
 }
 trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
 
+# Affiche l'aide : liste des phases, distributions prises en charge et emplacement du journal.
+# Paramètres : aucun.
+# Sortie : texte sur la sortie standard.
 usage() {
   cat <<'HELP'
 Usage : installation/install.sh PHASE
@@ -61,6 +76,9 @@ HELP
 }
 
 # --- Journal ---------------------------------------------------------------
+# Nettoie à la sortie du script : arrête le renouvellement sudo et attend la fin de l'écriture du journal.
+# Paramètres : aucun.
+# Sortie : aucune sortie.
 cleanup() {
   [[ -z "$KEEPALIVE_PID" ]] || kill "$KEEPALIVE_PID" 2>/dev/null || true
   if [[ -n "$TEE_PID" ]]; then
@@ -69,6 +87,9 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+# Démarre le journal installation/logs/install-DATE-PHASE.log (une seule fois pour « all » et ses sous-phases).
+# Paramètres : aucun (utilise PHASE).
+# Sortie : sortie standard et d'erreur dupliquées dans le journal ; exporte INSTALL_LOG.
 start_log() {
   # Une seule journalisation pour « all » et ses sous-phases.
   if [[ -n "${INSTALL_LOG:-}" ]]; then
@@ -84,12 +105,18 @@ start_log() {
 }
 
 # --- Système ---------------------------------------------------------------
+# Vérifie que la distribution est prise en charge (Debian 12/13, Ubuntu 24.04).
+# Paramètres : aucun.
+# Sortie : aucune sortie ; arrête l'installation sinon.
 check_os() {
   [[ -r /etc/os-release ]] || fail 'Distribution non reconnue (/etc/os-release absent).'
   # shellcheck disable=SC1091
   ( . /etc/os-release; case "${ID:-}:${VERSION_ID:-}" in debian:12|debian:13|ubuntu:24.04) ;; *) exit 1 ;; esac ) \
     || fail 'Distributions prises en charge : Debian 12/13, Ubuntu 24.04.'
 }
+# Vérifie que sudo existe et obtient l'authentification de l'utilisateur (le mot de passe n'est ni stocké ni journalisé).
+# Paramètres : aucun.
+# Sortie : aucune sortie ; arrête l'installation si l'authentification est refusée.
 authenticate_sudo() {
   command -v sudo >/dev/null || fail 'sudo est requis pour les opérations système.'
   if ! sudo -n true 2>/dev/null; then
@@ -97,26 +124,39 @@ authenticate_sudo() {
   fi
   sudo -v || fail 'Authentification sudo refusée.'
 }
+# Renouvelle l'authentification sudo en arrière-plan pour les phases longues (npm, build).
+# Paramètres : aucun.
+# Sortie : aucune sortie ; mémorise le processus dans KEEPALIVE_PID.
 start_sudo_keepalive() {
   # Les phases longues (npm, build) dépassent le délai sudo : le renouveler en arrière-plan.
   ( while kill -0 "$$" 2>/dev/null; do sudo -n true || exit 0; sleep 50; done ) </dev/null >/dev/null 2>&1 &
   KEEPALIVE_PID=$!
 }
+# Indique si un paquet Debian est installé.
+# Paramètres : $1 nom du paquet (python3-venv est accepté dès que le module venv fonctionne).
+# Sortie : code retour 0 si installé, 1 sinon.
 package_installed() {
   # python3-venv est un métapaquet : python3.X-venv suffit.
   [[ "$1" != python3-venv ]] || ! python3 -c 'import ensurepip, venv' 2>/dev/null || return 0
   [[ "$(dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null)" == ii* ]]
 }
-# Tout serveur PostgreSQL (Debian ou dépôt PGDG, quelle que soit la version) convient :
-# ne jamais installer le métapaquet « postgresql » à côté d'un serveur existant (second cluster).
+# Indique si un serveur PostgreSQL local est installé (paquet postgresql-N). Tout serveur (Debian ou dépôt PGDG,
+# quelle que soit la version) convient : ne jamais installer le métapaquet « postgresql » à côté d'un serveur existant.
+# Paramètres : aucun.
+# Sortie : code retour 0 si présent, 1 sinon.
 postgres_server_installed() {
   dpkg-query -W -f='${Package} ${db:Status-Abbrev}\n' 'postgresql-[0-9]*' 2>/dev/null | grep -Eq '^postgresql-[0-9]+ ii'
 }
-# Vérifie qu'un cluster local en ligne écoute sur le port du YAML.
+# Indique si un cluster PostgreSQL local en ligne écoute sur un port donné.
+# Paramètres : $1 numéro de port.
+# Sortie : code retour 0 si un cluster est en ligne, 1 sinon.
 postgres_cluster_online() {
   command -v pg_lsclusters >/dev/null || return 1
   pg_lsclusters -h 2>/dev/null | awk -v port="$1" '$3 == port && $4 ~ /^online/ { found = 1 } END { exit !found }'
 }
+# Installe PostgreSQL local s'il est absent, l'active au démarrage et vérifie que le cluster écoute sur PG_PORT.
+# Paramètres : aucun (utilise PG_PORT).
+# Sortie : aucune sortie ; arrête l'installation si aucun cluster n'est en ligne.
 ensure_postgres() {
   if postgres_server_installed; then
     say 'Serveur PostgreSQL local déjà installé : conservé tel quel.'
@@ -127,6 +167,9 @@ ensure_postgres() {
   postgres_cluster_online "$PG_PORT" \
     || fail "aucun cluster PostgreSQL en ligne sur le port $PG_PORT (voir « pg_lsclusters ») : aligner postgresql.port du YAML ou démarrer le cluster."
 }
+# Installe, avec apt, ceux des paquets demandés qui manquent.
+# Paramètres : noms de paquets.
+# Sortie : messages d'avancement ; ne fait rien si tout est présent.
 ensure_packages() {
   local missing=() package
   for package in "$@"; do package_installed "$package" || missing+=("$package"); done
@@ -140,6 +183,9 @@ ensure_packages() {
 }
 
 # --- Configuration ---------------------------------------------------------
+# Vérifie que config_principal.yaml existe, appartient au compte courant et a les permissions 600 ou 400.
+# Paramètres : aucun.
+# Sortie : aucune sortie ; arrête l'installation sinon.
 check_config_file() {
   [[ -f "$CONFIG" ]] || fail 'installation/config_principal.yaml absent : le créer depuis config_principal.example.yaml puis « chmod 600 ».'
   [[ -O "$CONFIG" ]] || fail 'installation/config_principal.yaml doit appartenir au compte courant.'
@@ -147,12 +193,16 @@ check_config_file() {
   mode="$(stat -c %a "$CONFIG")"
   [[ "$mode" == 600 || "$mode" == 400 ]] || fail "installation/config_principal.yaml a les permissions $mode : lancer « chmod 600 $CONFIG »."
 }
+# Vérifie que l'environnement Python du projet existe et fournit yaml et sqlalchemy.
+# Paramètres : aucun.
+# Sortie : aucune sortie ; arrête l'installation sinon.
 require_venv() {
   [[ -x "$VENV/bin/python" ]] && "$VENV/bin/python" -c 'import yaml, sqlalchemy' 2>/dev/null \
     || fail 'Environnement Python absent ou incomplet : lancer la phase dependencies.'
 }
-# Valide le YAML (database : connexion ; full : tout, y compris le rendu Nginx/systemd).
-# Exporte PG_LOCAL=1 si PostgreSQL est sur cette machine. Retourne 1 si le YAML est invalide.
+# Valide le YAML avec lib/check.py et récupère ses faits.
+# Paramètres : $1 « database » (connexion) ou « full » (tout, y compris le rendu Nginx/systemd).
+# Sortie : exporte PG_LOCAL (1 si PostgreSQL est local) et PG_PORT ; code retour 1 si le YAML est invalide.
 check_config() {
   local output key value
   output="$("$VENV/bin/python" "$SCRIPT_DIR/lib/check.py" "$1")" || return 1
@@ -160,12 +210,17 @@ check_config() {
     case "$key" in PG_LOCAL|PG_PORT) printf -v "$key" '%s' "$value"; export "${key?}" ;; esac
   done <<<"$output"
 }
+# Variante de check_config qui arrête l'installation si le YAML est invalide.
+# Paramètres : $1 « database » ou « full ».
+# Sortie : comme check_config.
 require_config() {
   check_config "$1" || fail 'corriger installation/config_principal.yaml (message ci-dessus).'
 }
 
 # --- Contrôles issus des chantiers de sécurité et de refactorisation --------
-# Bac à sable des convertisseurs (backend/files/sandbox.py) : bwrap installé ET utilisable.
+# Vérifie (backend/files/sandbox.py) que le bac à sable bwrap des convertisseurs est installé et utilisable.
+# Paramètres : aucun.
+# Sortie : message ou avertissement ; code retour 1 si bwrap est absent.
 check_sandbox() {
   if ! command -v bwrap >/dev/null; then
     warn 'bubblewrap absent (phase dependencies) : les conversions ffmpeg/LibreOffice/pdftoppm tourneraient sans isolation.'
@@ -178,14 +233,18 @@ check_sandbox() {
     warn 'bwrap est installé mais inutilisable (espaces de noms utilisateur refusés). Debian : « sudo sysctl -w kernel.unprivileged_userns_clone=1 » ; Ubuntu >= 23.10 : autoriser bwrap dans AppArmor ou « sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 ». Avec backend.sandbox: bwrap, les conversions échoueraient.'
   fi
 }
-# Recommandations de configuration (clés manquantes, sandbox, proxy.x_for, CSP…) : informatives.
+# Affiche les recommandations de configuration de lib/check.py (informatives).
+# Paramètres : aucun.
+# Sortie : un avertissement par recommandation.
 report_advice() {
   local note
   while IFS= read -r note; do
     [[ -z "$note" ]] || warn "config_principal.yaml : $note"
   done < <("$VENV/bin/python" "$SCRIPT_DIR/lib/check.py" advice 2>/dev/null || true)
 }
-# Lit l'état Alembic de la base (MIGRATION_STATE, MIGRATION_CURRENT, MIGRATION_HEAD, DB_*), sans secret.
+# Lit l'état Alembic de la base avec lib/verify.py.
+# Paramètres : aucun.
+# Sortie : renseigne MIGRATION_STATE, MIGRATION_CURRENT, MIGRATION_HEAD, DB_HOST, DB_PORT, DB_USER, DB_NAME ; code retour 1 si la lecture échoue.
 load_migration_facts() {
   local output key value
   MIGRATION_STATE=''; MIGRATION_CURRENT=''; MIGRATION_HEAD=''; DB_HOST=''; DB_PORT=''; DB_USER=''; DB_NAME=''
@@ -196,6 +255,9 @@ load_migration_facts() {
     esac
   done <<<"$output"
 }
+# Explique l'état des migrations de la base (à jour, en retard, non gérée, vide ou injoignable).
+# Paramètres : aucun.
+# Sortie : message ou avertissement.
 report_migrations() {
   load_migration_facts || { warn 'état des migrations illisible.'; return 0; }
   case "$MIGRATION_STATE" in
@@ -208,14 +270,18 @@ report_migrations() {
     unreachable) say 'Base injoignable : normal avant la phase schema.' ;;
   esac
 }
-# Sauvegarde pg_dump (600, hors Git) ; $1 = étiquette du fichier.
+# Sauvegarde la base avec pg_dump dans installation/sauvegardes.
+# Paramètres : $1 étiquette placée dans le nom du fichier.
+# Sortie : chemin affiché ; arrête l'installation si la sauvegarde échoue.
 make_backup() {
   local target="$SCRIPT_DIR/sauvegardes/$1-$(date +%Y%m%d-%H%M%S).dump"
   say "Sauvegarde pg_dump : $target"
   "$VENV/bin/python" "$SCRIPT_DIR/lib/verify.py" backup "$target" \
     || fail "sauvegarde impossible. La faire à la main (pg_dump -Fc -h $DB_HOST -p $DB_PORT -U $DB_USER $DB_NAME > fichier.dump), puis relancer avec ANIMMALLE_SKIP_BACKUP=1."
 }
-# Avant d'appliquer des migrations à une base qui contient déjà des données.
+# Sauvegarde la base si des migrations vont s'appliquer à une base existante (sauf ANIMMALLE_SKIP_BACKUP=1).
+# Paramètres : aucun.
+# Sortie : messages ; ne fait rien si la base est à jour.
 backup_before_migration() {
   load_migration_facts || { warn 'état des migrations illisible : sauvegarde non vérifiée.'; return 0; }
   [[ "$MIGRATION_STATE" == behind ]] || return 0
@@ -226,7 +292,9 @@ backup_before_migration() {
   fi
   make_backup avant-migration
 }
-# Les services déjà démarrés gardent l'ancien code et l'ancien schéma en mémoire.
+# Avertit (ils gardent l'ancien code et l'ancien schéma en mémoire) si des services AnimMalle actifs doivent être redémarrés pour prendre en compte le nouveau code ou schéma.
+# Paramètres : aucun.
+# Sortie : avertissement éventuel.
 warn_restart_services() {
   local service active=()
   for service in animmalle-backend animmalle-frontend; do
@@ -236,9 +304,15 @@ warn_restart_services() {
 }
 
 # --- Node ------------------------------------------------------------------
+# Indique si le Node et npm du PATH sont compatibles avec Nuxt (22.22.3+, 24.15+ ou 26+).
+# Paramètres : aucun.
+# Sortie : code retour 0 si compatibles, 1 sinon.
 node_compatible() {
   command -v node >/dev/null && command -v npm >/dev/null && node -e 'const [a,b,c] = process.versions.node.split(".").map(Number); process.exit((a === 22 && (b > 22 || b === 22 && c >= 3)) || (a === 24 && b >= 15) || a >= 26 ? 0 : 1)'
 }
+# Charge nvm dans le shell et sélectionne sa version par défaut de Node.
+# Paramètres : aucun.
+# Sortie : code retour 1 si nvm est absent ou son chargement échoue.
 load_nvm() {
   [[ -s "$NVM_DIR/nvm.sh" ]] || return 1
   export NVM_DIR
@@ -252,13 +326,18 @@ load_nvm() {
   set -eu; trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
   return $status
 }
-# Trouve un Node compatible (PATH puis nvm) sans rien installer ; exporte ANIMMALLE_NODE.
+# Trouve un Node compatible (PATH puis nvm) sans rien installer.
+# Paramètres : aucun.
+# Sortie : exporte ANIMMALLE_NODE (chemin de node) ; code retour 1 si aucun Node compatible.
 resolve_node() {
   node_compatible || { load_nvm || true; }
   node_compatible || return 1
   ANIMMALLE_NODE="$(command -v node)"
   export ANIMMALLE_NODE
 }
+# Garantit un Node compatible : installe nvm puis Node NODE_MAJOR s'ils manquent (sans sudo, dans NVM_DIR).
+# Paramètres : aucun.
+# Sortie : exporte ANIMMALLE_NODE ; arrête l'installation en cas d'échec.
 ensure_node() {
   resolve_node && return 0
   if ! [[ -s "$NVM_DIR/nvm.sh" ]]; then
@@ -283,9 +362,15 @@ ensure_node() {
 }
 
 # --- Contrôles en lecture seule -------------------------------------------
+# Indique si un port TCP local est déjà en écoute.
+# Paramètres : $1 numéro de port.
+# Sortie : code retour 0 si utilisé, 1 sinon.
 port_in_use() {
   command -v ss >/dev/null && [[ -n "$(ss -ltnH "sport = :$1" 2>/dev/null)" ]]
 }
+# Phase check : contrôle système, YAML, PostgreSQL, Node, bac à sable et ports, sans rien modifier ni sudo.
+# Paramètres : aucun.
+# Sortie : rapport complet ; arrête l'installation si une erreur bloquante est détectée.
 phase_check() {
   # Rapporte tous les points d'un coup. Erreurs (YAML) : code 1. Avertissements : corrigés par dependencies/node.
   local errors=0 warnings=0 package
@@ -351,6 +436,9 @@ PY
 }
 
 # --- Phases ----------------------------------------------------------------
+# Phase dependencies : installe paquets système, environnement Python, dépendances backend et PostgreSQL local si besoin.
+# Paramètres : aucun.
+# Sortie : messages d'avancement.
 phase_dependencies() {
   check_os
   authenticate_sudo
@@ -371,10 +459,16 @@ phase_dependencies() {
   fi
   say 'Dépendances système et backend prêtes.'
 }
+# Phase node : installe Node via nvm si nécessaire.
+# Paramètres : aucun.
+# Sortie : versions de Node et npm.
 phase_node() {
   ensure_node
   say "Node $(node --version) et npm $(npm --version) disponibles : $ANIMMALLE_NODE"
 }
+# Phase frontend : installe les dépendances verrouillées, lance les tests puis construit Nuxt.
+# Paramètres : aucun.
+# Sortie : sorties de npm ; arrête l'installation si le build est absent.
 phase_frontend() {
   ensure_node
   [[ -f "$PROJECT_DIR/frontend/package-lock.json" ]] || fail 'frontend/package-lock.json absent.'
@@ -387,6 +481,9 @@ phase_frontend() {
   [[ -f .output/server/index.mjs ]] || fail 'Build Nuxt terminé sans .output/server/index.mjs.'
   say 'Frontend construit.'
 }
+# Phase schema : crée rôle et base absents, sauvegarde si besoin, applique les migrations Alembic.
+# Paramètres : aucun.
+# Sortie : messages d'avancement.
 phase_schema() {
   require_venv
   check_config_file
@@ -399,12 +496,18 @@ phase_schema() {
   warn_restart_services
   say 'Suite : « install.sh data » vérifie les données historiques (nettoyage des champs riches, rattachement des auteurs).'
 }
+# Phase restore : reprend le dump historique sur une base vide (sans écraser de données).
+# Paramètres : aucun.
+# Sortie : tables restaurées ou message d'absence de restauration.
 phase_restore() {
   require_venv
   check_config_file
   require_config database
   "$VENV/bin/python" "$SCRIPT_DIR/lib/database.py" restore
 }
+# Phase data : contrôle les champs riches à nettoyer et les auteurs à rattacher ; applique le nettoyage si ANIMMALLE_APPLY_CLEANUP=1.
+# Paramètres : aucun.
+# Sortie : compte rendu et avertissements.
 phase_data() {
   require_venv
   check_config_file
@@ -442,6 +545,9 @@ phase_data() {
   (( AUTEURS_SANS_COMPTE == 0 )) || say "$AUTEURS_SANS_COMPTE nom(s) d'auteur sans compte : normal tant que les agents ne se sont pas connectés ; relancer « install.sh data » ensuite (les droits reposent sur le nom en attendant)."
   (( AUTEURS_AMBIGUS == 0 )) || warn "$AUTEURS_AMBIGUS nom(s) d'auteur portés par plusieurs comptes : lignes non rattachées ; voir PYTHONPATH=backend .venv/bin/python -m animmalle.auteurs."
 }
+# Phase test : tests backend (base jetable) et d'installation, pip check et ruff ; jamais la base réelle.
+# Paramètres : aucun.
+# Sortie : résultats des tests ; arrête l'installation si l'un échoue.
 phase_test() {
   require_venv
   local failed=0
@@ -460,6 +566,9 @@ phase_test() {
   (( failed == 0 )) || fail 'tests en échec (voir ci-dessus).'
   say 'Tests réussis.'
 }
+# Phase audit : audit des dépendances Python et npm (réseau requis).
+# Paramètres : aucun.
+# Sortie : résultats ; simple avertissement en cas de vulnérabilité.
 phase_audit() {
   local findings=0
   cd "$PROJECT_DIR"
@@ -479,12 +588,18 @@ phase_audit() {
     say 'Audit des dépendances sans vulnérabilité haute.'
   fi
 }
+# Phase prepare : génère les configurations Nginx et systemd dans installation/generated, sans les appliquer.
+# Paramètres : aucun.
+# Sortie : message de confirmation.
 phase_prepare() {
   require_venv
   check_config_file
   resolve_node || fail 'Node compatible introuvable : lancer la phase node.'
   "$VENV/bin/python" "$SCRIPT_DIR/lib/deploy.py" prepare
 }
+# Phase deploy : installe Nginx et systemd, redémarre les services et vérifie le routage.
+# Paramètres : aucun.
+# Sortie : étapes et vérifications.
 phase_deploy() {
   require_venv
   check_config_file
@@ -495,6 +610,9 @@ phase_deploy() {
   ensure_packages nginx curl
   "$VENV/bin/python" "$SCRIPT_DIR/lib/deploy.py" apply
 }
+# Phase all : enchaîne dependencies, check, node, frontend, schema, restore, data et deploy (relance sans risque).
+# Paramètres : aucun.
+# Sortie : messages d'avancement ; arrête l'installation à la première phase en échec.
 phase_all() {
   check_os
   check_config_file

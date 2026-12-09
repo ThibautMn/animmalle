@@ -11,9 +11,13 @@ sys.path.insert(0, str(ROOT / 'backend'))
 
 
 def provision_local_database(url):
-    """Créer les objets absents via le compte administrateur local.
+    """Crée le rôle et la base PostgreSQL absents, via le compte système postgres (sudo).
 
-    Le YAML fait foi pour le mot de passe : un rôle existant y est resynchronisé."""
+    Le YAML fait foi pour le mot de passe : un rôle existant y est resynchronisé.
+    Paramètre : url, URL SQLAlchemy de connexion (utilisateur, mot de passe, base, port).
+    Sortie : aucune valeur ; affiche un message de confirmation. Lève ValueError, sans détail
+    (pour ne pas exposer de secret), si psql échoue. Aucune donnée n'est modifiée.
+    """
     from psycopg import sql
 
     role = sql.Literal(url.username).as_string()
@@ -44,6 +48,12 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = {database})
 
 
 def _local_psql(url, query, dbname='postgres'):
+    """Exécute une requête psql sur le PostgreSQL local, via le compte système postgres.
+
+    Paramètres : url, URL SQLAlchemy (port, nom de la base visée, exposé à psql sous la variable :db) ;
+    query, texte SQL transmis par l'entrée standard ; dbname, base à laquelle se connecter (postgres par défaut).
+    Sortie : la sortie standard de psql, sans espaces en bordure ; lève ValueError (sans détail) en cas d'échec.
+    """
     result = subprocess.run(
         ['sudo', '-u', 'postgres', 'psql', '-X', '--no-password', '-At',
          '--host=/var/run/postgresql', f'--port={url.port}', f'--dbname={dbname}',
@@ -56,7 +66,14 @@ def _local_psql(url, query, dbname='postgres'):
 
 
 def ensure_utf8_database(url):
-    """Une base SQL_ASCII fait renvoyer des octets par psycopg : la recréer si elle est vide."""
+    """S'assure que la base existante est en UTF8 (une base SQL_ASCII fait renvoyer des octets par psycopg).
+
+    Une base d'un autre encodage est supprimée seulement si elle ne contient aucune table ;
+    elle est ensuite recréée en UTF8 par provision_local_database.
+    Paramètre : url, URL SQLAlchemy de connexion.
+    Sortie : aucune valeur ; ne fait rien si la base est absente ou déjà en UTF8 ;
+    lève ValueError si la base contient des tables avec un autre encodage.
+    """
     encoding = _local_psql(url, "SELECT pg_encoding_to_char(encoding) FROM pg_database WHERE datname = :'db';")
     if not encoding or encoding == 'UTF8':
         return
@@ -70,6 +87,14 @@ def ensure_utf8_database(url):
 
 
 def run(phase):
+    """Exécute une phase de préparation de la base.
+
+    Paramètre : phase, « schema » (démarre PostgreSQL local, crée rôle et base absents, vérifie la connexion,
+    refuse un schéma non géré par Alembic, applique les migrations) ou « restore » (reprend le dump historique
+    sur une base vide, sans rien écraser).
+    Sortie : aucune valeur ; affiche l'avancement. Lève ValueError si le YAML est absent, mal protégé ou non
+    renseigné, si la connexion est refusée ou si les migrations échouent (détails masqués).
+    """
     from sqlalchemy import create_engine, inspect, text
     from sqlalchemy.exc import OperationalError
     from animmalle.config import CONFIG_PATH, load_database_url

@@ -15,8 +15,10 @@ SPEC.loader.exec_module(database)
 
 
 class ProvisionTests(unittest.TestCase):
+    """Préparation du rôle et de la base locaux, avec sudo et psql simulés."""
     @patch.object(database.subprocess, 'run')
     def test_secret_only_in_stdin_and_quoted(self, run):
+        """Le mot de passe n'apparaît que dans l'entrée standard, correctement échappé, et aucune commande destructive n'est émise."""
         run.return_value = subprocess.CompletedProcess([], 0)
         password = "secret'\\avec\nretour"
         url = URL.create('postgresql+psycopg', username='anim"malle',
@@ -35,6 +37,7 @@ class ProvisionTests(unittest.TestCase):
 
     @patch.object(database.subprocess, 'run')
     def test_failure_hides_external_output(self, run):
+        """En cas d'échec de psql, le message d'erreur ne contient pas la sortie externe (secrets)."""
         run.return_value = subprocess.CompletedProcess([], 1, stderr='secret')
         url = URL.create('postgresql+psycopg', username='animmalle',
                          password='secret', database='animmalle', port=5432)

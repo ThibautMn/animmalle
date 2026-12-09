@@ -15,7 +15,11 @@ ALEMBIC_INI = Path(__file__).resolve().parents[2] / 'backend' / 'alembic.ini'
 
 
 def head_revisions():
-    """Révision(s) la plus récente des migrations ; lecture des fichiers, sans connexion."""
+    """Donne la ou les révisions les plus récentes des migrations Alembic (lecture des fichiers, sans connexion).
+
+    Paramètre : aucun.
+    Sortie : liste triée d'identifiants de révision (un seul en situation normale).
+    """
     return sorted(ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).get_heads())
 
 
@@ -39,12 +43,23 @@ HISTORICAL_SORTED = [table for table in Base.metadata.sorted_tables if table.nam
 
 
 def stored(table):
-    """Colonnes reçues à l'import : les colonnes générées (`recherche`) sont calculées par PostgreSQL."""
+    """Liste les colonnes à alimenter à l'import (les colonnes générées, comme `recherche`, sont calculées par PostgreSQL).
+
+    Paramètre : table, objet Table SQLAlchemy.
+    Sortie : liste des colonnes de la table qui ne sont pas calculées.
+    """
     return [column for column in table.c if column.computed is None]
 
 
 def statements(source):
-    """Découper hors chaînes/commentaires, y compris les commentaires exécutables."""
+    """Découpe un script SQL MariaDB en instructions, sans jamais l'exécuter.
+
+    Les points-virgules dans les chaînes et les commentaires (y compris exécutables /*! … */) sont ignorés ;
+    un mode SQL autre que NO_AUTO_VALUE_ON_ZERO est refusé.
+    Paramètre : source, texte complet du dump.
+    Sortie : générateur d'instructions (chaînes sans « ; » final) ; lève ValueError si une chaîne, un échappement,
+    un commentaire ou une instruction est incomplet.
+    """
     position = 0
     current = []
     quoted = False
@@ -103,6 +118,14 @@ ESCAPES = {'n': '\n', 'r': '\r', 't': '\t', '0': '\0', 'Z': '\x1a',
 
 
 def values(source):
+    """Analyse la partie VALUES d'un INSERT : « (1,'a'),(2,NULL) ».
+
+    Seuls les chaînes (avec échappements MySQL), entiers, NULL et parenthèses/virgules sont admis ; toute autre
+    expression (fonction, hexadécimal…) est refusée.
+    Paramètre : source, texte situé après le mot VALUES.
+    Sortie : liste de lignes, chacune étant une liste de valeurs Python (str, int ou None) ;
+    lève ValueError si la syntaxe est incorrecte ou incomplète.
+    """
     tokens = []
     position = 0
     while position < len(source):
@@ -149,6 +172,14 @@ def values(source):
 
 
 def read_dump(path):
+    """Lit et valide le dump historique, puis le convertit au schéma actuel (rien n'est écrit en base).
+
+    Vérifie l'inventaire des tables et des colonnes, convertit matériels et durées, puis contrôle types,
+    clés, unicité et références.
+    Paramètre : path, chemin du fichier bdd.dump (SQL MariaDB).
+    Sortie : tuple (tables, next_ids) ; tables associe chaque table actuelle à sa liste de lignes (dictionnaires),
+    next_ids associe une table à la prochaine valeur d'AUTO_INCREMENT du dump. Lève ValueError si le dump est incompatible.
+    """
     tables = {}
     columns = {}
     next_ids = {}
@@ -193,6 +224,11 @@ def convert_materials(tables, next_ids):
     Un outil est une ligne dont le type relève de `ref.type_outil`. `localisation` et, pour les médias,
     `variante`, `difficulte_id`, `materiel` et `fk_type_mat_outil_id` ne sont pas repris. Les liaisons
     avec séquences et thématiques ne concernent que des médias : une liaison sur un outil est refusée.
+
+    Paramètres : tables, dictionnaire nom -> lignes, modifié sur place (mat_peda et ses liaisons sont remplacées
+    par media, outil_facilitateur, rel_media_sequence et rel_media_thematique) ; next_ids, prochains identifiants
+    des tables, modifié sur place.
+    Sortie : aucune valeur ; lève ValueError si une liaison vise un outil facilitateur.
     """
     families = {row['id']: row['reference'] for row in tables['thesaurus']}
     tables['media'], tables['outil_facilitateur'] = [], []
@@ -219,7 +255,14 @@ def convert_materials(tables, next_ids):
 
 
 def convert_durations(tables):
-    """Remplace la référence de durée des séquences ('5 min', '1h30'…) par un nombre de minutes."""
+    """Adapte les données historiques au modèle actuel.
+
+    Remplace la référence de durée des séquences ('5 min', '1h30'…) par un nombre de minutes (0 si illisible),
+    met les auteurs à NULL, attribue une position alphabétique aux termes du thésaurus et supprime la famille
+    ref.duree_seq avec ses liaisons.
+    Paramètre : tables, dictionnaire nom -> lignes, modifié sur place.
+    Sortie : aucune valeur.
+    """
     labels = {row['id']: row['label'] for row in tables['thesaurus']}
     for row in tables['sequence']:
         label = (labels.get(row.pop('fk_duree_id')) or '').lower()
@@ -242,6 +285,13 @@ def convert_durations(tables):
 
 
 def validate(tables):
+    """Contrôle les données converties avant toute écriture : NULL, entiers, dates, textes, références et unicité.
+
+    Les dates sont converties en objets date sur place.
+    Paramètre : tables, dictionnaire nom -> lignes (dictionnaires colonne -> valeur).
+    Sortie : aucune valeur ; lève ValueError au premier défaut (NULL interdit, valeur hors limites, référence
+    orpheline, clé dupliquée).
+    """
     for table in HISTORICAL_SORTED:
         rows = tables[table.name]
         for row in rows:
@@ -276,7 +326,15 @@ def validate(tables):
 
 
 def restore(connection, tables, next_ids):
-    """Appeler dans une transaction ; verrouiller avant le contrôle de vacuité."""
+    """Insère les données converties dans une base vide, puis recale les séquences.
+
+    À appeler dans une transaction : les tables sont verrouillées avant le contrôle de vacuité. Refuse une base
+    dont le schéma ou la révision Alembic ne correspond pas aux modèles ; ne touche à rien si des données existent.
+    Paramètres : connection, connexion SQLAlchemy dans une transaction ouverte ; tables, lignes issues de read_dump ;
+    next_ids, prochains identifiants issus de read_dump.
+    Sortie : True si l'import a eu lieu, False si la base contenait déjà des données (aucune écriture) ;
+    lève ValueError si le schéma est incompatible ou si les données relues diffèrent de celles insérées.
+    """
     metadata = Base.metadata
     connection.execute(text("SET LOCAL search_path TO public"))
     connection.execute(text("SET LOCAL lock_timeout = '10s'"))
