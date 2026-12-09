@@ -19,6 +19,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['remove', 'select', 'updated', 'deleted'])
 const api = useApi()
+const { askConfirm } = useConfirm()
 const catalog = useCatalog()
 const thumbnails = useObjectUrls()
 const sources = thumbnails.urls
@@ -58,6 +59,10 @@ function loading(item) {
     !sources[item.id] &&
     !errors.value[item.id]
   )
+}
+async function askRemove(item) {
+  if (await askConfirm(`Retirer le média « ${item.nom} » ?`))
+    emit('remove', item.id)
 }
 // Un outil et un média peuvent porter le même identifiant : le lien doit garder le type.
 const fichePath = (item) =>
@@ -103,7 +108,21 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div v-if="items.length || editable" class="sequence-images">
-    <figure v-for="item in items" :key="item.id">
+    <figure
+      v-for="item in items"
+      :key="item.id"
+      :class="{ 'has-remove': editable && !selectable }"
+    >
+      <button
+        v-if="editable && !selectable"
+        type="button"
+        class="thumb-remove"
+        :aria-label="`Retirer ${item.nom}`"
+        data-tooltip="Retirer ce média"
+        @click="askRemove(item)"
+      >
+        <ActionIcon name="close" />
+      </button>
       <p v-if="showsError(item)" role="alert">{{ errors[item.id] }}</p>
       <p v-else-if="loading(item)" role="status">Chargement…</p>
       <span v-else-if="selectable" class="selectable-thumb">
@@ -182,15 +201,6 @@ onBeforeUnmount(() => {
           icon="download"
           :label="`Télécharger ${item.nom}`"
         />
-        <PButton
-          v-if="editable"
-          type="button"
-          class="icon-button secondary danger-icon"
-          :aria-label="`Retirer ${item.nom}`"
-          title="Retirer ce média"
-          @click="emit('remove', item.id)"
-          ><ActionIcon name="close"
-        /></PButton>
       </figcaption>
     </figure>
     <slot />

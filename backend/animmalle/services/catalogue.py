@@ -35,6 +35,12 @@ def attach_file(item, file):
     touch(item)
 
 
+def detach_file(item):
+    """Retire le fichier d'une notice ; le fichier stocké est gardé (d'autres notices peuvent le référencer)."""
+    item.url = ''
+    touch(item)
+
+
 def create_media(data, file=None):
     """Crée un média (fichier facultatif) attribué au compte connecté."""
     item = save_media(data)

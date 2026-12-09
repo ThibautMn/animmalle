@@ -21,6 +21,8 @@ export function useResourcePage({
   const path = apiPath(base.slice(1), route.params.id)
   const item = ref(newItem())
   const file = ref(null)
+  // Pièce jointe retirée en édition : le fichier est détaché à l'enregistrement.
+  const detached = ref(false)
   const {
     draft,
     editing,
@@ -63,8 +65,11 @@ export function useResourcePage({
           const body = new FormData()
           body.append('file', file.value)
           await api(`${path}/file`, { method: 'POST', body })
+        } else if (detached.value) {
+          await api(`${path}/file`, { method: 'DELETE' })
         }
         file.value = null
+        detached.value = false
         editing.value = false
         await load()
       }
@@ -80,6 +85,7 @@ export function useResourcePage({
   }
   function cancel() {
     file.value = null
+    detached.value = false
     cancelDraft()
   }
   onMounted(load)
@@ -88,6 +94,7 @@ export function useResourcePage({
     path,
     item,
     file,
+    detached,
     draft,
     editing,
     canEdit,

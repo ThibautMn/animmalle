@@ -94,6 +94,17 @@ def upload_outil(key):
     return svc.outil_dict(upload_file(svc.get(OutilFacilitateur, key)))
 
 
+@bp.delete('/outils/<int:key>/file')
+def detach_outil_file(key):
+    svc.require_owner(RESSOURCE_OUTIL, key)
+    item = svc.get(OutilFacilitateur, key)
+    svc.detach_file(item)
+    item.fk_type_mat_outil_id = None
+    result = svc.outil_dict(item)
+    g.db.commit()
+    return result
+
+
 @bp.get('/outils/<int:key>/preview')
 def preview_outil(key):
     return send_preview(svc.get(OutilFacilitateur, key))

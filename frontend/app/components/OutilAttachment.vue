@@ -8,7 +8,15 @@ const props = defineProps({
   item: { type: Object, required: true },
   file: { type: Object, default: null }
 })
-const emit = defineEmits(['edit', 'clear'])
+const emit = defineEmits(['edit', 'clear', 'remove'])
+const { askConfirm } = useConfirm()
+async function askRemove() {
+  const message = props.file
+    ? `Annuler le remplacement par « ${props.file.name} » ?`
+    : `Retirer le média « ${props.item.nom} » de l’outil ?`
+  if (!(await askConfirm(message))) return
+  emit(props.file ? 'clear' : 'remove')
+}
 const api = useApi()
 const { url: source, set: setSource, clear: release } = useObjectUrl()
 const failed = ref(false)
@@ -39,7 +47,16 @@ watch(() => [props.file, props.item.has_file, props.item.id], refresh, {
 })
 </script>
 <template>
-  <figure class="outil-attachment">
+  <figure class="outil-attachment has-remove">
+    <button
+      type="button"
+      class="thumb-remove"
+      :aria-label="`Retirer ${name}`"
+      data-tooltip="Retirer le média"
+      @click="askRemove"
+    >
+      <ActionIcon name="close" />
+    </button>
     <button type="button" class="outil-attachment-button" @click="emit('edit')">
       <span
         v-if="file && kind === 'pdf' && source"

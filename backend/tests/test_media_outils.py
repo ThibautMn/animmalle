@@ -48,6 +48,23 @@ class MediaOutilsTests(ApiTestCase):
         self.assertEqual(self.mutate('delete', f'/api/media/{key}').status_code, 204)
         self.assertTrue(list(Path(self.settings['paths']['uploads']).glob('*.pdf')))
 
+    def test_outil_file_can_be_detached(self):
+        data = {'nom': 'Outil', 'fk_type_outil_id': 7, 'variante': '', 'materiel': '', 'fk_type_mat_outil_id': 6}
+        response = self.mutate(
+            'post',
+            '/api/outils',
+            content_type='multipart/form-data',
+            data={'data': json.dumps(data), 'file': (io.BytesIO(sample('pdf', b'test')), 'notice.pdf')},
+        )
+        self.assertEqual(response.status_code, 201, response.json)
+        key = response.json['id']
+        self.assertTrue(response.json['has_file'])
+        response = self.mutate('delete', f'/api/outils/{key}/file')
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertFalse(response.json['has_file'])
+        self.assertIsNone(response.json['fk_type_mat_outil_id'])
+        self.assertFalse(self.client.get(f'/api/outils/{key}').json['has_file'])
+
     def test_outil_facilitateur_crud_and_separation(self):
         data = {
             'nom': 'Un outil',

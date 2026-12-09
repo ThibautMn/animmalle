@@ -320,3 +320,34 @@
   padding: 0 1px;
   border-radius: 2px;
 }
+
+.has-remove {
+  position: relative;
+}
+.thumb-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #b91c1c;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+}
+.thumb-remove svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+.thumb-remove:hover,
+.thumb-remove:focus-visible {
+  background: #7f1d1d;
+}

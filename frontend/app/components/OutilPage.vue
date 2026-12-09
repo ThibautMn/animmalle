@@ -9,6 +9,7 @@ const {
   path,
   item,
   file,
+  detached,
   draft,
   editing,
   canEdit,
@@ -38,6 +39,13 @@ const { neighbors, loadNeighbors } = useNeighbors(
 // Le matériel est saisi à part, dans la colonne latérale.
 const fields = outilFields.filter(([key]) => key !== 'materiel')
 const fileDialog = ref(null)
+const attached = computed(
+  () => (item.value.has_file && !detached.value) || file.value
+)
+function detachFile() {
+  detached.value = true
+  draft.value.fk_type_mat_outil_id = null
+}
 function pickFile({ file: picked, typeId }) {
   file.value = picked
   draft.value.fk_type_mat_outil_id = typeId
@@ -98,11 +106,12 @@ function pickFile({ file: picked, typeId }) {
             </div>
             <aside class="tool-side">
               <OutilAttachment
-                v-if="item.has_file || file"
+                v-if="attached"
                 :item="item"
                 :file="file"
                 @edit="fileDialog.open()"
                 @clear="file = null"
+                @remove="detachFile"
               />
               <figure v-else class="media-add">
                 <button
