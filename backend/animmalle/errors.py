@@ -35,6 +35,9 @@ def register_error_handlers(app):
 
     @app.errorhandler(HTTPException)
     def http_error(error):
+        if error.code and error.code >= 500:
+            # Messages rédigés par l'application (jamais de secret) : indispensables pour diagnostiquer une panne.
+            app.logger.warning('Réponse %s : %s', error.code, error.description)
         response, status = error_response(str(error.code), error.description, error.code)
         if getattr(error, 'retry_after', None):
             response.headers['Retry-After'] = str(int(error.retry_after))
