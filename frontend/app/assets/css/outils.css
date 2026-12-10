@@ -655,6 +655,15 @@
 .tip-above [data-tooltip]:focus-visible::after {
   opacity: 1;
 }
+/* Téléphone : pas de survol, et ces bulles invisibles élargiraient la page (marge vide à droite). */
+@media screen and (max-width: 760px) {
+  .actions-end [data-tooltip]::after,
+  .tool-edit [data-tooltip]::after,
+  .tip-below [data-tooltip]::after,
+  .tip-above [data-tooltip]::after {
+    display: none;
+  }
+}
 
 /* Fenêtre de confirmation de suppression (outil, animation, média). */
 .confirm-dialog {

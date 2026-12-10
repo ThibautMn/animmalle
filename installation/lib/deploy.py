@@ -23,6 +23,15 @@ SERVICES = ('animmalle-backend', 'animmalle-frontend')
 # volontairement large, la limitation fine par login et par IP cliente étant faite par le backend.
 RATE_LIMIT_ZONE = 'limit_req_zone $binary_remote_addr zone=animmalle_auth:10m rate=60r/m;\n\n'
 
+# Cache des fichiers de /_nuxt/ selon le code de réponse : une erreur (404 après une reconstruction sans redémarrage,
+# 502) ne doit jamais être conservée un an par le navigateur ou le relais amont.
+ASSET_CACHE_MAP = ('map $status $animmalle_asset_cache {\n'
+                   '    default "no-store";\n'
+                   '    200 "public, max-age=31536000, immutable";\n'
+                   '    206 "public, max-age=31536000, immutable";\n'
+                   '    304 "public, max-age=31536000, immutable";\n'
+                   '}\n\n')
+
 
 def origins(config):
     """Valide les adresses publiques du frontend et de l'API.
@@ -188,7 +197,7 @@ def render(config, root=ROOT, node=None, user=None):
                 csp_name, csp = content_security_policy(config, front, api, same_host)
                 referrer = 'no-referrer' if location == '= /oidc' else 'strict-origin-when-cross-origin'
                 # Seuls les fichiers de /_nuxt/ portent une empreinte dans leur nom : eux seuls sont mis en cache longtemps.
-                cache = 'public, max-age=31536000, immutable' if location == '/_nuxt/' else 'no-cache'
+                cache = '$animmalle_asset_cache' if location == '/_nuxt/' else 'no-cache'
                 anti_frame = (f'\n        proxy_hide_header Cache-Control;'
                               f'\n        add_header Cache-Control "{cache}" always;'
                               f'\n        add_header X-Frame-Options {frame} always;'
@@ -235,7 +244,7 @@ PrivateTmp=true
 WantedBy=multi-user.target
 '''
     return {
-        'animmalle.conf': RATE_LIMIT_ZONE + '\n\n'.join(blocks) + '\n',
+        'animmalle.conf': RATE_LIMIT_ZONE + ASSET_CACHE_MAP + '\n\n'.join(blocks) + '\n',
         'animmalle-backend.service': unit('AnimMalle API', '', f'{root}/.venv/bin/gunicorn -c {root}/backend/gunicorn.conf.py'),
         'animmalle-frontend.service': unit('AnimMalle Nuxt', 'frontend', f'{node} {root}/frontend/.output/server/index.mjs', f'Environment=NITRO_HOST=127.0.0.1\nEnvironment=NITRO_PORT={port}\n'),
     }

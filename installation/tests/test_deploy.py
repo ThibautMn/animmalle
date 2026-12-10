@@ -97,8 +97,11 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(nginx.count('Strict-Transport-Security'), 5)  # /api/auth/, /api/, /_nuxt/, /oidc et /
         for header in ('X-Content-Type-Options nosniff', 'Permissions-Policy "camera=()', 'Cross-Origin-Opener-Policy same-origin',
                        'Referrer-Policy strict-origin-when-cross-origin', 'Referrer-Policy no-referrer', 'Cache-Control "no-cache"',
-                       'Cache-Control "public, max-age=31536000, immutable"'):
+                       'Cache-Control "$animmalle_asset_cache"'):
             self.assertIn(header, nginx)
+        # Cache long réservé aux réponses réussies : une erreur sur /_nuxt/ n'est jamais conservée.
+        self.assertIn('map $status $animmalle_asset_cache {\n    default "no-store";', nginx)
+        self.assertIn('200 "public, max-age=31536000, immutable";', nginx)
         # Mode par défaut : signalement seul, l'origine API configurée est autorisée en connexion.
         self.assertIn("add_header Content-Security-Policy-Report-Only \"default-src 'self'; script-src 'self';", nginx)
         self.assertIn("connect-src 'self' https://api.example.org;", nginx)

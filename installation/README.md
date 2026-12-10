@@ -308,6 +308,11 @@ backend `proxy` à **un** relais de confiance pour ces en-têtes seulement si
 Gunicorn est effectivement isolé sur la boucle locale. X-Forwarded-For contient
 l’adresse vue par Nginx : avec un relais amont, l’IP d’origine n’est pas conservée.
 
+Le cache d’un an des fichiers `/_nuxt/` ne s’applique qu’aux réponses réussies
+(`map $status` dans la configuration générée) ; les erreurs partent en `no-store`.
+Après chaque phase `frontend`, lancer `deploy` : un service resté sur l’ancien build
+répond 404 sur ses fichiers et la page reste blanche.
+
 `prepare` valide les paramètres, puis produit des fichiers sans secrets.
 `deploy` sauvegarde le fichier Nginx existant en `.previous`, installe le nouveau,
 exécute `nginx -t` et restaure le précédent si cette validation échoue. Les unités
