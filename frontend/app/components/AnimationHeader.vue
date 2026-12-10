@@ -253,6 +253,16 @@ useCssSizeVar(headEl, '--fiche-h')
     position: static;
   }
 }
+/* Téléphone : titre et ligne de l'auteur plus petits. */
+@media screen and (max-width: 760px) {
+  .fiche-title h1,
+  .title-input {
+    font-size: 1.35rem;
+  }
+  .fiche-head p {
+    font-size: 0.85rem;
+  }
+}
 .more {
   position: relative;
 }
